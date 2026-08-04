@@ -1,0 +1,1150 @@
+<title>@aaqu/fromcubes-portal-db — Node-RED database nodes</title>
+
+<style>
+  :root {
+    color-scheme: light dark;
+
+    --paper: #f6f9fa;
+    --panel: #ffffff;
+    --sunk: #eef3f5;
+    --ink: #10181d;
+    --ink-soft: #48595f;
+    --ink-faint: #74868c;
+    --rule: #d9e3e6;
+    --accent: #0b6a70;
+    --accent-soft: #e2f0f0;
+    --danger: #a8322d;
+    --danger-soft: #f8e9e7;
+    --good: #2f6b47;
+
+    --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+    --measure: 68ch;
+    --rail: 232px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0c1316;
+      --panel: #121b1f;
+      --sunk: #162126;
+      --ink: #e6eef0;
+      --ink-soft: #a3b4b9;
+      --ink-faint: #7b8c92;
+      --rule: #24343a;
+      --accent: #58c3c6;
+      --accent-soft: #102c2e;
+      --danger: #e8837c;
+      --danger-soft: #2d1917;
+      --good: #7cc79b;
+    }
+  }
+
+  :root[data-theme='dark'] {
+    --paper: #0c1316;
+    --panel: #121b1f;
+    --sunk: #162126;
+    --ink: #e6eef0;
+    --ink-soft: #a3b4b9;
+    --ink-faint: #7b8c92;
+    --rule: #24343a;
+    --accent: #58c3c6;
+    --accent-soft: #102c2e;
+    --danger: #e8837c;
+    --danger-soft: #2d1917;
+    --good: #7cc79b;
+  }
+
+  :root[data-theme='light'] {
+    --paper: #f6f9fa;
+    --panel: #ffffff;
+    --sunk: #eef3f5;
+    --ink: #10181d;
+    --ink-soft: #48595f;
+    --ink-faint: #74868c;
+    --rule: #d9e3e6;
+    --accent: #0b6a70;
+    --accent-soft: #e2f0f0;
+    --danger: #a8322d;
+    --danger-soft: #f8e9e7;
+    --good: #2f6b47;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    gap: 48px;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 32px 96px;
+  }
+
+  /* ---------- rail ---------- */
+
+  .rail {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100vh;
+    overflow-y: auto;
+    padding: 40px 0;
+  }
+
+  .rail-mark {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-bottom: 20px;
+  }
+
+  .rail nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    border-left: 1px solid var(--rule);
+  }
+
+  .rail a {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ink-soft);
+    text-decoration: none;
+    padding: 5px 0 5px 14px;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    transition:
+      color 0.12s,
+      border-color 0.12s;
+  }
+
+  .rail a:hover,
+  .rail a:focus-visible {
+    color: var(--accent);
+    border-left-color: var(--accent);
+  }
+
+  /* ---------- masthead ---------- */
+
+  main {
+    padding: 40px 0;
+    min-width: 0;
+  }
+
+  .masthead {
+    padding-bottom: 40px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pkg {
+    font-family: var(--mono);
+    font-size: clamp(20px, 3.4vw, 30px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0 0 14px;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .pkg .scope {
+    color: var(--ink-faint);
+    font-weight: 400;
+  }
+
+  .thesis {
+    font-size: clamp(19px, 2.6vw, 23px);
+    line-height: 1.45;
+    max-width: 30ch;
+    margin: 0 0 24px;
+    text-wrap: balance;
+    color: var(--ink);
+  }
+
+  .thesis em {
+    font-style: normal;
+    color: var(--accent);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+    color: var(--ink-soft);
+    background: var(--sunk);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 3px 8px;
+  }
+
+  /* ---------- sections ---------- */
+
+  section {
+    padding-top: 56px;
+    scroll-margin-top: 24px;
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 10px;
+  }
+
+  h2 {
+    font-family: var(--mono);
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    margin: 0 0 18px;
+    text-wrap: balance;
+  }
+
+  h3 {
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 600;
+    margin: 32px 0 10px;
+    color: var(--ink);
+  }
+
+  p,
+  li {
+    max-width: var(--measure);
+  }
+
+  p {
+    margin: 0 0 16px;
+  }
+
+  ul {
+    margin: 0 0 16px;
+    padding-left: 20px;
+  }
+
+  li {
+    margin-bottom: 7px;
+  }
+
+  a {
+    color: var(--accent);
+    text-underline-offset: 2px;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.885em;
+    background: var(--sunk);
+    border-radius: 3px;
+    padding: 1px 5px;
+  }
+
+  strong {
+    font-weight: 650;
+  }
+
+  /* ---------- code panels ---------- */
+
+  .code {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    overflow-x: auto;
+    margin: 0 0 20px;
+  }
+
+  .code pre {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+
+  .code code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  .cap {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--sunk);
+  }
+
+  /* ---------- the signature block: typed vs received ---------- */
+
+  .compile {
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 24px;
+    background: var(--panel);
+  }
+
+  .compile-typed {
+    padding: 16px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .compile-typed pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+
+  .compile-out {
+    display: grid;
+    grid-template-columns: 120px minmax(0, 1fr);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .compile-out:first-of-type {
+    border-top: none;
+  }
+
+  .compile-db {
+    padding: 9px 16px;
+    color: var(--ink-faint);
+    background: var(--sunk);
+    border-right: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+
+  .compile-sql {
+    padding: 9px 16px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .bind {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* ---------- tables ---------- */
+
+  .tablewrap {
+    overflow-x: auto;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    margin-bottom: 20px;
+    background: var(--panel);
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    text-align: left;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+
+  th {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 500;
+    background: var(--sunk);
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  td code {
+    white-space: nowrap;
+  }
+
+  .pass {
+    color: var(--good);
+    font-family: var(--mono);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  /* ---------- node chips ---------- */
+
+  .nodes {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0;
+    margin-bottom: 24px;
+  }
+
+  .nrnode {
+    display: flex;
+    align-items: stretch;
+    border-radius: 5px;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    background: #c0deed;
+    color: #10181d;
+    font-size: 13px;
+    min-height: 40px;
+  }
+
+  .nrnode .ico {
+    display: flex;
+    align-items: center;
+    padding: 0 9px;
+    background: rgba(0, 0, 0, 0.09);
+  }
+
+  .nrnode .lbl {
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    font-family: var(--sans);
+  }
+
+  .nrnode.cfg {
+    background: var(--sunk);
+    color: var(--ink);
+    border-style: dashed;
+  }
+
+  .wire {
+    flex: none;
+  }
+
+  /* ---------- callout ---------- */
+
+  .note {
+    border-left: 2px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 14px 18px;
+    border-radius: 0 4px 4px 0;
+    margin-bottom: 20px;
+  }
+
+  .note p:last-child {
+    margin-bottom: 0;
+  }
+
+  .note.warn {
+    border-left-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .lede {
+    font-size: 17px;
+    color: var(--ink-soft);
+    max-width: 62ch;
+  }
+
+  footer {
+    margin-top: 72px;
+    padding-top: 24px;
+    border-top: 1px solid var(--rule);
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+
+  footer p {
+    max-width: var(--measure);
+  }
+
+  @media (max-width: 860px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      padding: 0 22px 64px;
+    }
+
+    .rail {
+      position: static;
+      max-height: none;
+      padding: 28px 0 0;
+    }
+
+    .rail nav {
+      flex-direction: row;
+      flex-wrap: wrap;
+      border-left: none;
+      gap: 4px 0;
+    }
+
+    .rail a {
+      border-left: none;
+      padding: 4px 12px 4px 0;
+    }
+
+    .compile-out {
+      grid-template-columns: 96px minmax(0, 1fr);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+    }
+  }
+</style>
+
+<div class="shell">
+  <aside class="rail">
+    <div class="rail-mark">Contents</div>
+    <nav>
+      <a href="#guarantee">The guarantee</a>
+      <a href="#install">Install</a>
+      <a href="#nodes">The two nodes</a>
+      <a href="#placeholders">Placeholders</a>
+      <a href="#types">Parameter types</a>
+      <a href="#connection">Connection settings</a>
+      <a href="#pooling">Connection handling</a>
+      <a href="#errors">Errors</a>
+      <a href="#library">Outside Node-RED</a>
+      <a href="#testing">What is tested</a>
+      <a href="#licence">Licence</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="masthead">
+      <h1 class="pkg"><span class="scope">@aaqu/</span>fromcubes-portal-db</h1>
+      <p class="thesis">
+        Node-RED database nodes where <em>SQL comes from the dialog</em> and values only ever arrive as bound
+        parameters.
+      </p>
+      <div class="chips">
+        <span class="chip">7 databases</span>
+        <span class="chip">Apache-2.0</span>
+        <span class="chip">Node ≥ 20</span>
+        <span class="chip">Node-RED ≥ 3</span>
+        <span class="chip">346 tests</span>
+      </div>
+    </header>
+
+    <section id="guarantee">
+      <p class="eyebrow">Why this exists</p>
+      <h2>SQL injection has no way in</h2>
+      <p class="lede">
+        The usual way injection reaches a Node-RED flow: a function node builds a query by joining strings, a database
+        node runs whatever it is handed, and one unescaped value from an HTTP request is enough.
+      </p>
+      <p>
+        Here the statement comes from the query node's edit dialog and nowhere else. Values arrive through a separate
+        parameter list and are bound by the driver. There is no code path that turns a value into SQL text, so message
+        content cannot change what a statement does — whatever it contains.
+      </p>
+
+      <div class="note warn">
+        <p>
+          <strong>There is deliberately no “take the SQL from msg” option.</strong> That switch is how the attack
+          normally gets in. Its absence is the feature.
+        </p>
+      </div>
+
+      <p>
+        The consequence is real and worth stating: statements whose <em>shape</em> varies — a column name chosen at
+        runtime, an optional <code>ORDER BY</code> — cannot be built by this node. Model them as separate query nodes
+        behind a switch node, or write SQL that handles both cases:
+      </p>
+
+      <div class="code">
+        <pre><code>SELECT * FROM users
+WHERE (:name IS NULL OR name = :name)
+ORDER BY id</code></pre>
+      </div>
+
+      <p>
+        Identifiers — table and column names — are not parameterisable in SQL, in any database. If you need a dynamic
+        one, pick it from a fixed allow-list in a function node and route to the matching query node. Never interpolate
+        it.
+      </p>
+    </section>
+
+    <section id="install">
+      <p class="eyebrow">Getting started</p>
+      <h2>Install</h2>
+      <div class="code">
+        <div class="cap">~/.node-red</div>
+        <pre><code>npm install @aaqu/fromcubes-portal-db</code></pre>
+      </div>
+      <p>
+        Every driver ships with the package, so nothing else needs installing. Oracle runs in Thin mode — no Instant
+        Client — and SQLite uses <code>node:sqlite</code> from Node itself, so there is no native build step anywhere.
+        That is what makes the package installable from the palette manager on a Raspberry Pi.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Database</th>
+              <th>Dialect</th>
+              <th>Driver</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PostgreSQL</td>
+              <td><code>postgres</code></td>
+              <td><code>pg</code></td>
+            </tr>
+            <tr>
+              <td>CockroachDB</td>
+              <td><code>postgres</code></td>
+              <td><code>pg</code> — Postgres wire protocol</td>
+            </tr>
+            <tr>
+              <td>MySQL</td>
+              <td><code>mysql</code></td>
+              <td><code>mysql2</code></td>
+            </tr>
+            <tr>
+              <td>MariaDB</td>
+              <td><code>mysql</code></td>
+              <td><code>mysql2</code></td>
+            </tr>
+            <tr>
+              <td>Microsoft SQL Server</td>
+              <td><code>mssql</code></td>
+              <td><code>mssql</code> / tedious</td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td><code>oracle</code></td>
+              <td><code>oracledb</code>, Thin mode</td>
+            </tr>
+            <tr>
+              <td>SQLite</td>
+              <td><code>sqlite</code></td>
+              <td><code>node:sqlite</code>, Node ≥ 22.5</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="nodes">
+      <p class="eyebrow">Anatomy</p>
+      <h2>The two nodes</h2>
+
+      <div class="nodes">
+        <div class="nrnode cfg">
+          <span class="lbl">db connection</span>
+        </div>
+        <svg class="wire" width="56" height="24" viewBox="0 0 56 24" aria-hidden="true">
+          <path
+            d="M0 12 C 18 12, 38 12, 56 12"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            opacity="0.35"
+            stroke-dasharray="4 4"
+          />
+        </svg>
+        <div class="nrnode">
+          <span class="ico">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#fff"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <ellipse cx="12" cy="5" rx="9" ry="3" />
+              <path d="M3 5V19A9 3 0 0 0 21 19V5" />
+              <path d="M3 12A9 3 0 0 0 21 12" />
+            </svg>
+          </span>
+          <span class="lbl">db query</span>
+        </div>
+      </div>
+
+      <h3>db connection</h3>
+      <p>
+        A configuration node holding one pool. Pick the database first and the dialog shows only the settings that
+        database accepts. The user and password live in Node-RED's credential store, encrypted at rest and never written
+        to the flow file.
+      </p>
+
+      <h3>db query</h3>
+      <p>
+        Where the SQL is typed, with a parameter list beneath it. Each parameter row is a normal Node-RED typedInput, so
+        <code>msg</code>, <code>flow</code>, <code>global</code>, <code>env</code>, JSONata and literals all work.
+        Results land on <code>msg.payload</code> by default, with <code>msg.rowCount</code> alongside.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Result</th>
+              <th>msg.payload</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>all rows</td>
+              <td>array of row objects</td>
+            </tr>
+            <tr>
+              <td>first row only</td>
+              <td>one row object, or <code>null</code></td>
+            </tr>
+            <tr>
+              <td>affected row count</td>
+              <td>number</td>
+            </tr>
+            <tr>
+              <td>one message per row</td>
+              <td>one message per row, each a clone</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="placeholders">
+      <p class="eyebrow">Writing queries</p>
+      <h2>One placeholder syntax, five bindings</h2>
+      <p>
+        Write <code>:name</code> for a value and <code>:...name</code> for a list. The spread form is spelled out rather
+        than inferred, so binding a real array column — a Postgres <code>text[]</code> — stays possible with a plain
+        <code>:name</code>.
+      </p>
+
+      <div class="compile">
+        <div class="cap">What you type</div>
+        <div class="compile-typed">
+          <pre><code>SELECT * FROM users WHERE id = <span class="bind">:id</span> AND name = <span class="bind">:name</span></code></pre>
+        </div>
+        <div class="cap">What each driver receives</div>
+        <div class="compile-out">
+          <div class="compile-db">PostgreSQL</div>
+          <div class="compile-sql">
+            … WHERE id = <span class="bind">$1</span> AND name = <span class="bind">$2</span>
+          </div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">SQL Server</div>
+          <div class="compile-sql">
+            … WHERE id = <span class="bind">@p1</span> AND name = <span class="bind">@p2</span>
+          </div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">Oracle</div>
+          <div class="compile-sql">
+            … WHERE id = <span class="bind">:p1</span> AND name = <span class="bind">:p2</span>
+          </div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">MySQL</div>
+          <div class="compile-sql">… WHERE id = <span class="bind">?</span> AND name = <span class="bind">?</span></div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">SQLite</div>
+          <div class="compile-sql">… WHERE id = <span class="bind">?</span> AND name = <span class="bind">?</span></div>
+        </div>
+      </div>
+
+      <p>
+        That text is identical whatever the values contain. Feed
+        <code>'; DROP TABLE users; --</code> into <code>:name</code> and the emitted SQL does not change by a byte — the
+        string is stored, verbatim, as a name.
+      </p>
+
+      <p>
+        The parser knows each dialect's lexis, so a placeholder inside a string literal, a comment or a quoted
+        identifier is left alone. <code>created::text</code> stays a Postgres cast, <code>[a:b]</code> stays a SQL
+        Server identifier, and <code>$tag$ … $tag$</code>
+        stays a dollar-quoted string.
+      </p>
+
+      <p>An empty <code>:...list</code> renders as <code>IN (NULL)</code> — valid SQL that matches nothing.</p>
+    </section>
+
+    <section id="types">
+      <p class="eyebrow">Validation</p>
+      <h2>Parameter types</h2>
+      <p>
+        Each parameter row carries a type. With <code>auto</code> the value is bound as it arrives. Pick anything else
+        and it is checked first, so a bad message fails naming the parameter instead of surfacing as a driver error
+        about a column you never mentioned.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Accepts</th>
+              <th>Rejects</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>string</code></td>
+              <td>strings, numbers, booleans, Dates (→ ISO)</td>
+              <td>objects — use <code>json</code></td>
+            </tr>
+            <tr>
+              <td><code>number</code> <code>integer</code></td>
+              <td>numbers, numeric strings</td>
+              <td><code>"abc"</code>, NaN, Infinity, booleans</td>
+            </tr>
+            <tr>
+              <td><code>boolean</code></td>
+              <td>
+                <code>true</code>/<code>false</code>, <code>"yes"</code>/<code>"no"</code>, <code>1</code>/<code
+                  >0</code
+                >
+              </td>
+              <td><code>"maybe"</code>, <code>2</code></td>
+            </tr>
+            <tr>
+              <td><code>date</code></td>
+              <td>a Date, an ISO string, an epoch number</td>
+              <td>unparseable dates</td>
+            </tr>
+            <tr>
+              <td><code>json</code></td>
+              <td>objects, arrays, JSON strings</td>
+              <td>invalid JSON</td>
+            </tr>
+            <tr>
+              <td><code>buffer</code></td>
+              <td>Buffer, Uint8Array, base64 string</td>
+              <td>numbers</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>For a spread parameter the check runs per element, and the offending index is named:</p>
+
+      <div class="code">
+        <pre><code>Parameter :ids[1] — expected an integer, got string "x"</code></pre>
+      </div>
+
+      <p>
+        <code>null</code> and <code>undefined</code> always pass through. Whether a missing value is an error is decided
+        by <strong>Bind missing parameters as NULL</strong> on the connection — off by default, because a typo in
+        <code>msg.payload.usreId</code> should be an error, not a silent <code>WHERE id IS NULL</code>.
+      </p>
+    </section>
+
+    <section id="connection">
+      <p class="eyebrow">Configuration</p>
+      <h2>Settings that match the database</h2>
+      <p>
+        Every driver wants different things. Hiding them behind one “advanced JSON” box means knowing each driver's
+        config shape by heart, so the dialog asks for what the selected database actually accepts.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Database</th>
+              <th>Fields</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PostgreSQL</td>
+              <td>
+                SSL mode (off / require / verify CA / verify CA and hostname), CA certificate, schema
+                (<code>search_path</code>), application name
+              </td>
+            </tr>
+            <tr>
+              <td>MySQL</td>
+              <td>SSL, verify certificate, charset, timezone</td>
+            </tr>
+            <tr>
+              <td>SQL Server</td>
+              <td>encrypt, trust server certificate, named instance, NTLM domain, application name</td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td>host + port + service name, or a full connect string / TNS alias; service name vs SID</td>
+            </tr>
+            <tr>
+              <td>SQLite</td>
+              <td>database file (or <code>:memory:</code>), read only, WAL journal, foreign keys, busy timeout</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        <strong>Advanced</strong> remains the escape hatch: JSON in the shape the driver's own documentation uses,
+        merged key by key over the fields above. Adding one option does not discard the rest.
+      </p>
+
+      <div class="note">
+        <p>
+          On SSL, only <code>verify-full</code> resists an attacker who can redirect traffic.
+          <code>require</code> encrypts but does not check the certificate — it stops passive sniffing, not an active
+          man in the middle.
+        </p>
+      </div>
+    </section>
+
+    <section id="pooling">
+      <p class="eyebrow">Runtime</p>
+      <h2>Connections that do not leak</h2>
+      <p>
+        A Node-RED redeploy tears every node down and builds it again. Without care that leaves open sockets behind
+        until the server runs out of connections. What the package does:
+      </p>
+      <ul>
+        <li>
+          <strong>One pool per connection node</strong>, reference counted — ten query nodes on one connection share one
+          pool, not ten.
+        </li>
+        <li><strong>Lazy connect</strong>: an unused connection node costs nothing.</li>
+        <li>
+          <strong>Drain on close</strong>: in-flight queries are awaited, up to 10 s, under Node-RED's 15 s limit — then
+          the pool closes and <code>done()</code> is called.
+        </li>
+        <li>
+          <strong>Bounded queue</strong>: past the queue limit, queries fail instead of piling up messages in memory.
+        </li>
+        <li>
+          <strong>Timeouts</strong> applied by the driver where it supports them — <code>statement_timeout</code>,
+          <code>requestTimeout</code>, <code>callTimeout</code> — plus a hard stop in the node.
+        </li>
+        <li>
+          <strong>Backoff evaluated on demand</strong>, when a query arrives, rather than on a background timer. A stray
+          timer is exactly what survives an unload.
+        </li>
+        <li>
+          <strong>No listener build-up</strong>: every pool error handler and status subscription is removed on close.
+        </li>
+      </ul>
+      <p>
+        None of that is a claim to take on trust. A test loads and unloads the flow twenty times and asserts that twenty
+        pools were opened and twenty closed, with no listeners left behind.
+      </p>
+    </section>
+
+    <section id="errors">
+      <p class="eyebrow">Failure</p>
+      <h2>One error vocabulary</h2>
+      <p>
+        Failures go through <code>done()</code>, so a <strong>Catch</strong> node picks them up. A duplicate key raises
+        the same error type whichever database reported it, so one switch node handles them all:
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Database</th>
+              <th>Native code</th>
+              <th>What the flow sees</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PostgreSQL</td>
+              <td><code>23505</code></td>
+              <td rowspan="4"><code>UniqueViolationError</code></td>
+            </tr>
+            <tr>
+              <td>MySQL / MariaDB</td>
+              <td><code>1062</code></td>
+            </tr>
+            <tr>
+              <td>SQL Server</td>
+              <td><code>2627</code></td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td><code>ORA-00001</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        The full set: <code>UniqueViolationError</code>, <code>ForeignKeyViolationError</code>,
+        <code>NotNullViolationError</code>, <code>CheckViolationError</code>, <code>ConnectionError</code>,
+        <code>TimeoutError</code>, <code>PoolClosedError</code>, <code>ParameterError</code>,
+        <code>SqlSyntaxError</code>, <code>QueryError</code>. The native code stays available on
+        <code>err.driverCode</code> and the original error on <code>err.cause</code>.
+      </p>
+    </section>
+
+    <section id="library">
+      <p class="eyebrow">Beyond the editor</p>
+      <h2>Outside Node-RED</h2>
+      <p>The nodes are thin wrappers over a plain module, so the same safe query path works anywhere:</p>
+      <div class="code">
+        <pre><code>const { ManagedPool } = require('@aaqu/fromcubes-portal-db');
+
+const pool = new ManagedPool({
+  dialect: 'postgres',
+  host: 'localhost',
+  database: 'app',
+  user: 'app',
+  password: process.env.DB_PASSWORD,
+});
+
+const { rows } = await pool.query(
+  'SELECT * FROM users WHERE id = :id',
+  { id: 5 },
+);
+
+await pool.close();</code></pre>
+      </div>
+    </section>
+
+    <section id="testing">
+      <p class="eyebrow">Evidence</p>
+      <h2>What is actually tested</h2>
+      <p>
+        Every database runs the same contract suite against a real server in Docker — including the two that reuse
+        another dialect, so “it speaks the same protocol” is tested rather than assumed. Each suite inserts
+        <code>'; DROP TABLE users; --</code> and asserts the table survives with the value stored verbatim.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Suite</th>
+              <th>Runs against</th>
+              <th>Tests</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PostgreSQL</td>
+              <td><code>postgres:17-alpine</code></td>
+              <td class="pass">12 ✓</td>
+            </tr>
+            <tr>
+              <td>CockroachDB</td>
+              <td><code>cockroachdb/cockroach:v24.1</code></td>
+              <td class="pass">12 ✓</td>
+            </tr>
+            <tr>
+              <td>MySQL</td>
+              <td><code>mysql:8</code></td>
+              <td class="pass">12 ✓</td>
+            </tr>
+            <tr>
+              <td>MariaDB</td>
+              <td><code>mariadb:11</code></td>
+              <td class="pass">12 ✓</td>
+            </tr>
+            <tr>
+              <td>SQL Server</td>
+              <td><code>mssql/server:2022</code></td>
+              <td class="pass">12 ✓</td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td><code>gvenzl/oracle-free</code></td>
+              <td class="pass">12 ✓</td>
+            </tr>
+            <tr>
+              <td>SQLite</td>
+              <td>a temp file — no container</td>
+              <td class="pass">14 ✓</td>
+            </tr>
+            <tr>
+              <td>Offline</td>
+              <td>parser, compiler, pool, both nodes</td>
+              <td class="pass">260 ✓</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        The offline suite is where the injection guarantee is proven: a list of hostile payloads is compiled for every
+        dialect and the emitted SQL compared byte for byte against a benign baseline. Separately, passing a plain string
+        to <code>query()</code> instead of SQL plus parameters is asserted to throw.
+      </p>
+
+      <div class="code">
+        <div class="cap">Running them</div>
+        <pre><code>npm test                   # offline, no Docker
+npm run test:nodes         # the nodes, via node-red-node-test-helper
+npm run test:integration   # real databases in Docker</code></pre>
+      </div>
+    </section>
+
+    <section id="licence">
+      <p class="eyebrow">Legal</p>
+      <h2>Licence</h2>
+      <p>
+        Apache-2.0. The full text is in <code>LICENSE</code>, with the notices Apache expects in <code>NOTICE</code>.
+      </p>
+      <p>
+        The node icon is the <strong>database</strong> icon from <a href="https://lucide.dev">Lucide</a>, used under the
+        ISC License, recoloured white for the Node-RED palette. ISC requires its copyright and permission notice to
+        travel with every copy, so the full text ships in <code>THIRD-PARTY-NOTICES.md</code> rather than as a credit
+        line.
+      </p>
+      <p>
+        The database drivers are ordinary npm dependencies — installed alongside rather than copied in — so each carries
+        its own licence in <code>node_modules</code>.
+      </p>
+    </section>
+
+    <footer>
+      <p>
+        This page documents <code>@aaqu/fromcubes-portal-db</code>. It is written by hand alongside the package and has
+        to be updated whenever the nodes, dialects or settings change — it is not generated from the source.
+      </p>
+    </footer>
+  </main>
+</div>
