@@ -460,6 +460,12 @@
     on the server.
   </p>
   <p>
+    Every database is listed on its own: <code>CockroachDB</code> is not filed under PostgreSQL, and
+    <code>MariaDB</code> is not filed under MySQL. Some of them share a driver today, which is a fact about today —
+    picking the one you actually run means your flows already say so when that changes. The field groups below are named
+    after the driver they belong to, so two databases sharing one show up together there.
+  </p>
+  <p>
     The checkbox under the database picker writes the database name — <code>PostgreSQL</code>, <code>SQLite</code> — in
     small type above every query node using this connection, so a node can show both its own name and the database it
     runs against. Uncheck it and the query nodes look like any other.

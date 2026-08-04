@@ -100,9 +100,30 @@ Give each test its own `finally { await pool.close() }` — a failed assertion t
 leaks a pool makes the *next* test fail on connection counts, which sends you
 looking in the wrong place.
 
-Adding a dialect means: `lib/sql/dialect.js` lexis, `BINDING` and `REUSABLE` in
-`lib/sql/compile.js`, an adapter, a `lib/settings.js` builder, dialog fields in
-`nodes/connection.html`, and an integration suite reusing the contract.
+## Products vs engines
+
+`PRODUCTS` in `lib/sql/dialect.js` is the only list of databases the dialog
+offers. Each product names one **engine** — the SQL behaviour actually
+implemented. MariaDB and MySQL are separate products on one engine; so are
+CockroachDB and PostgreSQL. Never merge two products into one picker entry: the
+choice is stored in every saved flow, and merging it away cannot be undone
+later.
+
+Every per-database table (`LEXIS`, `BINDING`, `REUSABLE`, `PLACEHOLDER`,
+`LOADERS`, `BUILDERS`) is read through `byDatabase`, which prefers an entry
+keyed by the product over the one keyed by its engine. **That is the escape
+hatch**: to give MariaDB its own driver or settings, add an entry under
+`mariadb` — no call site changes.
+
+The edit dialog builds its picker from `GET fromcubes-db/products`
+(`nodes/connection.js`), so the product list is never copied into the browser
+code. The field blocks in `nodes/connection.html` are keyed by **engine**.
+
+Adding a product that reuses an engine: one entry in `PRODUCTS`, plus an
+integration suite reusing the contract. Adding a new engine additionally means
+`lib/sql/dialect.js` lexis, `BINDING` / `REUSABLE` / `PLACEHOLDER` in
+`lib/sql/compile.js`, an adapter, a `lib/settings.js` builder and dialog fields
+in `nodes/connection.html`.
 
 Node-RED does not reload node modules on redeploy — restart it after changing
 anything under `nodes/` or `lib/`, and hard-refresh the editor for dialog

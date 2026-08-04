@@ -3,15 +3,22 @@
 Node-RED nodes for **PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, Oracle and SQLite** behind
 one connection node and one query node.
 
-| Database                | Dialect    | Driver                       |
-| ----------------------- | ---------- | ---------------------------- |
-| PostgreSQL              | `postgres` | `pg`                         |
-| CockroachDB             | `postgres` | `pg` — Postgres wire protocol |
-| MySQL                   | `mysql`    | `mysql2`                     |
-| MariaDB                 | `mysql`    | `mysql2`                     |
-| Microsoft SQL Server    | `mssql`    | `mssql` / tedious            |
-| Oracle                  | `oracle`   | `oracledb`, Thin mode        |
-| SQLite                  | `sqlite`   | `node:sqlite`, built into Node |
+Each database is its own entry in the picker, with its own name, port and saved value — even
+where two of them currently run on the same engine and the same driver:
+
+| Database             | Picked as     | Engine today | Driver today                   |
+| -------------------- | ------------- | ------------ | ------------------------------ |
+| PostgreSQL           | `postgres`    | `postgres`   | `pg`                           |
+| CockroachDB          | `cockroachdb` | `postgres`   | `pg` — Postgres wire protocol  |
+| MySQL                | `mysql`       | `mysql`      | `mysql2`                       |
+| MariaDB              | `mariadb`     | `mysql`      | `mysql2`                       |
+| Microsoft SQL Server | `mssql`       | `mssql`      | `mssql` / tedious              |
+| Oracle               | `oracle`      | `oracle`     | `oracledb`, Thin mode          |
+| SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
+
+"Today" is the point: MariaDB is not MySQL and CockroachDB is not PostgreSQL, they merely
+behave alike for now. Keeping them apart means the day one needs its own driver, settings or
+binding rule, it gets one — without unpicking the choice from every saved flow first.
 
 Every one of them has its own integration suite running the same contract against a real
 server — CockroachDB and MariaDB included, so "it speaks the same protocol" is tested, not

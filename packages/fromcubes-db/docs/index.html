@@ -631,47 +631,60 @@ npm install @aaqu/fromcubes-portal-db</code></pre>
               <th>Your database</th>
               <th>Choose in the dialog</th>
               <th>Usual port</th>
+              <th>Driver today</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <td>PostgreSQL</td>
-              <td>PostgreSQL / CockroachDB</td>
+              <td>PostgreSQL</td>
               <td>5432</td>
+              <td><code>pg</code></td>
             </tr>
             <tr>
               <td>CockroachDB</td>
-              <td>PostgreSQL / CockroachDB</td>
+              <td>CockroachDB</td>
               <td>26257</td>
+              <td><code>pg</code></td>
             </tr>
             <tr>
               <td>MySQL</td>
-              <td>MySQL / MariaDB</td>
+              <td>MySQL</td>
               <td>3306</td>
+              <td><code>mysql2</code></td>
             </tr>
             <tr>
               <td>MariaDB</td>
-              <td>MySQL / MariaDB</td>
+              <td>MariaDB</td>
               <td>3306</td>
+              <td><code>mysql2</code></td>
             </tr>
             <tr>
               <td>Microsoft SQL Server</td>
               <td>Microsoft SQL Server</td>
               <td>1433</td>
+              <td><code>mssql</code></td>
             </tr>
             <tr>
               <td>Oracle</td>
               <td>Oracle</td>
               <td>1521</td>
+              <td><code>oracledb</code></td>
             </tr>
             <tr>
               <td>SQLite</td>
               <td>SQLite</td>
               <td>— it is a file</td>
+              <td><code>node:sqlite</code></td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p>
+        Each database is its own entry, not a shared one: CockroachDB is not filed under PostgreSQL, and MariaDB is not
+        filed under MySQL. Two of them run on the same driver today, which is a fact about today — picking the one you
+        actually run means the day it needs its own handling, your flows already say so.
+      </p>
     </section>
 
     <section id="quickstart">

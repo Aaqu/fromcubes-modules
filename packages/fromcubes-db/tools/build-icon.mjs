@@ -1,15 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import {
-  decodePng,
-  toMask,
-  downsample,
-  traceContours,
-  simplify,
-  rasterise,
-  encodePng,
-} from './png-trace.mjs';
+import { decodePng, toMask, downsample, traceContours, simplify, encodePng } from './png-trace.mjs';
 
-// ---- trace the logo ----
+// ---- trace the mark ----
 const png = decodePng(readFileSync(new URL('fromcubes-mark.png', import.meta.url)));
 const mask = toMask(png);
 let minX = 1e9,
@@ -36,17 +28,14 @@ for (let y = 0; y < side; y++)
       sx >= 0 && sy >= 0 && sx < png.width && sy < png.height ? mask[sy * png.width + sx] : 0;
   }
 
-const N = 192;
-const loops = traceContours(downsample(crop, side, side, N), N, N)
+const loops0 = traceContours(downsample(crop, side, side, 192), 192, 192)
   .map((l) => simplify(l, 1.2))
   .filter((l) => l.length > 2);
-
-// tighten to the traced art's own bounds so scaling is exact
 let ax = 1e9,
   ay = 1e9,
   bx = -1e9,
   by = -1e9;
-for (const l of loops)
+for (const l of loops0)
   for (const [x, y] of l) {
     if (x < ax) ax = x;
     if (x > bx) bx = x;
@@ -56,113 +45,188 @@ for (const l of loops)
 const w = bx - ax,
   h = by - ay;
 
-// ---- place on Node-RED's 40x60 canvas ----
-const CUBE = 33,
-  CX = 20,
-  CY = 19;
+// ---- layout, in canvas units on Node-RED's 40x60 ----
+const CUBE = 38,
+  CX = 18,
+  CY = 21;
 const s = CUBE / Math.max(w, h);
-const place = ([x, y]) => [
-  +(CX + (x - ax - w / 2) * s).toFixed(2),
-  +(CY + (y - ay - h / 2) * s).toFixed(2),
-];
-const placed = loops.map((l) => l.map(place));
-
-const d = placed.map((l) => 'M' + l.map((p) => p.join(' ')).join('L') + 'Z').join('');
-console.log(
-  'path length',
-  d.length,
-  'chars,',
-  placed.reduce((n, l) => n + l.length, 0),
-  'points',
+const cube = loops0.map((l) =>
+  l.map(([x, y]) => [CX + (x - ax - w / 2) * s, CY + (y - ay - h / 2) * s]),
 );
 
-// ---- preview: fill the cube, stroke the database badge ----
-const SCALE = 9,
-  W = 40 * SCALE,
-  H = 60 * SCALE;
-const rgba = rasterise(placed, W, H, SCALE);
-
-function dot(px, py, r) {
-  for (let y = Math.floor(py - r); y <= py + r; y++)
-    for (let x = Math.floor(px - r); x <= px + r; x++) {
-      if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      if ((x - px) ** 2 + (y - py) ** 2 > r * r) continue;
-      const o = (y * W + x) * 4;
-      rgba[o] = 20;
-      rgba[o + 1] = 24;
-      rgba[o + 2] = 29;
-      rgba[o + 3] = 255;
-    }
-}
-function stroke(pts, width) {
-  const r = (width * SCALE) / 2;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const [x1, y1] = pts[i],
-      [x2, y2] = pts[i + 1];
-    const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) * SCALE);
-    for (let t = 0; t <= steps; t++)
-      dot((x1 + ((x2 - x1) * t) / steps) * SCALE, (y1 + ((y2 - y1) * t) / steps) * SCALE, r);
-  }
-}
-// Lucide "database" placed bottom-right, in canvas units
-const BX = 11,
-  BY = 38.5,
-  BS = 18 / 24;
+const BS = 23 / 24,
+  BX = 17,
+  BY = 33,
+  SW = 2.4;
 const P = (x, y) => [BX + x * BS, BY + y * BS];
-const arc = (cx, cy, rx, ry, a0, a1, n = 24) =>
+const arc = (cx, cy, rx, ry, a0, a1, n = 32) =>
   Array.from({ length: n + 1 }, (_, i) => {
     const a = a0 + ((a1 - a0) * i) / n;
     return P(cx + rx * Math.cos(a), cy + ry * Math.sin(a));
   });
-const SW = 1.7;
-stroke(arc(12, 5, 9, 3, 0, Math.PI * 2), SW); // top ellipse
-stroke([P(3, 5), P(3, 19)], SW); // left side
-stroke([P(21, 5), P(21, 19)], SW); // right side
-stroke(arc(12, 19, 9, 3, 0, Math.PI), SW); // bottom curve
-stroke(arc(12, 12, 9, 3, 0, Math.PI), SW); // middle band
-writeFileSync(new URL('preview-icon.png', import.meta.url), encodePng(W, H, rgba));
+const badge = [
+  arc(12, 5, 9, 3, 0, Math.PI * 2),
+  [P(3, 5), P(3, 19)],
+  [P(21, 5), P(21, 19)],
+  arc(12, 19, 9, 3, 0, Math.PI),
+  arc(12, 12, 9, 3, 0, Math.PI),
+];
 
-// actual palette size, 20x30
-const SMALL_W = 20 * 2,
-  SMALL_H = 30 * 2;
-const small = Buffer.alloc(SMALL_W * SMALL_H * 4);
-for (let y = 0; y < SMALL_H; y++)
-  for (let x = 0; x < SMALL_W; x++) {
-    const f = W / SMALL_W;
-    let hit = 0,
-      tot = 0;
-    for (let yy = Math.floor(y * f); yy < (y + 1) * f; yy++)
-      for (let xx = Math.floor(x * f); xx < (x + 1) * f; xx++) {
-        tot++;
-        if (rgba[(yy * W + xx) * 4 + 3]) hit++;
-      }
-    const o = (y * SMALL_W + x) * 4,
-      a = Math.round((255 * hit) / tot);
-    small[o] = 20;
-    small[o + 1] = 24;
-    small[o + 2] = 29;
-    small[o + 3] = a;
+// ---- cut the badge (plus a margin) out of the mark ----
+// Done geometrically rather than by painting a halo in the background colour,
+// because an icon must not assume what is behind it.
+const S = 8,
+  W = 40 * S,
+  H = 60 * S;
+const grid = new Uint8Array(W * H);
+for (let y = 0; y < H; y++) {
+  const sy = (y + 0.5) / S,
+    xs = [];
+  for (const poly of cube)
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i],
+        [x2, y2] = poly[(i + 1) % poly.length];
+      if (y1 === y2) continue;
+      if (sy >= Math.min(y1, y2) && sy < Math.max(y1, y2))
+        xs.push(x1 + ((sy - y1) / (y2 - y1)) * (x2 - x1));
+    }
+  xs.sort((a, b) => a - b);
+  for (let i = 0; i + 1 < xs.length; i += 2)
+    for (
+      let x = Math.max(0, Math.ceil(xs[i] * S - 0.5));
+      x <= Math.min(W - 1, Math.floor(xs[i + 1] * S - 0.5));
+      x++
+    )
+      grid[y * W + x] = 1;
+}
+const KNOCK = SW + 1.5;
+for (const poly of badge)
+  for (let i = 0; i + 1 < poly.length; i++) {
+    const [x1, y1] = poly[i],
+      [x2, y2] = poly[i + 1];
+    const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) * S),
+      r = (KNOCK * S) / 2;
+    for (let t = 0; t <= n; t++) {
+      const px = (x1 + ((x2 - x1) * t) / n) * S,
+        py = (y1 + ((y2 - y1) * t) / n) * S;
+      for (let y = Math.floor(py - r); y <= py + r; y++)
+        for (let x = Math.floor(px - r); x <= px + r; x++) {
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          if ((x - px) ** 2 + (y - py) ** 2 <= r * r) grid[y * W + x] = 0;
+        }
+    }
   }
-writeFileSync(
-  new URL('preview-icon-small.png', import.meta.url),
-  encodePng(SMALL_W, SMALL_H, small),
-);
-console.log('previews written');
 
-// ---- emit the icon ----
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60" viewBox="0 0 40 60">
-  <!-- The fromcubes mark, traced from square-image.png: only the black artwork,
-       as one even-odd path so the cut-outs stay cut out. Beside it the "database"
-       icon from Lucide (https://lucide.dev), ISC — see THIRD-PARTY-NOTICES.md.
-       White, which is what Node-RED's palette expects. -->
-  <path fill="#ffffff" fill-rule="evenodd" d="${d}"/>
-  <g transform="translate(11 38.5) scale(0.75)" fill="none" stroke="#ffffff"
-     stroke-width="2.27" stroke-linecap="round" stroke-linejoin="round">
-    <ellipse cx="12" cy="5" rx="9" ry="3"/>
+// The grid above is only used to preview the result; the shipped path stays the
+// crisp original trace and the cut-out is expressed as a mask, so no edge is
+// rasterised and retraced.
+const d = cube
+  .map((l) => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z')
+  .join('');
+console.log(
+  'mark:',
+  cube.length,
+  'loops,',
+  cube.reduce((n, l) => n + l.length, 0),
+  'points,',
+  d.length,
+  'chars',
+);
+
+const BADGE = `    <ellipse cx="12" cy="5" rx="9" ry="3"/>
     <path d="M3 5V19A9 3 0 0 0 21 19V5"/>
-    <path d="M3 12A9 3 0 0 0 21 12"/>
+    <path d="M3 12A9 3 0 0 0 21 12"/>`;
+const gOpen = (stroke, width) =>
+  `<g transform="translate(${BX} ${BY}) scale(${BS.toFixed(4)})" fill="none" stroke="${stroke}"\n     stroke-width="${(width / BS).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`;
+
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60" viewBox="0 0 40 60">
+  <!-- The fromcubes mark, traced from the project artwork by tools/build-icon.mjs.
+       The badge is cut out of the mark with a mask rather than hidden behind a
+       halo painted in the background colour: an icon cannot know what is behind
+       it, and masking keeps the traced edges exact instead of re-rasterising them.
+       The badge is the "database" icon from Lucide (https://lucide.dev), ISC —
+       see THIRD-PARTY-NOTICES.md. -->
+  <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="60">
+    <rect width="40" height="60" fill="#ffffff"/>
+    ${gOpen('#000000', SW + 1.5)}
+${BADGE}
+    </g>
+  </mask>
+  <path fill="#10181d" fill-rule="evenodd" mask="url(#fc-cut)" d="${d}"/>
+  ${gOpen('#0b6a70', SW)}
+${BADGE}
   </g>
 </svg>
 `;
 writeFileSync(new URL('../nodes/icons/fromcubes-db.svg', import.meta.url), svg);
 console.log('svg', svg.length, 'bytes');
+
+// ---- preview on two very different backgrounds ----
+for (const [bg, name] of [
+  [[0xaf, 0xca, 0xd8], 'node'],
+  [[0xff, 0xff, 0xff], 'white'],
+]) {
+  const px = Buffer.alloc(W * H * 4);
+  for (let i = 0; i < W * H; i++) {
+    const o = i * 4;
+    px[o] = bg[0];
+    px[o + 1] = bg[1];
+    px[o + 2] = bg[2];
+    px[o + 3] = 255;
+  }
+  for (let i = 0; i < W * H; i++)
+    if (grid[i]) {
+      const o = i * 4;
+      px[o] = 0x10;
+      px[o + 1] = 0x18;
+      px[o + 2] = 0x1d;
+    }
+  for (const poly of badge)
+    for (let i = 0; i + 1 < poly.length; i++) {
+      const [x1, y1] = poly[i],
+        [x2, y2] = poly[i + 1];
+      const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) * S),
+        r = (SW * S) / 2;
+      for (let t = 0; t <= n; t++) {
+        const cx = (x1 + ((x2 - x1) * t) / n) * S,
+          cy = (y1 + ((y2 - y1) * t) / n) * S;
+        for (let y = Math.floor(cy - r); y <= cy + r; y++)
+          for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+            if (x < 0 || y < 0 || x >= W || y >= H) continue;
+            if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+            const o = (y * W + x) * 4;
+            px[o] = 0x0b;
+            px[o + 1] = 0x6a;
+            px[o + 2] = 0x70;
+          }
+      }
+    }
+  writeFileSync(new URL(`preview-${name}.png`, import.meta.url), encodePng(W, H, px));
+
+  const sw = 20 * 3,
+    sh = 30 * 3,
+    sm = Buffer.alloc(sw * sh * 4);
+  for (let y = 0; y < sh; y++)
+    for (let x = 0; x < sw; x++) {
+      const f = W / sw;
+      let r = 0,
+        g = 0,
+        b = 0,
+        n = 0;
+      for (let yy = Math.floor(y * f); yy < (y + 1) * f; yy++)
+        for (let xx = Math.floor(x * f); xx < (x + 1) * f; xx++) {
+          const o = (yy * W + xx) * 4;
+          r += px[o];
+          g += px[o + 1];
+          b += px[o + 2];
+          n++;
+        }
+      const o = (y * sw + x) * 4;
+      sm[o] = r / n;
+      sm[o + 1] = g / n;
+      sm[o + 2] = b / n;
+      sm[o + 3] = 255;
+    }
+  writeFileSync(new URL(`preview-${name}-small.png`, import.meta.url), encodePng(sw, sh, sm));
+}
+console.log('previews written');
