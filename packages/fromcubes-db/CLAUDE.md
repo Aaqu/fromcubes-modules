@@ -133,10 +133,16 @@ changes. A container's log line is not readiness; wait for a real query
 ## Documentation page — keep it current
 
 The user guide is `docs/index.html`: one self-contained file, served from GitHub
-Pages (Settings → Pages → Deploy from branch → main → /docs). `docs/.nojekyll`
-keeps Pages from processing it. The `<meta charset="utf-8">` must stay in the
-first kilobyte — without it the em dashes break when the file is opened from
-disk or served without a charset header.
+Pages (Settings → Pages → Deploy from branch → main → /docs). The
+`<meta charset="utf-8">` must stay in the first kilobyte — without it the em
+dashes break when the file is opened from disk or served without a charset
+header.
+
+`docs/.nojekyll` is precautionary, not required: deploying from a branch runs
+the directory through Jekyll, which silently drops anything whose name starts
+with `_`. Nothing in `docs/` starts with `_` today, so the file changes nothing
+right now — it is there so that adding, say, `_assets/` later fails visibly
+rather than by quietly serving nothing.
 
 A preview of the same file is published at:
 
