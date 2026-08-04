@@ -913,23 +913,32 @@ WHERE id = <span class="bind">:id</span></code></pre>
             </tr>
             <tr>
               <td>MySQL</td>
-              <td class="no">Has no <code>RETURNING</code>. See the warning below.</td>
+              <td>
+                Has no <code>RETURNING</code> — read <code>msg.insertId</code> instead, which the driver reports with
+                the insert itself.
+              </td>
             </tr>
             <tr>
               <td>Oracle</td>
               <td class="no">
-                <code>RETURNING INTO</code> needs output binds, which this node does not support. Same caveat as MySQL.
+                <code>RETURNING INTO</code> needs output binds, which this node does not support. See the warning below.
               </td>
             </tr>
           </tbody>
         </table>
       </div>
+      <p>
+        On MySQL, MariaDB and SQLite the generated key also arrives as <code>msg.insertId</code> after an
+        <code>INSERT</code>. It comes back in the same result as the insert, over the same connection, so it really is
+        the row you just created. It is left off entirely for other statements and other databases, rather than being
+        reported as a plausible-looking <code>0</code>.
+      </p>
       <div class="note warn">
         <p>
-          On MySQL and Oracle, do <strong>not</strong> follow the insert with a second query node reading
-          <code>LAST_INSERT_ID()</code> or <code>CURRVAL</code>. Those are per-session values, and the second query may
-          take a different connection from the pool and hand you someone else's id. Use a key you already know, or
-          generate a UUID in the flow and insert it.
+          What you must <strong>not</strong> do — on any database — is follow the insert with a second query node
+          reading <code>LAST_INSERT_ID()</code> or <code>CURRVAL</code>. Those are per-session values, and the second
+          query may take a different connection from the pool and hand you someone else's id. On Oracle, use a key you
+          already know or generate a UUID in the flow.
         </p>
       </div>
 
@@ -1030,6 +1039,16 @@ LIMIT :limit OFFSET :offset</code></pre>
         All of them also carry pool size, connect / query / idle timeouts and a queue limit. The defaults suit a flow
         doing a few queries a second; raise <strong>Pool max</strong> if you run many at once.
       </p>
+      <p>
+        <strong>Pool max</strong> is a hard ceiling on connections to the server, and <strong>Queue limit</strong> caps
+        how many queries may wait for one. Past that they fail with <code>QueueOverflowError</code> rather than
+        accumulating in memory — the limit is applied by the node, so it means the same thing on every database,
+        including the ones whose own driver has no such setting.
+      </p>
+      <p>
+        <strong>Query timeout</strong> covers the whole wait, queueing included, and is a ceiling: a per-node timeout
+        can lower it but not raise it, because on PostgreSQL and Oracle it is applied to the connection itself.
+      </p>
 
       <div class="note warn">
         <p>
@@ -1038,6 +1057,13 @@ LIMIT :limit OFFSET :offset</code></pre>
           against that. On SQL Server the equivalent is leaving <strong>Trust the server certificate</strong> unticked.
         </p>
       </div>
+
+      <h3>On the canvas</h3>
+      <p>
+        Every query node using a connection carries that database's name in small type above the node —
+        <code>PostgreSQL</code>, <code>SQLite</code> — so a node shows both the name you gave it and where it goes. The
+        checkbox under the database picker turns that off for every node on that connection.
+      </p>
 
       <h3>Advanced</h3>
       <p>

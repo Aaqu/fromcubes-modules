@@ -47,6 +47,8 @@ function makeAdapter() {
       if (state.behavior === 'queryFail') throw new QueryError('syntax error');
       if (state.behavior === 'duplicate') throw new UniqueViolationError('duplicate key');
       if (state.behavior === 'hang') return new Promise(() => {});
+      if (state.behavior === 'slow') await new Promise((r) => setTimeout(r, 25));
+      if (state.behavior === 'insert') return { rows: [], rowCount: 1, insertId: 42 };
       return { rows: state.rows.slice(), rowCount: state.rows.length };
     },
     async closePool() {

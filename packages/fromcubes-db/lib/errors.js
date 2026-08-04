@@ -35,6 +35,13 @@ class PoolClosedError extends ConnectionError {}
 /** Ran out of time acquiring a connection or waiting for a statement. */
 class TimeoutError extends DbError {}
 
+/**
+ * More queries are waiting for a free connection than the queue limit allows.
+ * Failing here is the point: the alternative is holding every message in memory
+ * until the process dies.
+ */
+class QueueOverflowError extends DbError {}
+
 /** The server rejected the statement. */
 class QueryError extends DbError {}
 
@@ -49,6 +56,7 @@ module.exports = {
   ParameterError,
   ConnectionError,
   PoolClosedError,
+  QueueOverflowError,
   TimeoutError,
   QueryError,
   UniqueViolationError,

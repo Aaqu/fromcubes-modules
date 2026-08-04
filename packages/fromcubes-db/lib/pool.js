@@ -3,7 +3,14 @@
 const { adapterFor } = require('./adapters');
 const { compile } = require('./sql/compile');
 const { parseSql } = require('./sql/parse');
-const { ConnectionError, PoolClosedError, TimeoutError, ParameterError } = require('./errors');
+const {
+  DbError,
+  ConnectionError,
+  PoolClosedError,
+  QueueOverflowError,
+  TimeoutError,
+  ParameterError,
+} = require('./errors');
 
 const DEFAULTS = {
   poolMin: 0,
@@ -50,6 +57,10 @@ class ManagedPool {
     this.state = STATES.IDLE;
     this.refs = 0;
     this._closing = null;
+
+    // Admission control — see _acquireSlot.
+    this._active = 0;
+    this._waiters = [];
 
     this._pool = null;
     this._connecting = null;
@@ -113,10 +124,11 @@ class ManagedPool {
       undefinedAsNull: options.undefinedAsNull ?? this.config.undefinedAsNull,
     });
 
-    const pool = await this._ensureReady();
-
     const timeoutMs = options.timeoutMs ?? this.config.queryTimeoutMs;
-    const run = this._withTimeout(this.adapter.execute(pool, compiled), timeoutMs);
+
+    // The timeout covers connecting and waiting for a free slot, not just the
+    // statement — from the caller's side that whole span is "the query".
+    const run = this._withTimeout(this._run(compiled), timeoutMs);
 
     this._inflight.add(run);
     try {
@@ -125,12 +137,71 @@ class ManagedPool {
       // included — Oracle's upper case is Oracle's, not ours to rewrite.
       return { ...result, sql: compiled.text };
     } catch (err) {
-      const translated = this.adapter.translateError(err);
+      // Errors this layer raised — a timeout, a full queue, a closed pool, an
+      // already-translated connect failure — must not go through the driver's
+      // translator a second time. It would not recognise the shape and would
+      // downgrade every one of them to QueryError.
+      const translated = err instanceof DbError ? err : this.adapter.translateError(err);
       if (translated instanceof ConnectionError) this._markBroken(translated);
       throw translated;
     } finally {
       this._inflight.delete(run);
     }
+  }
+
+  async _run(compiled) {
+    const pool = await this._ensureReady();
+    await this._acquireSlot();
+    try {
+      return await this.adapter.execute(pool, compiled);
+    } finally {
+      this._releaseSlot();
+    }
+  }
+
+  /**
+   * Admission control, in front of whatever the driver does.
+   *
+   * Only `pg`'s pool queues without any bound, `mysql2` and `oracledb` take a
+   * queue limit and `mssql` and `node:sqlite` take neither — so the "bounded
+   * queue" the connection dialog promises was only true on two dialects. Doing
+   * it here makes the limit mean the same thing everywhere, and gives the
+   * timeout something to cover.
+   */
+  _acquireSlot() {
+    if (this._active < this.config.poolMax) {
+      this._active++;
+      return Promise.resolve();
+    }
+    if (this._waiters.length >= this.config.queueMax) {
+      return Promise.reject(
+        new QueueOverflowError(
+          `Too many queries waiting (${this._waiters.length}); the queue limit is ${this.config.queueMax}`,
+          { dialect: this.config.dialect },
+        ),
+      );
+    }
+    return new Promise((resolve, reject) => {
+      this._waiters.push({ resolve, reject });
+    });
+  }
+
+  /** Hands the slot to the next waiter, or gives it back to the pool. */
+  _releaseSlot() {
+    const next = this._waiters.shift();
+    if (next) next.resolve();
+    else this._active = Math.max(0, this._active - 1);
+  }
+
+  /** Queries running right now, and queries waiting for a slot. */
+  get stats() {
+    return {
+      state: this.state,
+      active: this._active,
+      waiting: this._waiters.length,
+      inflight: this._inflight.size,
+      refs: this.refs,
+    };
   }
 
   /** Parses once per statement text — the node's SQL does not change per message. */
@@ -249,6 +320,15 @@ class ManagedPool {
 
     this._closing = (async () => {
       this._emit(STATES.CLOSING);
+
+      // Queries still waiting for a slot will never get one — telling them so
+      // now is what keeps the drain below from waiting out its whole timeout.
+      const waiters = this._waiters.splice(0);
+      for (const waiter of waiters) {
+        waiter.reject(
+          new PoolClosedError('Connection is shutting down', { dialect: this.config.dialect }),
+        );
+      }
 
       const drainMs = options.drainMs ?? this.config.drainMs;
       if (this._inflight.size > 0) {

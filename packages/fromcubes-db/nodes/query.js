@@ -95,6 +95,7 @@ module.exports = function (RED) {
           const out = RED.util.cloneMessage(msg);
           RED.util.setMessageProperty(out, node.target, row, true);
           out.rowCount = result.rowCount;
+          if (result.insertId !== undefined) out.insertId = result.insertId;
           send(out);
         }
         return;
@@ -107,6 +108,11 @@ module.exports = function (RED) {
 
       RED.util.setMessageProperty(msg, node.target, value, true);
       msg.rowCount = result.rowCount;
+      // MySQL and SQLite report the generated key in the same result as the
+      // INSERT, so it is the row this statement created. Reading it with a
+      // second query node would not be — that may take another pooled
+      // connection and hand back someone else's id.
+      if (result.insertId !== undefined) msg.insertId = result.insertId;
       send(msg);
     }
 

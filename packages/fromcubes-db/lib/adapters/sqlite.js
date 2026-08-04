@@ -35,6 +35,7 @@ const RESULT_CODES = {
 /** Statements that hand back rows. Anything else reports a row count instead. */
 const RETURNS_ROWS = /^\s*(?:WITH\b[\s\S]*?\b(?:SELECT|VALUES)|SELECT|VALUES|PRAGMA|EXPLAIN)\b/i;
 const HAS_RETURNING = /\bRETURNING\b/i;
+const INSERTS = /^\s*(?:INSERT|REPLACE)\b/i;
 
 function requireSqlite() {
   try {
@@ -108,7 +109,10 @@ async function execute(db, compiled) {
   return {
     rows: [],
     rowCount: Number(result.changes || 0),
-    insertId: result.lastInsertRowid,
+    // lastInsertRowid keeps whatever this connection inserted last, so after an
+    // UPDATE it is a stale id from an earlier statement. Only an INSERT gets to
+    // report one — a property of the SQL text, never of the values.
+    insertId: INSERTS.test(compiled.text) ? result.lastInsertRowid : undefined,
   };
 }
 

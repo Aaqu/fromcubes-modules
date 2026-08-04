@@ -126,6 +126,12 @@ you wrote (`full_name`). Moving a flow between the two, alias the columns in the
 SELECT full_name AS "fullName" FROM users
 ```
 
+### On the canvas
+
+Query nodes carry the database they run against in small type above the node — `PostgreSQL`,
+`SQLite` — so a node can show both its own name and where it goes. The checkbox under the
+database picker on the connection turns that off for every node using it.
+
 ## Connection settings
 
 Pick the database first — the dialog then shows only what that database accepts, instead of
@@ -156,7 +162,10 @@ sockets behind until the server runs out of connections. What this package does:
 - **Lazy connect** — an unused connection node costs nothing.
 - **Drain on close**: in-flight queries are awaited (up to 10 s, under Node-RED's 15 s limit),
   then the pool closes and `done()` is called.
-- **Bounded queue**: past the queue limit, queries fail instead of piling up messages in memory.
+- **Bounded queue**: the node admits at most `poolMax` queries at a time and lets at most
+  `queueMax` wait. Past that they fail with `QueueOverflowError` instead of piling up in memory.
+  This is enforced here rather than left to the driver — `pg` has no queue limit at all, and
+  `mssql` and `node:sqlite` have none either.
 - **Timeouts**: applied by the driver where it supports them (`statement_timeout`,
   `requestTimeout`, `callTimeout`) plus a hard stop in the node.
 - **Backoff on failure**, evaluated when a query arrives rather than on a background timer — a
@@ -169,8 +178,8 @@ Failures go through `done()`, so a **Catch** node picks them up. Constraint viol
 same type whichever database raised them:
 
 `UniqueViolationError`, `ForeignKeyViolationError`, `NotNullViolationError`,
-`CheckViolationError`, `ConnectionError`, `TimeoutError`, `PoolClosedError`, `ParameterError`,
-`SqlSyntaxError`, `QueryError`.
+`CheckViolationError`, `ConnectionError`, `TimeoutError`, `QueueOverflowError`,
+`PoolClosedError`, `ParameterError`, `SqlSyntaxError`, `QueryError`.
 
 The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number).
 

@@ -75,7 +75,9 @@ async function execute(pool, compiled) {
   return {
     rows: [],
     rowCount: typeof result.affectedRows === 'number' ? result.affectedRows : 0,
-    insertId: result.insertId,
+    // 0 is what an UPDATE or DELETE reports, not an id — leave it out rather
+    // than handing the flow a plausible-looking zero.
+    insertId: result.insertId > 0 ? result.insertId : undefined,
   };
 }
 

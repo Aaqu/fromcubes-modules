@@ -1,16 +1,121 @@
+<style>
+  /* The connection badge drawn above each query node. Node-RED's own theme
+     variables carry it through light and dark; the fallbacks keep it legible
+     on themes that do not define them. */
+  .fromcubes-db-conn-badge div {
+    font-size: 10px;
+    line-height: 16px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--red-ui-node-label-color, #666);
+    opacity: 0.75;
+  }
+</style>
+
 <script type="text/javascript">
   (function () {
     // Kept in step with lib/params.js.
     const PARAM_TYPES = ['auto', 'string', 'number', 'integer', 'boolean', 'date', 'json', 'buffer'];
 
-    // Kept in step with the dialect list in lib/sql/dialect.js.
-    const DIALECT_LABELS = {
-      postgres: 'PostgreSQL',
-      mysql: 'MySQL',
-      mssql: 'SQL Server',
-      oracle: 'Oracle',
-      sqlite: 'SQLite',
-    };
+    // ---------------------------------------------------------------------
+    // The database a query runs against is written above the node, so a node
+    // can carry both its own name and its connection type. The badge is drawn
+    // into the node's own SVG group, which means it follows the node through
+    // drags, zoom and panning for free.
+    //
+    // Everything below is decoration. It hangs off RED.hooks, the editor's
+    // documented extension point, and never touches Node-RED's own DOM or CSS
+    // classes. If a future release drops the hooks or changes their payload,
+    // the badge silently stops being drawn and the editor is unaffected.
+    // ---------------------------------------------------------------------
+
+    const BADGE_CLASS = 'fromcubes-db-conn-badge';
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    /**
+     * The dialect names come from the connection node's own definition, so
+     * adding a dialect never means remembering to edit this file too. An
+     * unknown dialect falls back to its own id rather than vanishing.
+     */
+    function dialectLabel(dialect) {
+      const def = typeof RED.nodes.getType === 'function' ? RED.nodes.getType('fromcubes-db-connection') : null;
+      const labels = (def && def.dialectLabels) || {};
+      return labels[dialect] || dialect;
+    }
+
+    /** The badge text, or '' when this node should carry no badge. */
+    function connLabel(node) {
+      const conn = node && node.connection ? RED.nodes.node(node.connection) : null;
+      // Connections saved before the checkbox existed have no showDialect,
+      // so only an explicit false opts out.
+      if (!conn || conn.showDialect === false || !conn.dialect) return '';
+      return dialectLabel(conn.dialect);
+    }
+
+    function paintBadge(evt) {
+      const node = evt && evt.node;
+      const el = evt && evt.el;
+      if (!node || node.type !== 'fromcubes-db-query') return;
+      if (!el || typeof el.appendChild !== 'function' || typeof el.querySelector !== 'function') return;
+
+      // Scoped to our own child; nothing else in the group is ours to touch.
+      let holder = el.querySelector(':scope > .' + BADGE_CLASS);
+      const text = connLabel(node);
+
+      if (!text) {
+        if (holder) holder.remove();
+        return;
+      }
+
+      if (!holder) {
+        holder = document.createElementNS(SVG_NS, 'foreignObject');
+        holder.setAttribute('class', BADGE_CLASS);
+        holder.setAttribute('height', '16');
+        holder.setAttribute('y', '-18'); // above the node body
+        holder.setAttribute('x', '0');
+        holder.setAttribute('pointer-events', 'none'); // clicks belong to the node
+        holder.appendChild(document.createElement('div'));
+        el.appendChild(holder);
+      }
+
+      // The redraw hook fires for every node on every redraw, so only write
+      // what actually changed.
+      const width = String(node.w || 140);
+      if (holder.getAttribute('width') !== width) holder.setAttribute('width', width);
+      const div = holder.firstChild;
+      if (div && div.textContent !== text) div.textContent = text;
+    }
+
+    function safePaint(evt) {
+      // A throw in a hook would break the redraw pass for the whole canvas.
+      try {
+        paintBadge(evt);
+      } catch (err) {
+        /* the badge is decoration; the editor is not */
+      }
+    }
+
+    if (RED.hooks && typeof RED.hooks.add === 'function') {
+      RED.hooks.add('viewAddNode.fromcubes-db', safePaint);
+      RED.hooks.add('viewRedrawNode.fromcubes-db', safePaint);
+    }
+
+    // Editing a connection does not mark the query nodes using it as dirty,
+    // so ask for a redraw after any dialog save.
+    if (RED.events && typeof RED.events.on === 'function') {
+      RED.events.on('editor:save', function () {
+        try {
+          RED.nodes.eachNode(function (n) {
+            if (n.type === 'fromcubes-db-query') n.dirty = true;
+          });
+          if (RED.view && typeof RED.view.redraw === 'function') RED.view.redraw();
+        } catch (err) {
+          /* as above */
+        }
+      });
+    }
 
     /** Pulls :name / :...name out of the SQL, skipping literals and comments. */
     function placeholdersIn(sql) {
@@ -47,13 +152,9 @@
       icon: 'fromcubes-db.svg',
       paletteLabel: 'db query',
       label: function () {
-        if (this.name) return this.name;
-        // Which database this runs against is the one thing worth saying when
-        // the user has not named the node. Connections saved before the
-        // checkbox existed have no showDialect, so only false opts out.
-        const conn = this.connection ? RED.nodes.node(this.connection) : null;
-        if (!conn || conn.showDialect === false || !conn.dialect) return 'db query';
-        return DIALECT_LABELS[conn.dialect] || conn.dialect;
+        // Which database this runs against is written above the node by the
+        // badge, so the label stays free for the user's own name.
+        return this.name || 'db query';
       },
       labelStyle: function () {
         return this.name ? 'node_label_italic' : '';
@@ -309,6 +410,12 @@
     <dt>rowCount <span class="property-type">number</span></dt>
     <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE.</dd>
   </dl>
+
+  <h3>On the canvas</h3>
+  <p>
+    The database this node runs against is written in small type above the node, leaving the node's own label for the
+    name you give it. The checkbox under the database picker on the connection turns that off.
+  </p>
 
   <h3>Errors</h3>
   <p>

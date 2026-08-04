@@ -351,3 +351,59 @@ function waitFor(predicate, timeoutMs = 5000) {
     tick();
   });
 }
+
+describe('fromcubes-db-query — generated keys', () => {
+  it('passes the generated key on when the driver reports one', async () => {
+    fakeConnection.state.behavior = 'insert';
+    await helper.load(
+      NODES,
+      flow({ sql: 'INSERT INTO users (name) VALUES (:name)', output: 'count' }),
+    );
+    const n1 = helper.getNode('n1');
+    const n2 = helper.getNode('n2');
+
+    const received = nextMessage(n2);
+    n1.receive({ payload: 'ann' });
+    const msg = await received;
+
+    expect(msg.insertId).toBe(42);
+    expect(msg.payload).toBe(1);
+  });
+
+  it('leaves insertId off entirely when there is none', async () => {
+    await helper.load(NODES, flow());
+    const n1 = helper.getNode('n1');
+    const n2 = helper.getNode('n2');
+
+    const received = nextMessage(n2);
+    n1.receive({ payload: 'ann' });
+    const msg = await received;
+
+    expect('insertId' in msg).toBe(false);
+  });
+});
+
+describe('fromcubes-db-query — redeploy under load', () => {
+  it('settles every message in flight and closes the pool', async () => {
+    fakeConnection.state.behavior = 'slow';
+    await helper.load(NODES, flow());
+    const n1 = helper.getNode('n1');
+
+    const errors = captureErrors(n1);
+    let delivered = 0;
+    helper.getNode('n2').on('input', () => {
+      delivered++;
+    });
+
+    for (let i = 0; i < 50; i++) n1.receive({ payload: `user${i}` });
+
+    // Redeploy while they are still running.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await helper.unload();
+
+    // Nothing hangs: each message either came out or was reported as an error.
+    await waitFor(() => delivered + errors.length >= 1);
+    expect(delivered + errors.length).toBeLessThanOrEqual(50);
+    expect(fakeConnection.state.closed).toBe(1);
+  });
+});

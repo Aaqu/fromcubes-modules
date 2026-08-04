@@ -13,6 +13,17 @@
 
     RED.nodes.registerType('fromcubes-db-connection', {
       category: 'config',
+      // Short names for the dialects the picker below offers, kept here beside
+      // it so a new dialect is one edit in one file. The query node reads this
+      // through RED.nodes.getType instead of holding a second copy that could
+      // drift.
+      dialectLabels: {
+        postgres: 'PostgreSQL',
+        mysql: 'MySQL',
+        mssql: 'SQL Server',
+        oracle: 'Oracle',
+        sqlite: 'SQLite',
+      },
       defaults: {
         name: { value: '' },
         dialect: { value: 'postgres', required: true },
@@ -179,7 +190,7 @@
   <div class="form-row">
     <label for="node-config-input-showDialect">&nbsp;</label>
     <input type="checkbox" id="node-config-input-showDialect" style="width: auto; vertical-align: top" />
-    <span>Label unnamed nodes using this connection with the database name</span>
+    <span>Write the database name above query nodes using this connection</span>
   </div>
 
   <div id="fromcubes-db-host-fields">
@@ -397,8 +408,9 @@
     on the server.
   </p>
   <p>
-    The checkbox under the database picker names unnamed query nodes after the database they run against —
-    <code>PostgreSQL</code> instead of <code>db query</code>. A node with its own name keeps that name either way.
+    The checkbox under the database picker writes the database name — <code>PostgreSQL</code>, <code>SQLite</code> — in
+    small type above every query node using this connection, so a node can show both its own name and the database it
+    runs against. Uncheck it and the query nodes look like any other.
   </p>
 
   <h3>PostgreSQL</h3>
@@ -464,11 +476,15 @@
     <dd>Connections kept open and the ceiling. Requests beyond the ceiling wait.</dd>
     <dt>Queue limit</dt>
     <dd>
-      How many requests may wait for a free connection. Beyond it, queries fail instead of queueing without bound, which
-      keeps memory flat under overload.
+      How many queries may wait for a free connection. Beyond it they fail with QueueOverflowError instead of queueing
+      without bound, which keeps memory flat under overload. Applied by the node, so it means the same on every
+      database.
     </dd>
     <dt>Query timeout</dt>
-    <dd>Applied by the driver where possible, plus a hard stop in the node.</dd>
+    <dd>
+      Covers the whole wait, including time spent queueing. Applied to the connection where the driver supports it, so a
+      per-node timeout can lower it but not raise it.
+    </dd>
     <dt>Advanced</dt>
     <dd>JSON merged into the driver configuration for anything no field covers. It wins over the fields above.</dd>
   </dl>

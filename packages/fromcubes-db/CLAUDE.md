@@ -22,7 +22,8 @@ belongs in those tests first.
 lib/sql/parse.js     :name / :...name, dialect-aware lexis
 lib/sql/compile.js   -> $1 / @p1 / :p1 / ?
 lib/params.js        optional per-parameter type checking
-lib/pool.js          ManagedPool: refcount, drain, backoff, timeouts
+lib/pool.js          ManagedPool: refcount, drain, backoff, timeouts,
+                     admission control (poolMax slots + queueMax waiters)
 lib/settings.js      per-dialect dialog fields -> driver config
 lib/adapters/        one per driver
 nodes/               connection + query, each .js with its .html
@@ -30,9 +31,25 @@ nodes/icons/         Node-RED looks for icons beside the node files,
                      NOT at the package root
 ```
 
+## Two invariants that are easy to break
+
+**Admission control lives here, not in the drivers.** Only mysql2 and oracledb
+take a queue limit; pg has none at all, and mssql and node:sqlite have none
+either. `_acquireSlot` is what makes "bounded queue" true on every dialect, so
+do not route a query around it. The query timeout wraps the wait as well as the
+statement.
+
+**Do not translate an error twice.** `query()` only calls
+`adapter.translateError` for errors that are not already a `DbError`. A
+driver's translator does not recognise our own TimeoutError or
+QueueOverflowError and downgrades them to QueryError, which silently loses the
+type the flow branches on.
+
 ## Testing
 
 `npm test` (offline) · `npm run test:nodes` · `npm run test:integration`
+(includes `load.test.js`: connection cap, queue shedding, redeploy mid-storm,
+verified against pg_stat_activity rather than against our own counters)
 (testcontainers; SQLite needs no container). All seven databases run the same
 contract suite in `test/integration/contract.js`.
 

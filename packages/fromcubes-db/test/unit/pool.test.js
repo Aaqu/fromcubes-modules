@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 const { ManagedPool, STATES } = require('../../lib/pool.js');
 const {
   PoolClosedError,
+  QueueOverflowError,
   TimeoutError,
   ConnectionError,
   QueryError,
@@ -139,7 +140,9 @@ describe('ManagedPool — draining', () => {
     });
 
     const inflight = pool.query('SELECT :a', { a: 1 });
-    await vi.waitFor(() => expect(pool.inflightCount).toBe(1));
+    // inflightCount also counts queries still queueing for a slot, so wait for
+    // the driver itself to have started.
+    await vi.waitFor(() => expect(typeof finish).toBe('function'));
 
     const closing = pool.close();
     expect(state.closed).toBe(0);
@@ -239,6 +242,196 @@ describe('ManagedPool — query path', () => {
     const { pool } = makePool();
     const result = await pool.query('SELECT :a', { a: 1 });
     expect(result.sql).toBe('SELECT $1');
+    await pool.close();
+  });
+});
+
+describe('ManagedPool — admission control', () => {
+  /** Every execute blocks on a gate, so the queue behind it can be observed. */
+  function gatedPool(config = {}) {
+    const calls = [];
+    const gates = [];
+    const { pool } = makePool(
+      {
+        async execute(_pool, compiled) {
+          calls.push(compiled);
+          await new Promise((resolve) => gates.push(resolve));
+          return { rows: [], rowCount: 0 };
+        },
+      },
+      { queryTimeoutMs: 0, ...config },
+    );
+    const releaseAll = () => {
+      while (gates.length) gates.shift()();
+    };
+    const drain = async (rounds = 6) => {
+      for (let i = 0; i < rounds; i++) {
+        releaseAll();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+    return { pool, calls, releaseAll, drain };
+  }
+
+  it('runs at most poolMax queries at once', async () => {
+    const { pool, calls, drain } = gatedPool({ poolMax: 2, queueMax: 10 });
+
+    const running = Array.from({ length: 6 }, (_, i) => pool.query('SELECT :a', { a: i }));
+    await vi.waitFor(() => expect(pool.stats.active).toBe(2));
+
+    // Four are queued here, not handed to the driver.
+    expect(calls).toHaveLength(2);
+    expect(pool.stats.waiting).toBe(4);
+
+    await drain();
+    await Promise.all(running);
+
+    expect(calls).toHaveLength(6);
+    expect(pool.stats.active).toBe(0);
+    await pool.close();
+  });
+
+  it('rejects past the queue limit instead of growing without bound', async () => {
+    const { pool, drain } = gatedPool({ poolMax: 1, queueMax: 2 });
+
+    const accepted = [
+      pool.query('SELECT :a', { a: 1 }),
+      pool.query('SELECT :a', { a: 2 }),
+      pool.query('SELECT :a', { a: 3 }),
+    ];
+    await vi.waitFor(() => expect(pool.stats.waiting).toBe(2));
+
+    await expect(pool.query('SELECT :a', { a: 4 })).rejects.toBeInstanceOf(QueueOverflowError);
+    expect(pool.stats.waiting).toBe(2);
+
+    await drain();
+    await Promise.all(accepted);
+    await pool.close();
+  });
+
+  it('gives the slot back after a failure, not only after success', async () => {
+    let calls = 0;
+    const { pool } = makePool(
+      {
+        async execute() {
+          calls++;
+          throw new QueryError('nope');
+        },
+      },
+      { poolMax: 1, queueMax: 5 },
+    );
+
+    for (let i = 0; i < 4; i++) {
+      await expect(pool.query('SELECT :a', { a: i })).rejects.toBeInstanceOf(QueryError);
+    }
+
+    expect(calls).toBe(4);
+    expect(pool.stats.active).toBe(0);
+    await pool.close();
+  });
+
+  it('counts time spent queueing against the query timeout', async () => {
+    const { pool, calls, drain } = gatedPool({ poolMax: 1, queueMax: 5, queryTimeoutMs: 40 });
+
+    const first = pool.query('SELECT :a', { a: 1 }, { timeoutMs: 0 });
+    const queued = pool.query('SELECT :a', { a: 2 });
+
+    // The queued one never reaches the driver, so only the wait can expire it.
+    await expect(queued).rejects.toBeInstanceOf(TimeoutError);
+    expect(calls).toHaveLength(1);
+
+    await drain();
+    await first;
+    await pool.close();
+  });
+
+  it('releases queued queries when the pool closes', async () => {
+    const { pool, releaseAll } = gatedPool({ poolMax: 1, queueMax: 5 });
+
+    const running = pool.query('SELECT :a', { a: 1 });
+    const waiting = pool.query('SELECT :a', { a: 2 });
+    await vi.waitFor(() => expect(pool.stats.waiting).toBe(1));
+
+    const closing = pool.close({ drainMs: 50 });
+    await expect(waiting).rejects.toBeInstanceOf(PoolClosedError);
+
+    releaseAll();
+    await running;
+    await closing;
+    expect(pool.stats.waiting).toBe(0);
+  });
+});
+
+describe('ManagedPool — error typing', () => {
+  /** Behaves like the real adapters: anything it does not recognise is a QueryError. */
+  const strictTranslate = {
+    translateError(err) {
+      if (err && err.code === 'ECONNREFUSED') return new ConnectionError(err.message);
+      return new QueryError(err && err.message ? err.message : String(err));
+    },
+  };
+
+  it('keeps a timeout a TimeoutError instead of downgrading it', async () => {
+    const { pool } = makePool(
+      {
+        ...strictTranslate,
+        async execute() {
+          return new Promise(() => {});
+        },
+      },
+      { queryTimeoutMs: 20 },
+    );
+
+    await expect(pool.query('SELECT :a', { a: 1 })).rejects.toBeInstanceOf(TimeoutError);
+    await pool.close({ drainMs: 10 });
+  });
+
+  it('keeps a queue overflow a QueueOverflowError', async () => {
+    const gates = [];
+    const { pool } = makePool(
+      {
+        ...strictTranslate,
+        async execute() {
+          await new Promise((resolve) => gates.push(resolve));
+          return { rows: [], rowCount: 0 };
+        },
+      },
+      { poolMax: 1, queueMax: 0, queryTimeoutMs: 0 },
+    );
+
+    const running = pool.query('SELECT :a', { a: 1 });
+    await vi.waitFor(() => expect(pool.stats.active).toBe(1));
+
+    await expect(pool.query('SELECT :a', { a: 2 })).rejects.toBeInstanceOf(QueueOverflowError);
+
+    gates.forEach((g) => g());
+    await running;
+    await pool.close();
+  });
+
+  it('keeps a connect failure a ConnectionError', async () => {
+    const { pool } = makePool({
+      ...strictTranslate,
+      async createPool() {
+        const err = new Error('connect ECONNREFUSED');
+        err.code = 'ECONNREFUSED';
+        throw err;
+      },
+    });
+
+    await expect(pool.query('SELECT :a', { a: 1 })).rejects.toBeInstanceOf(ConnectionError);
+    await pool.close();
+  });
+
+  it('still translates a raw driver error', async () => {
+    const { pool } = makePool({
+      ...strictTranslate,
+      async execute() {
+        throw new Error('syntax error at or near "SELEC"');
+      },
+    });
+
+    await expect(pool.query('SELECT :a', { a: 1 })).rejects.toBeInstanceOf(QueryError);
     await pool.close();
   });
 });
