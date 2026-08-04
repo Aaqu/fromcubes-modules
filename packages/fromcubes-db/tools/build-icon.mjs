@@ -49,7 +49,7 @@ const w = bx - ax,
 // CY is set so the pair sits centred top-to-bottom once the badge is placed —
 // the mark alone is not the thing being centred.
 const CUBE = 39,
-  CX = 17.4,
+  CX = 21.4,
   CY = 25.75;
 const s = CUBE / Math.max(w, h);
 const cube = loops0.map((l) =>
@@ -62,7 +62,7 @@ const cube = loops0.map((l) =>
 // beyond that came from moving the mark left instead, since the alternative
 // was shrinking the badge.
 const BS = 21 / 24,
-  BX = 20.2,
+  BX = 24.2,
   BY = 33.25,
   SW = 2.4;
 const P = (x, y) => [BX + x * BS, BY + y * BS];
