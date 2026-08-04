@@ -5,17 +5,24 @@
   "license": "Apache-2.0",
   "author": "Aaqu",
   "keywords": [
+    "node-red",
     "postgres",
     "postgresql",
     "cockroachdb",
-    "mssql",
-    "sqlserver",
-    "oracle",
     "mysql",
     "mariadb",
+    "mssql",
+    "sqlserver",
+    "sql-server",
+    "oracle",
+    "oracledb",
     "sqlite",
     "sql",
-    "database"
+    "database",
+    "db",
+    "query",
+    "sql-injection",
+    "connection-pool"
   ],
   "repository": {
     "type": "git",
