@@ -1,4 +1,4 @@
-# node-red-contrib-fromcubes-db
+# @aaqu/fromcubes-portal-db
 
 Node-RED nodes for **PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, Oracle and SQLite** behind
 one connection node and one query node.
@@ -27,11 +27,11 @@ Two things this package is strict about:
 
 ## Install
 
-Palette manager → install `node-red-contrib-fromcubes-db`, or:
+Palette manager → install `@aaqu/fromcubes-portal-db`, or:
 
 ```bash
 cd ~/.node-red
-npm install node-red-contrib-fromcubes-db
+npm install @aaqu/fromcubes-portal-db
 ```
 
 All drivers ship with the package, so nothing else needs installing. Oracle runs in Thin mode —
@@ -177,7 +177,7 @@ The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQ
 The core is a plain module:
 
 ```js
-const { ManagedPool } = require('node-red-contrib-fromcubes-db');
+const { ManagedPool } = require('@aaqu/fromcubes-portal-db');
 
 const pool = new ManagedPool({
   dialect: 'postgres',

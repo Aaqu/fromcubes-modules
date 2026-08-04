@@ -115,7 +115,7 @@ const FIELDS = {
   ],
 };
 
-const APP_NAME = 'node-red-fromcubes-db';
+const APP_NAME = 'fromcubes-portal-db';
 
 function truthy(value) {
   return value === true || value === 'true';

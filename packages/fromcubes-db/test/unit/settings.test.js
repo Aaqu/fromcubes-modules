@@ -36,7 +36,7 @@ describe('driverConfigFor — PostgreSQL', () => {
   });
 
   it('defaults the application name and lets it be overridden', () => {
-    expect(driverConfigFor('postgres', {}).options.application_name).toBe('node-red-fromcubes-db');
+    expect(driverConfigFor('postgres', {}).options.application_name).toBe('fromcubes-portal-db');
     expect(driverConfigFor('postgres', { appName: 'billing' }).options.application_name).toBe(
       'billing',
     );

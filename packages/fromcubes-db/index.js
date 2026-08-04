@@ -4,7 +4,7 @@
  * Public entry point. The Node-RED nodes are thin wrappers over this, so the
  * same safe query path is available from a function node or plain Node.js:
  *
- *   const { ManagedPool } = require('node-red-contrib-fromcubes-db');
+ *   const { ManagedPool } = require('@aaqu/fromcubes-portal-db');
  *   const pool = new ManagedPool({ dialect: 'postgres', host: 'localhost', ... });
  *   const { rows } = await pool.query('SELECT * FROM t WHERE id = :id', { id: 5 });
  *   await pool.close();

@@ -50,7 +50,7 @@ async function createPool(config) {
     // Applied per connection, so a runaway statement cannot pin a pool slot.
     statement_timeout: config.queryTimeoutMs,
     query_timeout: config.queryTimeoutMs,
-    application_name: 'node-red-fromcubes-db',
+    application_name: 'fromcubes-portal-db',
     ...config.options,
   });
 
