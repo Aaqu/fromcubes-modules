@@ -97,7 +97,10 @@ async function execute(db, compiled) {
   const returnsRows = RETURNS_ROWS.test(compiled.text) || HAS_RETURNING.test(compiled.text);
 
   if (returnsRows) {
-    const rows = statement.all(...values);
+    // node:sqlite hands back null-prototype objects. Every other driver returns
+    // ordinary ones, and a function node calling row.hasOwnProperty() should not
+    // break just because the flow points at SQLite.
+    const rows = statement.all(...values).map((row) => ({ ...row }));
     return { rows, rowCount: rows.length };
   }
 
