@@ -9,6 +9,7 @@ const LOADERS = {
   mysql: () => require('./mysql'),
   mssql: () => require('./mssql'),
   oracle: () => require('./oracle'),
+  sqlite: () => require('./sqlite'),
 };
 
 const cache = new Map();

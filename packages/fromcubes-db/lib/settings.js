@@ -70,6 +70,19 @@ const FIELDS = {
       placeholder: 'node-red',
     },
   ],
+  sqlite: [
+    {
+      key: 'sqliteFile',
+      label: 'Database file',
+      type: 'text',
+      default: '',
+      placeholder: '/data/app.db or :memory:',
+    },
+    { key: 'sqliteReadOnly', label: 'Read only', type: 'checkbox', default: false },
+    { key: 'sqliteWal', label: 'WAL journal', type: 'checkbox', default: true },
+    { key: 'sqliteForeignKeys', label: 'Enforce foreign keys', type: 'checkbox', default: true },
+    { key: 'sqliteBusyTimeoutMs', label: 'Busy timeout', type: 'text', default: 5000 },
+  ],
   oracle: [
     {
       key: 'oraMode',
@@ -196,7 +209,26 @@ function oracle(config) {
   return { connectString: `${host}:${port}${separator}${identifier}` };
 }
 
-const BUILDERS = { postgres, mysql, mssql, oracle };
+function sqlite(config) {
+  const file = text(config.sqliteFile) || text(config.database);
+  if (!file) {
+    throw new ParameterError('SQLite needs a database file (or :memory:)', { dialect: 'sqlite' });
+  }
+
+  const busy = Number(config.sqliteBusyTimeoutMs);
+
+  return {
+    file,
+    readOnly: truthy(config.sqliteReadOnly),
+    // The checkboxes default to on, so only an explicit false turns them off.
+    wal: config.sqliteWal !== false && config.sqliteWal !== 'false',
+    foreignKeys: config.sqliteForeignKeys !== false && config.sqliteForeignKeys !== 'false',
+    busyTimeoutMs: Number.isFinite(busy) && busy >= 0 ? busy : 5000,
+    options: {},
+  };
+}
+
+const BUILDERS = { postgres, mysql, mssql, oracle, sqlite };
 
 /**
  * Turns the dialect-specific dialog fields into driver configuration.

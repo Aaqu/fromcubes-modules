@@ -50,7 +50,7 @@ describe('fromcubes-db-connection', () => {
   });
 
   it('rejects an unsupported dialect', async () => {
-    await helper.load(connectionNode, [{ ...UNREACHABLE, dialect: 'sqlite' }]);
+    await helper.load(connectionNode, [{ ...UNREACHABLE, dialect: 'db2' }]);
     const node = helper.getNode('c1');
     expect(node.pool).toBeUndefined();
   });
@@ -142,6 +142,29 @@ describe('fromcubes-db-connection — per-dialect settings', () => {
 
     const withSsl = await configFor({ dialect: 'mysql', port: 3306, mySsl: true });
     expect(withSsl.options.ssl).toEqual({ rejectUnauthorized: true });
+  });
+
+  it('configures SQLite from the file field, with no host or login', async () => {
+    const config = await configFor({
+      dialect: 'sqlite',
+      sqliteFile: '/tmp/app.db',
+      sqliteReadOnly: true,
+      sqliteWal: false,
+      sqliteBusyTimeoutMs: 250,
+    });
+
+    expect(config.file).toBe('/tmp/app.db');
+    expect(config.readOnly).toBe(true);
+    expect(config.wal).toBe(false);
+    expect(config.foreignKeys).toBe(true);
+    expect(config.busyTimeoutMs).toBe(250);
+  });
+
+  it('refuses SQLite without a file', async () => {
+    await helper.load(connectionNode, [
+      { id: 'c1', type: 'fromcubes-db-connection', dialect: 'sqlite', sqliteFile: '' },
+    ]);
+    expect(helper.getNode('c1').pool).toBeUndefined();
   });
 
   it('lets Advanced JSON add to the dialog settings', async () => {

@@ -1,7 +1,21 @@
 # node-red-contrib-fromcubes-db
 
-Node-RED nodes for **PostgreSQL, MySQL/MariaDB, Microsoft SQL Server and Oracle** behind one
-connection node and one query node.
+Node-RED nodes for **PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, Oracle and SQLite** behind
+one connection node and one query node.
+
+| Database                | Dialect    | Driver                       |
+| ----------------------- | ---------- | ---------------------------- |
+| PostgreSQL              | `postgres` | `pg`                         |
+| CockroachDB             | `postgres` | `pg` — Postgres wire protocol |
+| MySQL                   | `mysql`    | `mysql2`                     |
+| MariaDB                 | `mysql`    | `mysql2`                     |
+| Microsoft SQL Server    | `mssql`    | `mssql` / tedious            |
+| Oracle                  | `oracle`   | `oracledb`, Thin mode        |
+| SQLite                  | `sqlite`   | `node:sqlite`, built into Node |
+
+Every one of them has its own integration suite running the same contract against a real
+server — CockroachDB and MariaDB included, so "it speaks the same protocol" is tested, not
+assumed.
 
 Two things this package is strict about:
 
@@ -20,8 +34,10 @@ cd ~/.node-red
 npm install node-red-contrib-fromcubes-db
 ```
 
-All four drivers ship with the package, so nothing else needs installing. Oracle runs in Thin
-mode — no Oracle Instant Client required.
+All drivers ship with the package, so nothing else needs installing. Oracle runs in Thin mode —
+no Oracle Instant Client required — and SQLite uses `node:sqlite` from Node itself, so there is
+no native build step anywhere. SQLite needs Node 22.5 or newer; the other dialects work on
+Node 20.
 
 ## Use
 
@@ -60,6 +76,7 @@ Each database gets its own binding syntax automatically:
 | SQL Server | `WHERE id = @p1 AND name = @p2`              |
 | Oracle     | `WHERE id = :p1 AND name = :p2`              |
 | MySQL      | `WHERE id = ? AND name = ?`                  |
+| SQLite     | `WHERE id = ? AND name = ?`                  |
 
 An empty `:...list` renders as `IN (NULL)` — valid SQL that matches nothing.
 
@@ -118,6 +135,7 @@ expecting you to know each driver's config shape.
 | MySQL      | SSL, verify certificate, charset, timezone                                   |
 | SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
 | Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
+| SQLite     | database file (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |
 
 **Advanced** stays as the escape hatch: JSON in the shape the driver's own documentation uses,
 merged key by key over the fields above. Adding one option does not discard the rest.
@@ -182,8 +200,13 @@ npm run test:integration   # real databases in Docker (testcontainers)
 npm run lint
 ```
 
-Integration tests start one container per database. SQL Server is amd64-only and runs under
-emulation on Apple Silicon; the Oracle image is large and slow on first pull.
+Integration tests start one container per database — SQLite needs none, it runs against a temp
+file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
+large and slow on first pull.
+
+```bash
+npx vitest run --project integration test/integration/sqlite.test.js   # one dialect
+```
 
 To try it in a real editor:
 

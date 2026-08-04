@@ -2,8 +2,12 @@
   (function () {
     const DEFAULT_PORTS = { postgres: 5432, mssql: 1433, oracle: 1521, mysql: 3306 };
 
-    /** Oracle in descriptor mode carries host, port and service in one string. */
+    /**
+     * SQLite is a file, and Oracle in descriptor mode carries host, port and
+     * service in one string — neither shows the host/port/database fields.
+     */
     function usesHostFields(node) {
+      if (node.dialect === 'sqlite') return false;
       return !(node.dialect === 'oracle' && node.oraMode === 'descriptor');
     }
 
@@ -52,6 +56,18 @@
         msInstance: { value: '' },
         msDomain: { value: '' },
 
+        // SQLite
+        sqliteFile: {
+          value: '',
+          validate: function (v) {
+            return this.dialect !== 'sqlite' || (v || '').trim() !== '';
+          },
+        },
+        sqliteReadOnly: { value: false },
+        sqliteWal: { value: true },
+        sqliteForeignKeys: { value: true },
+        sqliteBusyTimeoutMs: { value: 5000, validate: RED.validators.number(true) },
+
         // Oracle
         oraMode: { value: 'easy' },
         oraConnectString: {
@@ -84,6 +100,7 @@
       },
       label: function () {
         if (this.name) return this.name;
+        if (this.dialect === 'sqlite') return 'sqlite:' + (this.sqliteFile || '?');
         if (this.dialect === 'oracle' && this.oraMode === 'descriptor') {
           return 'oracle://' + (this.oraConnectString || '?');
         }
@@ -100,9 +117,13 @@
             $(this).toggle($(this).attr('data-dialect') === dialect);
           });
 
+          const file = dialect === 'sqlite';
           const descriptor = dialect === 'oracle' && $('#node-config-input-oraMode').val() === 'descriptor';
-          $('#fromcubes-db-host-fields').toggle(!descriptor);
+          $('#fromcubes-db-host-fields').toggle(!descriptor && !file);
           $('#fromcubes-db-descriptor-fields').toggle(descriptor);
+          // A local file has no login.
+          $('#fromcubes-db-credentials').toggle(!file);
+          $('#fromcubes-db-my-verify').toggle($('#node-config-input-mySsl').is(':checked'));
 
           $('#fromcubes-db-database-label').text(
             dialect === 'oracle'
@@ -113,14 +134,16 @@
           );
 
           $('#fromcubes-db-pg-ca').toggle($('#node-config-input-pgSsl').val() !== 'disable');
-          $('#fromcubes-db-my-verify').toggle($('#node-config-input-mySsl').is(':checked'));
         }
 
         $('#node-config-input-dialect').on('change', function () {
           const dialect = $(this).val();
           const port = $('#node-config-input-port');
           // Only replace a port the user has not deliberately changed.
-          if (!port.val() || Object.values(DEFAULT_PORTS).indexOf(Number(port.val())) !== -1) {
+          if (
+            DEFAULT_PORTS[dialect] &&
+            (!port.val() || Object.values(DEFAULT_PORTS).indexOf(Number(port.val())) !== -1)
+          ) {
             port.val(DEFAULT_PORTS[dialect]);
           }
           refresh();
@@ -145,10 +168,11 @@
   <div class="form-row">
     <label for="node-config-input-dialect"><i class="fa fa-database"></i> Database</label>
     <select id="node-config-input-dialect">
-      <option value="postgres">PostgreSQL</option>
+      <option value="postgres">PostgreSQL / CockroachDB</option>
       <option value="mysql">MySQL / MariaDB</option>
       <option value="mssql">Microsoft SQL Server</option>
       <option value="oracle">Oracle</option>
+      <option value="sqlite">SQLite</option>
     </select>
   </div>
 
@@ -180,13 +204,15 @@
     </div>
   </div>
 
-  <div class="form-row">
-    <label for="node-config-input-user"><i class="fa fa-user"></i> User</label>
-    <input type="text" id="node-config-input-user" />
-  </div>
-  <div class="form-row">
-    <label for="node-config-input-password"><i class="fa fa-lock"></i> Password</label>
-    <input type="password" id="node-config-input-password" />
+  <div id="fromcubes-db-credentials">
+    <div class="form-row">
+      <label for="node-config-input-user"><i class="fa fa-user"></i> User</label>
+      <input type="text" id="node-config-input-user" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-password"><i class="fa fa-lock"></i> Password</label>
+      <input type="password" id="node-config-input-password" />
+    </div>
   </div>
 
   <!-- PostgreSQL -->
@@ -282,6 +308,40 @@
     </div>
   </div>
 
+  <!-- SQLite -->
+  <div data-dialect="sqlite" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-sqliteFile"><i class="fa fa-file-o"></i> File</label>
+      <input type="text" id="node-config-input-sqliteFile" placeholder="/data/app.db or :memory:" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteReadOnly">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-sqliteReadOnly" style="width: auto; vertical-align: top" />
+      <span>Read only</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteWal">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-sqliteWal" style="width: auto; vertical-align: top" />
+      <span>WAL journal (readers work while a writer holds the file)</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteForeignKeys">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-sqliteForeignKeys" style="width: auto; vertical-align: top" />
+      <span>Enforce foreign keys</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteBusyTimeoutMs">Busy timeout</label>
+      <input type="text" id="node-config-input-sqliteBusyTimeoutMs" style="width: 100px" /> ms
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Needs Node 22.5 or newer. Queries run synchronously, so a slow one blocks the whole Node-RED event loop.
+      </span>
+    </div>
+  </div>
+
   <!-- shared -->
   <div data-dialect="postgres">
     <div class="form-row">
@@ -361,6 +421,21 @@
     <dt>Domain</dt>
     <dd>Switches the login to NTLM with the user and password below.</dd>
   </dl>
+
+  <h3>SQLite</h3>
+  <dl class="message-properties">
+    <dt>File</dt>
+    <dd>Path to the database file, or <code>:memory:</code> for a throwaway one. There is no host and no login.</dd>
+    <dt>WAL journal</dt>
+    <dd>Lets readers work while a writer holds the file. Off for read-only databases.</dd>
+    <dt>Busy timeout</dt>
+    <dd>How long a writer waits for the lock before failing.</dd>
+  </dl>
+  <p>
+    Uses <code>node:sqlite</code>, built into Node 22.5 and newer, so nothing has to be compiled at install time.
+    Queries are synchronous: a slow one blocks the whole Node-RED event loop, which is fine for local data and wrong for
+    a multi-gigabyte table.
+  </p>
 
   <h3>Oracle</h3>
   <dl class="message-properties">

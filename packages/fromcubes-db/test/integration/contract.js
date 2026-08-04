@@ -28,7 +28,9 @@ function col(row, name) {
  * @param {string} spec.dropTable
  */
 export function runContract(spec) {
-  describe(`contract: ${spec.dialect}`, () => {
+  // spec.name lets a product that reuses a dialect (MariaDB on mysql,
+  // CockroachDB on postgres) show up under its own name.
+  describe(`contract: ${spec.name || spec.dialect}`, () => {
     /** @type {InstanceType<typeof ManagedPool>} */
     let pool;
 

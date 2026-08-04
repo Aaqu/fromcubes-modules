@@ -1,17 +1,19 @@
 {
   "name": "node-red-contrib-fromcubes-db",
   "version": "0.1.0",
-  "description": "Node-RED nodes for PostgreSQL, MSSQL, Oracle and MySQL — injection-safe parameter binding and leak-free connection pooling",
+  "description": "Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle and SQLite — injection-safe parameter binding and leak-free connection pooling",
   "license": "Apache-2.0",
   "author": "Aaqu",
   "keywords": [
     "postgres",
     "postgresql",
+    "cockroachdb",
     "mssql",
     "sqlserver",
     "oracle",
     "mysql",
     "mariadb",
+    "sqlite",
     "sql",
     "database"
   ],

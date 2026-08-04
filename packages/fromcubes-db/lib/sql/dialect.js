@@ -1,6 +1,6 @@
 'use strict';
 
-const DIALECTS = ['postgres', 'mssql', 'oracle', 'mysql'];
+const DIALECTS = ['postgres', 'mssql', 'oracle', 'mysql', 'sqlite'];
 
 function isDialect(value) {
   return typeof value === 'string' && DIALECTS.includes(value);
@@ -63,6 +63,18 @@ const LEXIS = {
     nestedBlockComments: false,
     doubleColonCast: false,
     identifierQuote: ['`', '`'],
+  },
+  sqlite: {
+    // SQLite accepts [brackets] and `backticks` as identifier quotes for
+    // compatibility with SQL Server and MySQL.
+    bracketQuotedIdentifiers: true,
+    backtickQuotedIdentifiers: true,
+    dollarQuotedStrings: false,
+    backslashEscapes: false,
+    hashLineComments: false,
+    nestedBlockComments: false,
+    doubleColonCast: false,
+    identifierQuote: ['"', '"'],
   },
 };
 

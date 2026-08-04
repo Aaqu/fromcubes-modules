@@ -118,3 +118,22 @@ describe('compile — misc', () => {
     expect(c.text).toBe("SELECT 'x:y' /* :z */ , $1");
   });
 });
+
+describe('compile — SQLite', () => {
+  it('uses ? like MySQL', () => {
+    const c = compile(SQL, { a: 1, b: 2 }, 'sqlite');
+    expect(c.text).toBe('SELECT * FROM t WHERE a = ? AND b = ?');
+    expect(c.values).toEqual([1, 2]);
+  });
+
+  it('repeats the value for a reused placeholder', () => {
+    const c = compile('SELECT :x, :x', { x: 7 }, 'sqlite');
+    expect(c.text).toBe('SELECT ?, ?');
+    expect(c.values).toEqual([7, 7]);
+  });
+
+  it('treats both [brackets] and `backticks` as identifiers', () => {
+    // SQLite accepts them for SQL Server and MySQL compatibility.
+    expect(compile('SELECT [a:b], `c:d`, :real', { real: 1 }, 'sqlite').values).toEqual([1]);
+  });
+});

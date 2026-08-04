@@ -6,6 +6,7 @@ const { parseSql } = require('./parse');
 const BINDING = {
   postgres: 'positional',
   mysql: 'positional',
+  sqlite: 'positional',
   mssql: 'named',
   oracle: 'named',
 };
@@ -14,6 +15,7 @@ const BINDING = {
 const REUSABLE = {
   postgres: true,
   mysql: false, // `?` is strictly positional
+  sqlite: false, // same
   mssql: true,
   oracle: true,
 };

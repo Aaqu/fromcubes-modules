@@ -200,3 +200,37 @@ describe('FIELDS', () => {
     expect(() => driverConfigFor('sqlite', {})).toThrow(ParameterError);
   });
 });
+
+describe('driverConfigFor — SQLite', () => {
+  it('takes the file path and turns the switches on by default', () => {
+    const c = driverConfigFor('sqlite', { sqliteFile: '/data/app.db' });
+    expect(c.file).toBe('/data/app.db');
+    expect(c.readOnly).toBe(false);
+    expect(c.wal).toBe(true);
+    expect(c.foreignKeys).toBe(true);
+    expect(c.busyTimeoutMs).toBe(5000);
+  });
+
+  it('accepts :memory:', () => {
+    expect(driverConfigFor('sqlite', { sqliteFile: ':memory:' }).file).toBe(':memory:');
+  });
+
+  it('falls back to the database field', () => {
+    expect(driverConfigFor('sqlite', { database: '/data/app.db' }).file).toBe('/data/app.db');
+  });
+
+  it('needs a file', () => {
+    expect(() => driverConfigFor('sqlite', {})).toThrow(/needs a database file/);
+  });
+
+  it('honours the switches when turned off', () => {
+    const c = driverConfigFor('sqlite', {
+      sqliteFile: 'x.db',
+      sqliteReadOnly: true,
+      sqliteWal: false,
+      sqliteForeignKeys: false,
+      sqliteBusyTimeoutMs: '250',
+    });
+    expect(c).toMatchObject({ readOnly: true, wal: false, foreignKeys: false, busyTimeoutMs: 250 });
+  });
+});
