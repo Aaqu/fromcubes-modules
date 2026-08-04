@@ -17,6 +17,14 @@
     "sql",
     "database"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aaqu/fromcubes-portal-db.git"
+  },
+  "homepage": "https://aaqu.github.io/fromcubes-portal-db/",
+  "bugs": {
+    "url": "https://github.com/Aaqu/fromcubes-portal-db/issues"
+  },
   "main": "index.js",
   "files": [
     "index.js",
