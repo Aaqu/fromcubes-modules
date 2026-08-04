@@ -71,3 +71,87 @@ describe('fromcubes-db-connection', () => {
     expect(node.pool.refs).toBe(2);
   });
 });
+
+describe('fromcubes-db-connection — per-dialect settings', () => {
+  const configFor = async (props) => {
+    await helper.load(connectionNode, [{ ...UNREACHABLE, ...props }]);
+    return helper.getNode('c1').pool.config;
+  };
+
+  it('turns the Postgres SSL and schema fields into driver options', async () => {
+    const config = await configFor({
+      dialect: 'postgres',
+      pgSsl: 'verify-full',
+      pgSchema: 'reporting',
+      appName: 'billing',
+    });
+
+    expect(config.options.ssl).toMatchObject({ rejectUnauthorized: true });
+    expect(config.options.options).toBe('-c search_path=reporting');
+    expect(config.options.application_name).toBe('billing');
+  });
+
+  it('turns the SQL Server switches into the nested options object', async () => {
+    const config = await configFor({
+      dialect: 'mssql',
+      port: 1433,
+      msTrustCert: true,
+      msInstance: 'SQLEXPRESS',
+      msDomain: 'CORP',
+    });
+
+    expect(config.options.options).toMatchObject({
+      encrypt: true,
+      trustServerCertificate: true,
+      instanceName: 'SQLEXPRESS',
+    });
+    expect(config.options.domain).toBe('CORP');
+  });
+
+  it('builds an Oracle Easy Connect string from host, port and service', async () => {
+    const config = await configFor({
+      dialect: 'oracle',
+      host: 'db',
+      port: 1521,
+      database: 'FREEPDB1',
+    });
+
+    expect(config.connectString).toBe('db:1521/FREEPDB1');
+  });
+
+  it('takes an Oracle descriptor as written', async () => {
+    const config = await configFor({
+      dialect: 'oracle',
+      oraMode: 'descriptor',
+      oraConnectString: 'prod-tns',
+    });
+
+    expect(config.connectString).toBe('prod-tns');
+  });
+
+  it('refuses an Oracle descriptor that is empty', async () => {
+    await helper.load(connectionNode, [
+      { ...UNREACHABLE, dialect: 'oracle', oraMode: 'descriptor', oraConnectString: '' },
+    ]);
+    expect(helper.getNode('c1').pool).toBeUndefined();
+  });
+
+  it('enables MySQL SSL only when the box is ticked', async () => {
+    expect((await configFor({ dialect: 'mysql', port: 3306 })).options.ssl).toBeUndefined();
+    await helper.unload();
+
+    const withSsl = await configFor({ dialect: 'mysql', port: 3306, mySsl: true });
+    expect(withSsl.options.ssl).toEqual({ rejectUnauthorized: true });
+  });
+
+  it('lets Advanced JSON add to the dialog settings', async () => {
+    const config = await configFor({
+      dialect: 'postgres',
+      pgSchema: 'reporting',
+      options: '{"keepAlive":true}',
+    });
+
+    expect(config.options.keepAlive).toBe(true);
+    expect(config.options.options).toBe('-c search_path=reporting');
+  });
+});

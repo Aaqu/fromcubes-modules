@@ -107,6 +107,25 @@ you wrote (`full_name`). Moving a flow between the two, alias the columns in the
 SELECT full_name AS "fullName" FROM users
 ```
 
+## Connection settings
+
+Pick the database first — the dialog then shows only what that database accepts, instead of
+expecting you to know each driver's config shape.
+
+| Database   | Fields                                                                      |
+| ---------- | --------------------------------------------------------------------------- |
+| PostgreSQL | SSL mode (off / require / verify CA / verify CA and hostname), CA certificate, schema (`search_path`), application name |
+| MySQL      | SSL, verify certificate, charset, timezone                                   |
+| SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
+| Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
+
+**Advanced** stays as the escape hatch: JSON in the shape the driver's own documentation uses,
+merged key by key over the fields above. Adding one option does not discard the rest.
+
+```json
+{ "keepAlive": true }
+```
+
 ## Connection handling
 
 A Node-RED redeploy tears every node down and builds it again. Without care that leaves open

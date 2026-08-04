@@ -1,0 +1,245 @@
+'use strict';
+
+const { ParameterError } = require('./errors');
+
+/**
+ * Per-dialect connection settings.
+ *
+ * Every database wants different things — a Postgres SSL mode, a SQL Server
+ * instance name, an Oracle connect descriptor. Hiding them all behind one
+ * "advanced JSON" box means the user has to know each driver's config shape by
+ * heart. Here each dialect declares its own fields, the editor shows only the
+ * ones that apply, and this module turns them into driver configuration.
+ *
+ * FIELDS is consumed by nodes/connection.html to build the dialog, so the two
+ * stay in step from one definition.
+ */
+
+const FIELDS = {
+  postgres: [
+    {
+      key: 'pgSsl',
+      label: 'SSL',
+      type: 'select',
+      default: 'disable',
+      options: [
+        ['disable', 'off'],
+        ['require', 'require (no certificate check)'],
+        ['verify-ca', 'verify CA'],
+        ['verify-full', 'verify CA and hostname'],
+      ],
+    },
+    { key: 'pgCa', label: 'CA certificate', type: 'text', default: '', dependsOn: 'pgSsl' },
+    { key: 'pgSchema', label: 'Schema', type: 'text', default: '', placeholder: 'public' },
+    {
+      key: 'appName',
+      label: 'Application name',
+      type: 'text',
+      default: '',
+      placeholder: 'node-red',
+    },
+  ],
+  mysql: [
+    { key: 'mySsl', label: 'SSL', type: 'checkbox', default: false },
+    {
+      key: 'mySslVerify',
+      label: 'Verify certificate',
+      type: 'checkbox',
+      default: true,
+      dependsOn: 'mySsl',
+    },
+    { key: 'myCharset', label: 'Charset', type: 'text', default: '', placeholder: 'utf8mb4' },
+    { key: 'myTimezone', label: 'Timezone', type: 'text', default: '', placeholder: 'local or Z' },
+  ],
+  mssql: [
+    { key: 'msEncrypt', label: 'Encrypt', type: 'checkbox', default: true },
+    { key: 'msTrustCert', label: 'Trust server certificate', type: 'checkbox', default: false },
+    {
+      key: 'msInstance',
+      label: 'Instance name',
+      type: 'text',
+      default: '',
+      placeholder: 'SQLEXPRESS',
+    },
+    { key: 'msDomain', label: 'Domain (NTLM)', type: 'text', default: '' },
+    {
+      key: 'appName',
+      label: 'Application name',
+      type: 'text',
+      default: '',
+      placeholder: 'node-red',
+    },
+  ],
+  oracle: [
+    {
+      key: 'oraMode',
+      label: 'Connect using',
+      type: 'select',
+      default: 'easy',
+      options: [
+        ['easy', 'host, port and service name'],
+        ['descriptor', 'full connect string / TNS alias'],
+      ],
+    },
+    {
+      key: 'oraConnectString',
+      label: 'Connect string',
+      type: 'text',
+      default: '',
+      placeholder: 'host:1521/FREEPDB1',
+      dependsOn: 'oraMode',
+    },
+    {
+      key: 'oraIdentifier',
+      label: 'Identifier is',
+      type: 'select',
+      default: 'service',
+      options: [
+        ['service', 'service name'],
+        ['sid', 'SID'],
+      ],
+    },
+  ],
+};
+
+const APP_NAME = 'node-red-fromcubes-db';
+
+function truthy(value) {
+  return value === true || value === 'true';
+}
+
+function text(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function postgres(config) {
+  const driver = {};
+  const options = {};
+
+  const mode = config.pgSsl || 'disable';
+  if (mode !== 'disable') {
+    const ca = text(config.pgCa);
+    options.ssl = {
+      rejectUnauthorized: mode !== 'require',
+      // verify-full is the default once a CA is checked; pg only skips the
+      // hostname check when explicitly told to.
+      ...(mode === 'verify-ca' ? { checkServerIdentity: () => undefined } : {}),
+      ...(ca ? { ca } : {}),
+    };
+  }
+
+  const schema = text(config.pgSchema);
+  // libpq-style startup options; the driver forwards them verbatim.
+  if (schema) options.options = `-c search_path=${schema}`;
+
+  options.application_name = text(config.appName) || APP_NAME;
+
+  driver.options = options;
+  return driver;
+}
+
+function mysql(config) {
+  const options = {};
+
+  if (truthy(config.mySsl)) {
+    options.ssl = { rejectUnauthorized: config.mySslVerify !== false };
+  }
+  const charset = text(config.myCharset);
+  if (charset) options.charset = charset;
+
+  const timezone = text(config.myTimezone);
+  if (timezone) options.timezone = timezone;
+
+  return { options };
+}
+
+function mssql(config) {
+  const nested = {
+    encrypt: config.msEncrypt !== false,
+    trustServerCertificate: truthy(config.msTrustCert),
+    appName: text(config.appName) || APP_NAME,
+  };
+
+  const instance = text(config.msInstance);
+  if (instance) nested.instanceName = instance;
+
+  const options = { options: nested };
+
+  const domain = text(config.msDomain);
+  if (domain) options.domain = domain;
+
+  return { options };
+}
+
+function oracle(config) {
+  if (config.oraMode === 'descriptor') {
+    const connectString = text(config.oraConnectString);
+    if (!connectString) {
+      throw new ParameterError('Oracle connect string is required in descriptor mode', {
+        dialect: 'oracle',
+      });
+    }
+    return { connectString };
+  }
+
+  const host = text(config.host);
+  const port = config.port || 1521;
+  const identifier = text(config.database);
+  if (!host || !identifier) {
+    throw new ParameterError('Oracle needs a host and a service name (or SID)', {
+      dialect: 'oracle',
+    });
+  }
+
+  // Easy Connect uses "/" for a service name and ":" for a SID.
+  const separator = config.oraIdentifier === 'sid' ? ':' : '/';
+  return { connectString: `${host}:${port}${separator}${identifier}` };
+}
+
+const BUILDERS = { postgres, mysql, mssql, oracle };
+
+/**
+ * Turns the dialect-specific dialog fields into driver configuration.
+ * Anything the user typed into Advanced JSON is merged last and wins, so the
+ * escape hatch stays open for options no field covers.
+ *
+ * @param {string} dialect
+ * @param {Record<string, unknown>} config  the node's configuration
+ * @param {Record<string, unknown>} [advanced]  parsed Advanced JSON
+ */
+function driverConfigFor(dialect, config, advanced) {
+  const build = BUILDERS[dialect];
+  if (!build) throw new ParameterError(`Unknown dialect: ${dialect}`);
+
+  const base = build(config);
+  if (!advanced || Object.keys(advanced).length === 0) return base;
+
+  // Advanced JSON *is* driver configuration — the same shape each driver's own
+  // documentation uses. It merges key by key, so adding one option does not
+  // discard what the dialog set.
+  return { ...base, options: mergeOptions(base.options, advanced) };
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Merges one level deep, but only where both sides are plain objects.
+ * `options.options` is a libpq string on Postgres and a settings object on SQL
+ * Server — spreading the string would turn it into a map of characters.
+ */
+function mergeOptions(base, extra) {
+  if (!isPlainObject(base)) return extra;
+  if (!isPlainObject(extra)) return extra === undefined ? base : extra;
+
+  const out = { ...base };
+  for (const key of Object.keys(extra)) {
+    const left = base[key];
+    const right = extra[key];
+    out[key] = isPlainObject(left) && isPlainObject(right) ? { ...left, ...right } : right;
+  }
+  return out;
+}
+
+module.exports = { driverConfigFor, FIELDS };

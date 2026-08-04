@@ -2,6 +2,7 @@
 
 const { ManagedPool } = require('../lib/pool');
 const { isDialect } = require('../lib/sql/dialect');
+const { driverConfigFor } = require('../lib/settings');
 
 module.exports = function (RED) {
   /**
@@ -20,14 +21,24 @@ module.exports = function (RED) {
       return;
     }
 
-    let options = {};
+    let advanced = {};
     if (config.options && String(config.options).trim() !== '') {
       try {
-        options = JSON.parse(config.options);
+        advanced = JSON.parse(config.options);
       } catch (err) {
         node.error(`Advanced options must be valid JSON: ${err.message}`);
         return;
       }
+    }
+
+    // The dialect-specific dialog fields become driver configuration here;
+    // Advanced JSON is merged on top for anything no field covers.
+    let driverConfig;
+    try {
+      driverConfig = driverConfigFor(config.dialect, config, advanced);
+    } catch (err) {
+      node.error(err.message);
+      return;
     }
 
     const credentials = node.credentials || {};
@@ -46,7 +57,7 @@ module.exports = function (RED) {
       queryTimeoutMs: config.queryTimeoutMs,
       queueMax: config.queueMax,
       undefinedAsNull: config.undefinedAsNull === true,
-      options,
+      ...driverConfig,
     });
 
     /** Query nodes call this so the pool lives exactly as long as it is used. */

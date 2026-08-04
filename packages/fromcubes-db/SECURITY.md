@@ -42,10 +42,15 @@ Exported flows contain the connection host, port and database, but no credential
 
 ## Transport
 
-- **SQL Server**: encryption on by default. A self-signed certificate has to be accepted
-  explicitly via advanced options `{"options":{"trustServerCertificate":true}}`.
-- **PostgreSQL**: pass `{"ssl":{"rejectUnauthorized":true,"ca":"..."}}` in advanced options.
-- **MySQL**: `{"ssl":{"rejectUnauthorized":true}}`.
+Each dialect has its own fields in the connection dialog:
+
+- **SQL Server**: encryption is on by default. A self-signed certificate — what a local or
+  container instance uses — has to be accepted explicitly with **Trust the server certificate**.
+- **PostgreSQL**: the **SSL** select. `require` encrypts but does not check the certificate,
+  which stops passive sniffing but not an active man in the middle; `verify-ca` and
+  `verify-full` check it, against the CA you paste in if given. `verify-full` also checks the
+  hostname and is the only setting that resists an attacker who can redirect your traffic.
+- **MySQL**: **Use SSL**, with certificate verification on unless you turn it off.
 - **Oracle**: Thin mode supports TLS through the connect descriptor.
 
 `multipleStatements` is off on MySQL and never enabled. One statement per query node means a

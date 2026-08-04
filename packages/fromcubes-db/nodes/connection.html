@@ -2,14 +2,69 @@
   (function () {
     const DEFAULT_PORTS = { postgres: 5432, mssql: 1433, oracle: 1521, mysql: 3306 };
 
+    /** Oracle in descriptor mode carries host, port and service in one string. */
+    function usesHostFields(node) {
+      return !(node.dialect === 'oracle' && node.oraMode === 'descriptor');
+    }
+
     RED.nodes.registerType('fromcubes-db-connection', {
       category: 'config',
       defaults: {
         name: { value: '' },
         dialect: { value: 'postgres', required: true },
-        host: { value: 'localhost', required: true },
+        host: {
+          value: 'localhost',
+          validate: function (v) {
+            return !usesHostFields(this) || (v || '').trim() !== '';
+          },
+        },
         port: { value: 5432, validate: RED.validators.number(true) },
-        database: { value: '', required: true },
+        database: {
+          value: '',
+          validate: function (v) {
+            return !usesHostFields(this) || (v || '').trim() !== '';
+          },
+        },
+
+        // pool and timeouts
+        poolMin: { value: 0, validate: RED.validators.number(true) },
+        poolMax: { value: 10, validate: RED.validators.number(true) },
+        idleTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
+        connectTimeoutMs: { value: 15000, validate: RED.validators.number(true) },
+        queryTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
+        queueMax: { value: 100, validate: RED.validators.number(true) },
+        undefinedAsNull: { value: false },
+
+        // PostgreSQL
+        pgSsl: { value: 'disable' },
+        pgCa: { value: '' },
+        pgSchema: { value: '' },
+
+        // MySQL / MariaDB
+        mySsl: { value: false },
+        mySslVerify: { value: true },
+        myCharset: { value: '' },
+        myTimezone: { value: '' },
+
+        // SQL Server
+        msEncrypt: { value: true },
+        msTrustCert: { value: false },
+        msInstance: { value: '' },
+        msDomain: { value: '' },
+
+        // Oracle
+        oraMode: { value: 'easy' },
+        oraConnectString: {
+          value: '',
+          validate: function (v) {
+            return this.dialect !== 'oracle' || this.oraMode !== 'descriptor' || (v || '').trim() !== '';
+          },
+        },
+        oraIdentifier: { value: 'service' },
+
+        // shared by PostgreSQL and SQL Server
+        appName: { value: '' },
+
         options: {
           value: '',
           validate: function (v) {
@@ -22,13 +77,6 @@
             }
           },
         },
-        poolMin: { value: 0, validate: RED.validators.number(true) },
-        poolMax: { value: 10, validate: RED.validators.number(true) },
-        idleTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
-        connectTimeoutMs: { value: 15000, validate: RED.validators.number(true) },
-        queryTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
-        queueMax: { value: 100, validate: RED.validators.number(true) },
-        undefinedAsNull: { value: false },
       },
       credentials: {
         user: { type: 'text' },
@@ -36,22 +84,54 @@
       },
       label: function () {
         if (this.name) return this.name;
+        if (this.dialect === 'oracle' && this.oraMode === 'descriptor') {
+          return 'oracle://' + (this.oraConnectString || '?');
+        }
         const db = this.database ? '/' + this.database : '';
         return (this.dialect || 'db') + '://' + (this.host || '?') + db;
       },
       oneditprepare: function () {
-        const dbLabel = $('#fromcubes-db-database-label');
+        function refresh() {
+          const dialect = $('#node-config-input-dialect').val();
+
+          // Only the selected dialect's block is shown, so the dialog lists
+          // what this database actually accepts and nothing else.
+          $('[data-dialect]').each(function () {
+            $(this).toggle($(this).attr('data-dialect') === dialect);
+          });
+
+          const descriptor = dialect === 'oracle' && $('#node-config-input-oraMode').val() === 'descriptor';
+          $('#fromcubes-db-host-fields').toggle(!descriptor);
+          $('#fromcubes-db-descriptor-fields').toggle(descriptor);
+
+          $('#fromcubes-db-database-label').text(
+            dialect === 'oracle'
+              ? $('#node-config-input-oraIdentifier').val() === 'sid'
+                ? 'SID'
+                : 'Service name'
+              : 'Database',
+          );
+
+          $('#fromcubes-db-pg-ca').toggle($('#node-config-input-pgSsl').val() !== 'disable');
+          $('#fromcubes-db-my-verify').toggle($('#node-config-input-mySsl').is(':checked'));
+        }
 
         $('#node-config-input-dialect').on('change', function () {
           const dialect = $(this).val();
           const port = $('#node-config-input-port');
+          // Only replace a port the user has not deliberately changed.
           if (!port.val() || Object.values(DEFAULT_PORTS).indexOf(Number(port.val())) !== -1) {
             port.val(DEFAULT_PORTS[dialect]);
           }
-          dbLabel.text(dialect === 'oracle' ? 'Service name' : 'Database');
-          $('#fromcubes-db-oracle-hint').toggle(dialect === 'oracle');
+          refresh();
         });
-        $('#node-config-input-dialect').trigger('change');
+
+        $('#node-config-input-oraMode').on('change', refresh);
+        $('#node-config-input-oraIdentifier').on('change', refresh);
+        $('#node-config-input-pgSsl').on('change', refresh);
+        $('#node-config-input-mySsl').on('change', refresh);
+
+        refresh();
       },
     });
   })();
@@ -71,23 +151,33 @@
       <option value="oracle">Oracle</option>
     </select>
   </div>
-  <div class="form-row">
-    <label for="node-config-input-host"><i class="fa fa-server"></i> Host</label>
-    <input type="text" id="node-config-input-host" placeholder="localhost" />
+
+  <div id="fromcubes-db-host-fields">
+    <div class="form-row">
+      <label for="node-config-input-host"><i class="fa fa-server"></i> Host</label>
+      <input type="text" id="node-config-input-host" placeholder="localhost" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-port"><i class="fa fa-plug"></i> Port</label>
+      <input type="text" id="node-config-input-port" style="width: 100px" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-database" id="fromcubes-db-database-label">Database</label>
+      <input type="text" id="node-config-input-database" />
+    </div>
   </div>
-  <div class="form-row">
-    <label for="node-config-input-port"><i class="fa fa-plug"></i> Port</label>
-    <input type="text" id="node-config-input-port" style="width: 100px" />
-  </div>
-  <div class="form-row">
-    <label for="node-config-input-database" id="fromcubes-db-database-label">Database</label>
-    <input type="text" id="node-config-input-database" />
-  </div>
-  <div class="form-row" id="fromcubes-db-oracle-hint" style="display: none">
-    <label>&nbsp;</label>
-    <span class="form-tips" style="display: inline-block; max-width: 70%">
-      For a full descriptor use advanced options: <code>{"connectString":"host:1521/XEPDB1"}</code>
-    </span>
+
+  <div id="fromcubes-db-descriptor-fields" style="display: none">
+    <div class="form-row">
+      <label for="node-config-input-oraConnectString">Connect string</label>
+      <input type="text" id="node-config-input-oraConnectString" placeholder="host:1521/FREEPDB1" />
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Easy Connect, a full TNS descriptor, or an alias from <code>tnsnames.ora</code>.
+      </span>
+    </div>
   </div>
 
   <div class="form-row">
@@ -97,6 +187,107 @@
   <div class="form-row">
     <label for="node-config-input-password"><i class="fa fa-lock"></i> Password</label>
     <input type="password" id="node-config-input-password" />
+  </div>
+
+  <!-- PostgreSQL -->
+  <div data-dialect="postgres">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-pgSsl">SSL</label>
+      <select id="node-config-input-pgSsl">
+        <option value="disable">off</option>
+        <option value="require">require (no certificate check)</option>
+        <option value="verify-ca">verify CA</option>
+        <option value="verify-full">verify CA and hostname</option>
+      </select>
+    </div>
+    <div class="form-row" id="fromcubes-db-pg-ca" style="display: none">
+      <label for="node-config-input-pgCa">CA certificate</label>
+      <input type="text" id="node-config-input-pgCa" placeholder="PEM contents, optional" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-pgSchema">Schema</label>
+      <input type="text" id="node-config-input-pgSchema" placeholder="public" />
+    </div>
+  </div>
+
+  <!-- MySQL / MariaDB -->
+  <div data-dialect="mysql" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-mySsl">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-mySsl" style="width: auto; vertical-align: top" />
+      <span>Use SSL</span>
+    </div>
+    <div class="form-row" id="fromcubes-db-my-verify" style="display: none">
+      <label for="node-config-input-mySslVerify">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-mySslVerify" style="width: auto; vertical-align: top" />
+      <span>Verify the server certificate</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-myCharset">Charset</label>
+      <input type="text" id="node-config-input-myCharset" placeholder="utf8mb4" style="width: 160px" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-myTimezone">Timezone</label>
+      <input type="text" id="node-config-input-myTimezone" placeholder="local or Z" style="width: 160px" />
+    </div>
+  </div>
+
+  <!-- SQL Server -->
+  <div data-dialect="mssql" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-msEncrypt">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-msEncrypt" style="width: auto; vertical-align: top" />
+      <span>Encrypt the connection</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-msTrustCert">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-msTrustCert" style="width: auto; vertical-align: top" />
+      <span>Trust the server certificate (needed for self-signed ones)</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-msInstance">Instance</label>
+      <input type="text" id="node-config-input-msInstance" placeholder="SQLEXPRESS" style="width: 200px" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-msDomain">Domain</label>
+      <input type="text" id="node-config-input-msDomain" placeholder="NTLM domain, optional" style="width: 200px" />
+    </div>
+  </div>
+
+  <!-- Oracle -->
+  <div data-dialect="oracle" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-oraMode">Connect using</label>
+      <select id="node-config-input-oraMode">
+        <option value="easy">host, port and service name</option>
+        <option value="descriptor">full connect string / TNS alias</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-oraIdentifier">Identifier is</label>
+      <select id="node-config-input-oraIdentifier">
+        <option value="service">service name</option>
+        <option value="sid">SID</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Thin mode — no Oracle Instant Client needed.
+      </span>
+    </div>
+  </div>
+
+  <!-- shared -->
+  <div data-dialect="postgres">
+    <div class="form-row">
+      <label for="node-config-input-appName">Application name</label>
+      <input type="text" id="node-config-input-appName" placeholder="node-red-fromcubes-db" />
+    </div>
   </div>
 
   <hr />
@@ -121,8 +312,6 @@
     <label for="node-config-input-queueMax">Queue limit</label>
     <input type="text" id="node-config-input-queueMax" style="width: 100px" />
   </div>
-
-  <hr />
   <div class="form-row">
     <label for="node-config-input-undefinedAsNull">&nbsp;</label>
     <input type="checkbox" id="node-config-input-undefinedAsNull" style="width: auto; vertical-align: top" />
@@ -130,17 +319,61 @@
   </div>
   <div class="form-row">
     <label for="node-config-input-options">Advanced</label>
-    <input type="text" id="node-config-input-options" placeholder='{"ssl":true}' />
+    <input type="text" id="node-config-input-options" placeholder='{"keepAlive":true}' />
   </div>
 </script>
 
 <script type="text/html" data-help-name="fromcubes-db-connection">
   <p>Connection pool shared by every query node that selects it.</p>
   <p>
-    The pool opens on the first query and closes when the last node using it is removed or redeployed, so a redeploy
-    does not leave sessions behind on the server.
+    Pick the database first — the dialog then shows only the settings that database accepts. The pool opens on the first
+    query and closes when the last node using it is removed or redeployed, so a redeploy does not leave sessions behind
+    on the server.
   </p>
-  <h3>Details</h3>
+
+  <h3>PostgreSQL</h3>
+  <dl class="message-properties">
+    <dt>SSL</dt>
+    <dd>
+      <code>require</code> encrypts without checking the certificate; <code>verify-ca</code> and
+      <code>verify-full</code> check it, optionally against the CA you paste in.
+    </dd>
+    <dt>Schema</dt>
+    <dd>Sets <code>search_path</code> for every connection in the pool.</dd>
+  </dl>
+
+  <h3>MySQL / MariaDB</h3>
+  <dl class="message-properties">
+    <dt>Charset</dt>
+    <dd>Defaults to the server's. <code>utf8mb4</code> if you want full unicode.</dd>
+    <dt>Timezone</dt>
+    <dd>How the driver interprets DATETIME columns — <code>local</code> or <code>Z</code>.</dd>
+  </dl>
+
+  <h3>SQL Server</h3>
+  <dl class="message-properties">
+    <dt>Encrypt</dt>
+    <dd>On by default; SQL Server 2022 and Azure expect it.</dd>
+    <dt>Trust the server certificate</dt>
+    <dd>Needed for the self-signed certificate a local or container instance uses.</dd>
+    <dt>Instance</dt>
+    <dd>Named instance, e.g. <code>SQLEXPRESS</code>. Leave the port empty when using one.</dd>
+    <dt>Domain</dt>
+    <dd>Switches the login to NTLM with the user and password below.</dd>
+  </dl>
+
+  <h3>Oracle</h3>
+  <dl class="message-properties">
+    <dt>Connect using</dt>
+    <dd>
+      Host, port and service name for the common case; a full connect string or a
+      <code>tnsnames.ora</code> alias when the descriptor is more complex.
+    </dd>
+    <dt>Identifier is</dt>
+    <dd>Service name (<code>host:port/service</code>) or SID (<code>host:port:sid</code>).</dd>
+  </dl>
+
+  <h3>Pool</h3>
   <dl class="message-properties">
     <dt>Pool min / max</dt>
     <dd>Connections kept open and the ceiling. Requests beyond the ceiling wait.</dd>
@@ -152,11 +385,8 @@
     <dt>Query timeout</dt>
     <dd>Applied by the driver where possible, plus a hard stop in the node.</dd>
     <dt>Advanced</dt>
-    <dd>
-      JSON merged into the driver configuration — for example
-      <code>{"ssl":{"rejectUnauthorized":false}}</code> on Postgres, or
-      <code>{"options":{"trustServerCertificate":true}}</code> on SQL Server.
-    </dd>
+    <dd>JSON merged into the driver configuration for anything no field covers. It wins over the fields above.</dd>
   </dl>
+
   <p>The user and password are stored encrypted, outside the flow file.</p>
 </script>
