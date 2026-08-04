@@ -23,10 +23,11 @@
     "lib",
     "nodes",
     "examples",
-    "icons",
     "README.md",
     "SECURITY.md",
-    "LICENSE"
+    "THIRD-PARTY-NOTICES.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "node-red": {
     "version": ">=3.0.0",

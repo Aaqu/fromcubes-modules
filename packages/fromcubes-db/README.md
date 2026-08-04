@@ -216,4 +216,7 @@ cd ~/.node-red && npm install /path/to/fromcubes-db && node-red
 
 ## License
 
-Apache-2.0
+Apache-2.0 — see `LICENSE` and `NOTICE`.
+
+The node icon is the "database" icon from [Lucide](https://lucide.dev), used under the ISC
+License. Its required notice is reproduced in `THIRD-PARTY-NOTICES.md`.
