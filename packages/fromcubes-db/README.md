@@ -70,6 +70,10 @@ or a literal.
 
 Result lands on `msg.payload` (configurable), with `msg.rowCount` alongside.
 
+The dialog is split in two: **Query** carries the statement and its parameters, **Connection**
+carries what you set once — the connection itself, the result shape, the message property it
+lands on, and the timeout.
+
 ### Placeholders
 
 | Syntax      | Meaning                                                                |

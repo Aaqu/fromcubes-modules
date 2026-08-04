@@ -236,22 +236,6 @@
           list.editableList('addItem', param);
         });
 
-        $('#node-input-fill-params').on('click', function (e) {
-          e.preventDefault();
-          const existing = list
-            .editableList('items')
-            .map(function () {
-              return $(this).find('.node-input-param-name').val();
-            })
-            .get();
-          placeholdersIn(node.editor.getValue()).forEach(function (name) {
-            if (existing.indexOf(name) === -1) {
-              list.editableList('addItem', { name: name, type: 'msg', value: 'payload.' + name });
-            }
-          });
-          updateHint();
-        });
-
         node.editor.on('change', updateHint);
         updateHint();
 
@@ -356,9 +340,6 @@
     <div id="fromcubes-db-query-tab-sql" style="display: none">
       <div class="form-row" style="margin-bottom: 0">
         <label for="node-input-sql-editor"><i class="fa fa-file-code-o"></i> SQL</label>
-        <a href="#" id="node-input-fill-params" class="editor-button" style="float: right">
-          <i class="fa fa-magic"></i> add missing parameters
-        </a>
       </div>
       <div class="form-row node-text-editor-row">
         <div style="height: 200px; min-height: 120px" class="node-text-editor" id="node-input-sql-editor"></div>
@@ -416,6 +397,10 @@
   <p>
     The statement comes from this dialog and nothing else. Values arrive through the parameter list and are bound by the
     driver, so message content cannot change what the statement does — SQL injection has no way in.
+  </p>
+  <p>
+    <b>Query</b> holds the statement and its parameters. <b>Connection</b> holds the things you set once: which database
+    this runs against, what the result looks like, which message property it lands on, and the timeout.
   </p>
 
   <h3>Placeholders</h3>

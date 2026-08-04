@@ -704,7 +704,9 @@ npm install @aaqu/fromcubes-portal-db</code></pre>
           <div>
             <h3>Create the connection</h3>
             <p>
-              Next to <strong>Connection</strong>, click the pencil. Choose your database first — the rest of the dialog
+              The dialog has two tabs: <strong>Query</strong> for the statement and its parameters,
+              <strong>Connection</strong> for where it runs and what comes back. On the <strong>Connection</strong> tab,
+              click the pencil next to <strong>Connection</strong>. Choose your database first — the rest of that dialog
               then shows only the settings that database accepts. Fill in host, port, database, user and password, then
               <strong>Add</strong>.
             </p>
@@ -731,10 +733,10 @@ WHERE id = <span class="bind">:id</span></code></pre>
           <div>
             <h3>Point each placeholder at a value</h3>
             <p>
-              Click <strong>add missing parameters</strong> and the node fills the list from your SQL. Each row is a
-              standard Node-RED typedInput, so it can read from <code>msg</code>, <code>flow</code>,
-              <code>global</code>, <code>env</code>, a JSONata expression, or hold a literal. The last box declares the
-              expected type.
+              Add a row per placeholder under <strong>Parameters</strong>. Each row is a standard Node-RED typedInput,
+              so it can read from <code>msg</code>, <code>flow</code>, <code>global</code>, <code>env</code>, a JSONata
+              expression, or hold a literal. The last box declares the expected type. The hint under the list names
+              every placeholder still without a value, and every value no placeholder uses.
             </p>
             <div class="paramrow">
               <span class="colon">:</span>
@@ -758,9 +760,10 @@ WHERE id = <span class="bind">:id</span></code></pre>
 
       <div class="note">
         <p>
-          <strong>Pick the result shape.</strong> The <strong>Result</strong> select decides what lands on
-          <code>msg.payload</code>: all rows as an array, the first row only, the affected row count, or one message per
-          row.
+          <strong>Pick the result shape.</strong> On the <strong>Connection</strong> tab, the
+          <strong>Result</strong> select decides what lands on <code>msg.payload</code>: all rows as an array, the first
+          row only, the affected row count, or one message per row. The box beside it names the message property, with
+          the <code>msg.</code> already spelled out in front of it.
         </p>
       </div>
     </section>

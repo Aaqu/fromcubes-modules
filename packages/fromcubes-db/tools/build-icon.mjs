@@ -47,7 +47,7 @@ const w = bx - ax,
 
 // ---- layout, in canvas units on Node-RED's 40x60 ----
 const CUBE = 39,
-  CX = 18,
+  CX = 19.5,
   CY = 24;
 const s = CUBE / Math.max(w, h);
 const cube = loops0.map((l) =>
@@ -57,7 +57,7 @@ const cube = loops0.map((l) =>
 // Badge: up and to the right of centre, so the pair reads on the diagonal.
 // Sized so its right edge stays inside the canvas at this x.
 const BS = 21 / 24,
-  BX = 18.5,
+  BX = 20,
   BY = 31.5,
   SW = 2.4;
 const P = (x, y) => [BX + x * BS, BY + y * BS];
@@ -73,6 +73,36 @@ const badge = [
   arc(12, 19, 9, 3, 0, Math.PI),
   arc(12, 12, 9, 3, 0, Math.PI),
 ];
+
+// What the drawing actually occupies, stroke included — the badge's outer edge
+// sits SW/2 beyond its path, so placing by path coordinates alone clips it.
+{
+  const ext = (pts, pad = 0) =>
+    pts.reduce(
+      (b, [x, y]) => [
+        Math.min(b[0], x - pad),
+        Math.min(b[1], y - pad),
+        Math.max(b[2], x + pad),
+        Math.max(b[3], y + pad),
+      ],
+      [1e9, 1e9, -1e9, -1e9],
+    );
+  const c = ext(cube.flat());
+  const b = ext(badge.flat(), SW / 2);
+  const fmt = (v) => v.map((n) => n.toFixed(1)).join(' .. ');
+  console.log('mark  x', fmt([c[0], c[2]]), ' y', fmt([c[1], c[3]]));
+  console.log('badge x', fmt([b[0], b[2]]), ' y', fmt([b[1], b[3]]));
+  console.log(
+    'free  left',
+    Math.min(c[0], b[0]).toFixed(1),
+    ' right',
+    (40 - Math.max(c[2], b[2])).toFixed(1),
+    ' top',
+    Math.min(c[1], b[1]).toFixed(1),
+    ' bottom',
+    (60 - Math.max(c[3], b[3])).toFixed(1),
+  );
+}
 
 // ---- cut the badge (plus a margin) out of the mark ----
 // Done geometrically rather than by painting a halo in the background colour,
