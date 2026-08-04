@@ -150,6 +150,49 @@ describe('fromcubes-db-query', () => {
     expect(msg.payload).toEqual({ id: 1, first_name: 'ann' });
   });
 
+  it('converts a parameter to its declared type', async () => {
+    await helper.load(
+      NODES,
+      flow({
+        sql: 'SELECT :n, :flag, :when',
+        params: [
+          { name: 'n', type: 'msg', value: 'payload.n', as: 'integer' },
+          { name: 'flag', type: 'msg', value: 'payload.flag', as: 'boolean' },
+          { name: 'when', type: 'msg', value: 'payload.when', as: 'date' },
+        ],
+      }),
+    );
+    const n1 = helper.getNode('n1');
+    const n2 = helper.getNode('n2');
+
+    const received = nextMessage(n2);
+    n1.receive({ payload: { n: '42', flag: 'yes', when: '2026-08-04T10:00:00.000Z' } });
+    await received;
+
+    const bound = fakeConnection.state.executed[0].values;
+    expect(bound[0]).toBe(42);
+    expect(bound[1]).toBe(true);
+    expect(bound[2]).toEqual(new Date('2026-08-04T10:00:00.000Z'));
+  });
+
+  it('checks every element of a spread parameter', async () => {
+    await helper.load(
+      NODES,
+      flow({
+        sql: 'SELECT * FROM users WHERE id IN (:...ids)',
+        params: [{ name: 'ids', type: 'msg', value: 'payload', as: 'integer' }],
+      }),
+    );
+    const n1 = helper.getNode('n1');
+    const n2 = helper.getNode('n2');
+
+    const received = nextMessage(n2);
+    n1.receive({ payload: ['1', '2', '3'] });
+    await received;
+
+    expect(fakeConnection.state.executed[0].values).toEqual([1, 2, 3]);
+  });
+
   it('can return the affected row count', async () => {
     await helper.load(NODES, flow({ output: 'count' }));
     const n1 = helper.getNode('n1');
@@ -207,6 +250,26 @@ describe('fromcubes-db-query — failures', () => {
     await waitFor(() => errors.length > 0);
 
     expect(errors[0].name).toBe('UniqueViolationError');
+  });
+
+  it('rejects a value that does not match its declared type', async () => {
+    await helper.load(
+      NODES,
+      flow({
+        sql: 'SELECT :age',
+        params: [{ name: 'age', type: 'msg', value: 'payload', as: 'integer' }],
+      }),
+    );
+    const n1 = helper.getNode('n1');
+    const errors = captureErrors(n1);
+
+    n1.receive({ payload: 'not a number' });
+    await waitFor(() => errors.length > 0);
+
+    expect(errors[0].name).toBe('ParameterError');
+    expect(errors[0].message).toMatch(/Parameter :age — expected an integer/);
+    // Nothing reached the database.
+    expect(fakeConnection.state.executed).toHaveLength(0);
   });
 
   it('reports a missing parameter clearly', async () => {

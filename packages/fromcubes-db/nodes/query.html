@@ -1,5 +1,8 @@
 <script type="text/javascript">
   (function () {
+    // Kept in step with lib/params.js.
+    const PARAM_TYPES = ['auto', 'string', 'number', 'integer', 'boolean', 'date', 'json', 'buffer'];
+
     /** Pulls :name / :...name out of the SQL, skipping literals and comments. */
     function placeholdersIn(sql) {
       const found = [];
@@ -76,6 +79,18 @@
             value.typedInput('type', data.type || 'msg');
             value.typedInput('value', data.value === undefined ? '' : data.value);
 
+            // Declared type. "auto" binds whatever arrives; anything else is
+            // checked before the value reaches the driver.
+            const as = $('<select/>', {
+              class: 'node-input-param-as',
+              title: 'expected type',
+              style: 'width:90px; flex:none;',
+            }).appendTo(row);
+            PARAM_TYPES.forEach(function (t) {
+              as.append($('<option/>', { value: t }).text(t));
+            });
+            as.val(data.as || 'auto');
+
             name.on('change keyup', updateHint);
           },
           removeItem: updateHint,
@@ -84,9 +99,6 @@
         (node.params || []).forEach(function (param) {
           list.editableList('addItem', param);
         });
-        if (!node.params || node.params.length === 0) {
-          // Nothing to add blindly — the hint below tells the user what is missing.
-        }
 
         $('#node-input-fill-params').on('click', function (e) {
           e.preventDefault();
@@ -154,6 +166,7 @@
               name: name.trim(),
               type: value.typedInput('type'),
               value: value.typedInput('value'),
+              as: row.find('.node-input-param-as').val() || 'auto',
             });
           });
         node.params = params;
@@ -244,6 +257,31 @@
     <dt>:...name</dt>
     <dd>An array expanded into a value list, for <code>IN (:...ids)</code>. An empty array matches nothing.</dd>
   </dl>
+  <h3>Parameter types</h3>
+  <p>
+    The select next to each parameter declares what the value must be. With
+    <code>auto</code> it is bound as it arrives. Anything else is checked first, so a bad value fails with the
+    parameter's name instead of a driver error about a column you did not mention.
+  </p>
+  <dl class="message-properties">
+    <dt>string</dt>
+    <dd>Numbers, booleans and dates are converted; objects are rejected — use json.</dd>
+    <dt>number / integer</dt>
+    <dd>Numeric strings are accepted; <code>"abc"</code>, NaN and Infinity are not.</dd>
+    <dt>boolean</dt>
+    <dd><code>true</code>/<code>false</code>, <code>"yes"</code>/<code>"no"</code>, <code>1</code>/<code>0</code>.</dd>
+    <dt>date</dt>
+    <dd>A Date, an ISO string or an epoch number. An unparseable date is an error.</dd>
+    <dt>json</dt>
+    <dd>An object, an array, or a JSON string that is parsed first.</dd>
+    <dt>buffer</dt>
+    <dd>A Buffer, a Uint8Array, or a base64 string.</dd>
+  </dl>
+  <p>
+    For a spread parameter the check runs on every element, so
+    <code>IN (:...ids)</code> declared as <code>integer</code> rejects the whole message if one id is junk.
+  </p>
+
   <p>
     Each dialect gets its own binding syntax automatically —
     <code>$1</code> on Postgres, <code>@p1</code> on SQL Server, <code>:p1</code> on Oracle, <code>?</code> on MySQL.

@@ -1,6 +1,7 @@
 'use strict';
 
 const { STATES } = require('../lib/pool');
+const { coerceParam } = require('../lib/params');
 
 module.exports = function (RED) {
   /**
@@ -129,8 +130,16 @@ module.exports = function (RED) {
                 node,
                 msg,
                 (err, value) => {
-                  if (err) reject(new Error(`Parameter :${name} — ${err.message}`));
-                  else resolve([name, value]);
+                  if (err) {
+                    reject(new Error(`Parameter :${name} — ${err.message}`));
+                    return;
+                  }
+                  // param.as is the declared SQL-side type, if the user set one.
+                  try {
+                    resolve([name, coerceParam(name, value, param.as)]);
+                  } catch (coerceErr) {
+                    reject(coerceErr);
+                  }
                 },
               );
             }),

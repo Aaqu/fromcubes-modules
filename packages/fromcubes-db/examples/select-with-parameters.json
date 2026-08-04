@@ -36,7 +36,8 @@
       {
         "name": "id",
         "type": "msg",
-        "value": "payload.userId"
+        "value": "payload.userId",
+        "as": "integer"
       }
     ],
     "output": "single",
@@ -57,12 +58,14 @@
       {
         "name": "subject",
         "type": "msg",
-        "value": "payload.name"
+        "value": "payload.name",
+        "as": "string"
       },
       {
         "name": "action",
         "type": "str",
-        "value": "read"
+        "value": "read",
+        "as": "string"
       }
     ],
     "output": "count",

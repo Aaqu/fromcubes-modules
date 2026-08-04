@@ -63,6 +63,28 @@ Each database gets its own binding syntax automatically:
 
 An empty `:...list` renders as `IN (NULL)` — valid SQL that matches nothing.
 
+### Parameter types
+
+Each parameter row has a type select. With `auto` the value is bound as it arrives. Pick anything
+else and the value is checked first, so a bad message fails naming the parameter instead of
+surfacing as a driver error about a column you never mentioned.
+
+| Type              | Accepts                                          | Rejects                        |
+| ----------------- | ------------------------------------------------ | ------------------------------ |
+| `string`          | strings, numbers, booleans, Dates (→ ISO)        | objects — use `json`           |
+| `number`/`integer`| numbers, numeric strings                          | `"abc"`, NaN, Infinity, booleans |
+| `boolean`         | `true`/`false`, `"yes"`/`"no"`, `1`/`0`          | `"maybe"`, `2`                 |
+| `date`            | a Date, an ISO string, an epoch number            | unparseable dates              |
+| `json`            | objects, arrays, JSON strings                     | invalid JSON                   |
+| `buffer`          | Buffer, Uint8Array, base64 string                 | numbers                        |
+
+`null` and `undefined` always pass through — whether a missing value is an error is decided by
+**Bind missing parameters as NULL** on the connection.
+
+For a spread parameter the check runs per element, so `IN (:...ids)` declared as `integer`
+rejects the whole message when one id is junk, naming it: `Parameter :ids[1] — expected an
+integer, got string "x"`.
+
 Placeholders inside string literals, comments and quoted identifiers are left alone, so
 `created::text` on Postgres and `[a:b]` on SQL Server keep working.
 
