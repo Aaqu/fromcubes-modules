@@ -56,10 +56,13 @@ const cube = loops0.map((l) =>
 
 // Badge: up and to the right of centre, so the pair reads on the diagonal.
 // Sized so its right edge stays inside the canvas at this x.
-const BS = 21 / 24,
-  BX = 20,
+// Moved right until it nearly touches the canvas edge. Only 0.4 units were
+// free there, so the badge is scaled down to buy the travel — the stroke comes
+// down with it, otherwise a smaller badge just looks heavier.
+const BS = 18 / 24,
+  BX = 22.6,
   BY = 31.5,
-  SW = 2.4;
+  SW = 2.2;
 const P = (x, y) => [BX + x * BS, BY + y * BS];
 const arc = (cx, cy, rx, ry, a0, a1, n = 32) =>
   Array.from({ length: n + 1 }, (_, i) => {
