@@ -1,0 +1,151 @@
+# node-red-contrib-fromcubes-db
+
+Node-RED nodes for **PostgreSQL, MySQL/MariaDB, Microsoft SQL Server and Oracle** behind one
+connection node and one query node.
+
+Two things this package is strict about:
+
+1. **SQL injection has no way in.** The statement comes from the node's edit dialog and nothing
+   else. Values arrive through a parameter list and are bound by the driver. No message content
+   can change what a statement does.
+2. **Connections do not leak.** One pool per connection node, shared by every query node that
+   uses it, drained and closed on redeploy.
+
+## Install
+
+Palette manager → install `node-red-contrib-fromcubes-db`, or:
+
+```bash
+cd ~/.node-red
+npm install node-red-contrib-fromcubes-db
+```
+
+All four drivers ship with the package, so nothing else needs installing. Oracle runs in Thin
+mode — no Oracle Instant Client required.
+
+## Use
+
+Drop a **db query** node, create a connection, type SQL with `:name` placeholders, and map each
+placeholder to a value:
+
+```sql
+SELECT id, name, email
+FROM users
+WHERE tenant_id = :tenant
+  AND status = :status
+```
+
+| Parameter | Source                         |
+| --------- | ------------------------------ |
+| `tenant`  | `msg.payload.tenantId`         |
+| `status`  | `active` (string)              |
+
+The parameter rows are normal Node-RED typedInputs — `msg`, `flow`, `global`, `env`, JSONata,
+or a literal.
+
+Result lands on `msg.payload` (configurable), with `msg.rowCount` alongside.
+
+### Placeholders
+
+| Syntax      | Meaning                                                                |
+| ----------- | ---------------------------------------------------------------------- |
+| `:name`     | One value: string, number, boolean, date, buffer or null.              |
+| `:...name`  | An array expanded into a value list, for `IN (:...ids)`.               |
+
+Each database gets its own binding syntax automatically:
+
+| Database   | What the driver receives                     |
+| ---------- | -------------------------------------------- |
+| PostgreSQL | `WHERE id = $1 AND name = $2`                |
+| SQL Server | `WHERE id = @p1 AND name = @p2`              |
+| Oracle     | `WHERE id = :p1 AND name = :p2`              |
+| MySQL      | `WHERE id = ? AND name = ?`                  |
+
+An empty `:...list` renders as `IN (NULL)` — valid SQL that matches nothing.
+
+Placeholders inside string literals, comments and quoted identifiers are left alone, so
+`created::text` on Postgres and `[a:b]` on SQL Server keep working.
+
+### Result shapes
+
+| Result             | `msg.payload`                     |
+| ------------------ | --------------------------------- |
+| all rows           | array of row objects              |
+| first row only     | one row object, or `null`         |
+| affected row count | number                            |
+| one message per row| one message per row, each a clone |
+
+### Column names
+
+Oracle returns column names in UPPER CASE, the others return what the server reports. Set
+**Column names** on the connection (or override it per query) to `lower_case` or `camelCase` and
+the same flow works everywhere.
+
+## Connection handling
+
+A Node-RED redeploy tears every node down and builds it again. Without care that leaves open
+sockets behind until the server runs out of connections. What this package does:
+
+- **One pool per connection node**, reference counted. Ten query nodes on one connection share
+  one pool.
+- **Lazy connect** — an unused connection node costs nothing.
+- **Drain on close**: in-flight queries are awaited (up to 10 s, under Node-RED's 15 s limit),
+  then the pool closes and `done()` is called.
+- **Bounded queue**: past the queue limit, queries fail instead of piling up messages in memory.
+- **Timeouts**: applied by the driver where it supports them (`statement_timeout`,
+  `requestTimeout`, `callTimeout`) plus a hard stop in the node.
+- **Backoff on failure**, evaluated when a query arrives rather than on a background timer — a
+  stray timer is exactly what survives an unload.
+- **No listener build-up**: every `pool.on('error')` and status subscription is removed on close.
+
+## Errors
+
+Failures go through `done()`, so a **Catch** node picks them up. Constraint violations get the
+same type whichever database raised them:
+
+`UniqueViolationError`, `ForeignKeyViolationError`, `NotNullViolationError`,
+`CheckViolationError`, `ConnectionError`, `TimeoutError`, `PoolClosedError`, `ParameterError`,
+`SqlSyntaxError`, `QueryError`.
+
+The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number).
+
+## Using it outside Node-RED
+
+The core is a plain module:
+
+```js
+const { ManagedPool } = require('node-red-contrib-fromcubes-db');
+
+const pool = new ManagedPool({
+  dialect: 'postgres',
+  host: 'localhost',
+  database: 'app',
+  user: 'app',
+  password: '...',
+});
+
+const { rows } = await pool.query('SELECT * FROM users WHERE id = :id', { id: 5 });
+await pool.close();
+```
+
+## Development
+
+```bash
+npm test              # parser, compiler, pool — no Docker needed
+npm run test:nodes    # the nodes, through node-red-node-test-helper
+npm run test:integration   # real databases in Docker (testcontainers)
+npm run lint
+```
+
+Integration tests start one container per database. SQL Server is amd64-only and runs under
+emulation on Apple Silicon; the Oracle image is large and slow on first pull.
+
+To try it in a real editor:
+
+```bash
+cd ~/.node-red && npm install /path/to/fromcubes-db && node-red
+```
+
+## License
+
+Apache-2.0

@@ -1,0 +1,173 @@
+<script type="text/javascript">
+  (function () {
+    const DEFAULT_PORTS = { postgres: 5432, mssql: 1433, oracle: 1521, mysql: 3306 };
+
+    RED.nodes.registerType('fromcubes-db-connection', {
+      category: 'config',
+      defaults: {
+        name: { value: '' },
+        dialect: { value: 'postgres', required: true },
+        host: { value: 'localhost', required: true },
+        port: { value: 5432, validate: RED.validators.number(true) },
+        database: { value: '', required: true },
+        options: {
+          value: '',
+          validate: function (v) {
+            if (!v || v.trim() === '') return true;
+            try {
+              JSON.parse(v);
+              return true;
+            } catch (e) {
+              return false;
+            }
+          },
+        },
+        poolMin: { value: 0, validate: RED.validators.number(true) },
+        poolMax: { value: 10, validate: RED.validators.number(true) },
+        idleTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
+        connectTimeoutMs: { value: 15000, validate: RED.validators.number(true) },
+        queryTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
+        queueMax: { value: 100, validate: RED.validators.number(true) },
+        caseStyle: { value: 'preserve' },
+        undefinedAsNull: { value: false },
+      },
+      credentials: {
+        user: { type: 'text' },
+        password: { type: 'password' },
+      },
+      label: function () {
+        if (this.name) return this.name;
+        const db = this.database ? '/' + this.database : '';
+        return (this.dialect || 'db') + '://' + (this.host || '?') + db;
+      },
+      oneditprepare: function () {
+        const dbLabel = $('#fromcubes-db-database-label');
+
+        $('#node-config-input-dialect').on('change', function () {
+          const dialect = $(this).val();
+          const port = $('#node-config-input-port');
+          if (!port.val() || Object.values(DEFAULT_PORTS).indexOf(Number(port.val())) !== -1) {
+            port.val(DEFAULT_PORTS[dialect]);
+          }
+          dbLabel.text(dialect === 'oracle' ? 'Service name' : 'Database');
+          $('#fromcubes-db-oracle-hint').toggle(dialect === 'oracle');
+        });
+        $('#node-config-input-dialect').trigger('change');
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="fromcubes-db-connection">
+  <div class="form-row">
+    <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-config-input-name" placeholder="optional" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-dialect"><i class="fa fa-database"></i> Database</label>
+    <select id="node-config-input-dialect">
+      <option value="postgres">PostgreSQL</option>
+      <option value="mysql">MySQL / MariaDB</option>
+      <option value="mssql">Microsoft SQL Server</option>
+      <option value="oracle">Oracle</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-host"><i class="fa fa-server"></i> Host</label>
+    <input type="text" id="node-config-input-host" placeholder="localhost" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-port"><i class="fa fa-plug"></i> Port</label>
+    <input type="text" id="node-config-input-port" style="width: 100px" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-database" id="fromcubes-db-database-label">Database</label>
+    <input type="text" id="node-config-input-database" />
+  </div>
+  <div class="form-row" id="fromcubes-db-oracle-hint" style="display: none">
+    <label>&nbsp;</label>
+    <span class="form-tips" style="display: inline-block; max-width: 70%">
+      For a full descriptor use advanced options: <code>{"connectString":"host:1521/XEPDB1"}</code>
+    </span>
+  </div>
+
+  <div class="form-row">
+    <label for="node-config-input-user"><i class="fa fa-user"></i> User</label>
+    <input type="text" id="node-config-input-user" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-password"><i class="fa fa-lock"></i> Password</label>
+    <input type="password" id="node-config-input-password" />
+  </div>
+
+  <hr />
+  <div class="form-row">
+    <label for="node-config-input-poolMin">Pool min / max</label>
+    <input type="text" id="node-config-input-poolMin" style="width: 60px" />
+    <input type="text" id="node-config-input-poolMax" style="width: 60px" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-connectTimeoutMs">Connect timeout</label>
+    <input type="text" id="node-config-input-connectTimeoutMs" style="width: 100px" /> ms
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-queryTimeoutMs">Query timeout</label>
+    <input type="text" id="node-config-input-queryTimeoutMs" style="width: 100px" /> ms
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-idleTimeoutMs">Idle timeout</label>
+    <input type="text" id="node-config-input-idleTimeoutMs" style="width: 100px" /> ms
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-queueMax">Queue limit</label>
+    <input type="text" id="node-config-input-queueMax" style="width: 100px" />
+  </div>
+
+  <hr />
+  <div class="form-row">
+    <label for="node-config-input-caseStyle">Column names</label>
+    <select id="node-config-input-caseStyle">
+      <option value="preserve">As the server returns them</option>
+      <option value="lower">lower_case</option>
+      <option value="camel">camelCase</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-undefinedAsNull">&nbsp;</label>
+    <input type="checkbox" id="node-config-input-undefinedAsNull" style="width: auto; vertical-align: top" />
+    <span>Bind missing parameters as NULL instead of raising an error</span>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-options">Advanced</label>
+    <input type="text" id="node-config-input-options" placeholder='{"ssl":true}' />
+  </div>
+</script>
+
+<script type="text/html" data-help-name="fromcubes-db-connection">
+  <p>Connection pool shared by every query node that selects it.</p>
+  <p>
+    The pool opens on the first query and closes when the last node using it is removed or redeployed, so a redeploy
+    does not leave sessions behind on the server.
+  </p>
+  <h3>Details</h3>
+  <dl class="message-properties">
+    <dt>Pool min / max</dt>
+    <dd>Connections kept open and the ceiling. Requests beyond the ceiling wait.</dd>
+    <dt>Queue limit</dt>
+    <dd>
+      How many requests may wait for a free connection. Beyond it, queries fail instead of queueing without bound, which
+      keeps memory flat under overload.
+    </dd>
+    <dt>Query timeout</dt>
+    <dd>Applied by the driver where possible, plus a hard stop in the node.</dd>
+    <dt>Column names</dt>
+    <dd>Oracle reports columns in upper case. Normalising here keeps one flow working across databases.</dd>
+    <dt>Advanced</dt>
+    <dd>
+      JSON merged into the driver configuration — for example
+      <code>{"ssl":{"rejectUnauthorized":false}}</code> on Postgres, or
+      <code>{"options":{"trustServerCertificate":true}}</code> on SQL Server.
+    </dd>
+  </dl>
+  <p>The user and password are stored encrypted, outside the flow file.</p>
+</script>

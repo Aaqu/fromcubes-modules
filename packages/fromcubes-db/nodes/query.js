@@ -1,0 +1,155 @@
+'use strict';
+
+const { STATES } = require('../lib/pool');
+
+module.exports = function (RED) {
+  /**
+   * Runs the SQL typed into the edit dialog. Values only ever arrive through
+   * the parameter list and are bound by the driver, so no message content can
+   * change the shape of the statement.
+   */
+  function FromcubesDbQueryNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+
+    node.sql = config.sql || '';
+    node.params = Array.isArray(config.params) ? config.params : [];
+    node.output = config.output || 'rows';
+    node.target = config.target || 'payload';
+    node.caseStyle = config.caseStyle || '';
+    node.timeoutMs = config.timeoutMs;
+
+    const connection = RED.nodes.getNode(config.connection);
+    if (!connection || typeof connection.acquire !== 'function') {
+      node.status({ fill: 'red', shape: 'ring', text: 'no connection configured' });
+      node.error('No database connection configured');
+      return;
+    }
+
+    const pool = connection.acquire();
+    let busy = 0;
+
+    const showIdleStatus = (state, detail) => {
+      if (busy > 0) return;
+      if (state === STATES.READY) node.status({ fill: 'green', shape: 'dot', text: 'connected' });
+      else if (state === STATES.FAILED) {
+        node.status({ fill: 'red', shape: 'ring', text: detail ? detail.message : 'disconnected' });
+      } else if (state === STATES.CLOSED) node.status({});
+      else node.status({ fill: 'grey', shape: 'ring', text: state });
+    };
+    // Keeping the unsubscribe handle is what stops listeners from piling up on
+    // the shared pool across redeploys.
+    const unsubscribe = pool.onStatus(showIdleStatus);
+
+    if (node.sql.trim() === '') {
+      node.status({ fill: 'red', shape: 'ring', text: 'no SQL configured' });
+    }
+
+    node.on('input', function (msg, send, done) {
+      send =
+        send ||
+        function (...args) {
+          node.send(...args);
+        };
+      const fail = done || ((err) => node.error(err, msg));
+
+      busy++;
+      node.status({ fill: 'blue', shape: 'dot', text: 'querying' });
+
+      resolveParams(node.params, msg)
+        .then((values) =>
+          pool.query(node.sql, values, {
+            caseStyle: node.caseStyle || undefined,
+            timeoutMs: toNumber(node.timeoutMs),
+          }),
+        )
+        .then((result) => {
+          deliver(result, msg, send);
+          node.status({
+            fill: 'green',
+            shape: 'dot',
+            text: `${result.rowCount} row${result.rowCount === 1 ? '' : 's'}`,
+          });
+          if (done) done();
+        })
+        .catch((err) => {
+          node.status({ fill: 'red', shape: 'ring', text: err.message });
+          fail(err);
+        })
+        .finally(() => {
+          busy = Math.max(0, busy - 1);
+        });
+    });
+
+    node.on('close', function (removed, done) {
+      const finish = typeof done === 'function' ? done : removed;
+      unsubscribe();
+      node.status({});
+      // Releasing drops the pool's reference count; the last node out closes it.
+      pool
+        .release()
+        .catch((err) => node.error(`Error releasing connection: ${err.message}`))
+        .then(() => finish());
+    });
+
+    function deliver(result, msg, send) {
+      if (node.output === 'msgPerRow') {
+        // One message per row, each a clone, so downstream mutation of one row
+        // cannot corrupt the others.
+        for (const row of result.rows) {
+          const out = RED.util.cloneMessage(msg);
+          RED.util.setMessageProperty(out, node.target, row, true);
+          out.rowCount = result.rowCount;
+          send(out);
+        }
+        return;
+      }
+
+      let value;
+      if (node.output === 'single') value = result.rows.length > 0 ? result.rows[0] : null;
+      else if (node.output === 'count') value = result.rowCount;
+      else value = result.rows;
+
+      RED.util.setMessageProperty(msg, node.target, value, true);
+      msg.rowCount = result.rowCount;
+      send(msg);
+    }
+
+    /**
+     * Turns the parameter rows from the dialog into a plain value bag. Each row
+     * is a standard typedInput, so msg./flow./global./env./JSONata all work.
+     */
+    function resolveParams(params, msg) {
+      return Promise.all(
+        params.map(
+          (param) =>
+            new Promise((resolve, reject) => {
+              const name = String(param.name || '').trim();
+              if (name === '') {
+                reject(new Error('A parameter is missing its name'));
+                return;
+              }
+              RED.util.evaluateNodeProperty(
+                param.value,
+                param.type || 'str',
+                node,
+                msg,
+                (err, value) => {
+                  if (err) reject(new Error(`Parameter :${name} — ${err.message}`));
+                  else resolve([name, value]);
+                },
+              );
+            }),
+        ),
+      ).then((entries) => Object.fromEntries(entries));
+    }
+  }
+
+  function toNumber(value) {
+    if (value === undefined || value === null || value === '') return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+  }
+
+  RED.nodes.registerType('fromcubes-db-query', FromcubesDbQueryNode);
+};

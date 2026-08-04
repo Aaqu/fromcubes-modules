@@ -1,0 +1,112 @@
+[
+  {
+    "id": "fc_demo_tab",
+    "type": "tab",
+    "label": "fromcubes-db demo",
+    "disabled": false,
+    "info": "Reads a user by id, then inserts an audit row. Both statements bind every value as a parameter.\n\nEdit the `demo db` connection with your own host and credentials before deploying."
+  },
+  {
+    "id": "fc_demo_inject",
+    "type": "inject",
+    "z": "fc_demo_tab",
+    "name": "userId = 1",
+    "props": [{ "p": "payload" }],
+    "repeat": "",
+    "once": false,
+    "topic": "",
+    "payload": "{\"userId\":1}",
+    "payloadType": "json",
+    "x": 150,
+    "y": 100,
+    "wires": [["fc_demo_select"]]
+  },
+  {
+    "id": "fc_demo_select",
+    "type": "fromcubes-db-query",
+    "z": "fc_demo_tab",
+    "name": "find user",
+    "connection": "fc_demo_conn",
+    "sql": "SELECT id, name, email\nFROM users\nWHERE id = :id",
+    "params": [{ "name": "id", "type": "msg", "value": "payload.userId" }],
+    "output": "single",
+    "target": "payload",
+    "caseStyle": "camel",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 100,
+    "wires": [["fc_demo_audit"]]
+  },
+  {
+    "id": "fc_demo_audit",
+    "type": "fromcubes-db-query",
+    "z": "fc_demo_tab",
+    "name": "write audit row",
+    "connection": "fc_demo_conn",
+    "sql": "INSERT INTO audit_log (subject, action)\nVALUES (:subject, :action)",
+    "params": [
+      { "name": "subject", "type": "msg", "value": "payload.name" },
+      { "name": "action", "type": "str", "value": "read" }
+    ],
+    "output": "count",
+    "target": "audited",
+    "caseStyle": "",
+    "timeoutMs": "",
+    "x": 550,
+    "y": 100,
+    "wires": [["fc_demo_debug"]]
+  },
+  {
+    "id": "fc_demo_debug",
+    "type": "debug",
+    "z": "fc_demo_tab",
+    "name": "result",
+    "active": true,
+    "complete": "true",
+    "targetType": "full",
+    "x": 760,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "fc_demo_catch",
+    "type": "catch",
+    "z": "fc_demo_tab",
+    "name": "database errors",
+    "scope": ["fc_demo_select", "fc_demo_audit"],
+    "uncaught": false,
+    "x": 350,
+    "y": 180,
+    "wires": [["fc_demo_error_debug"]]
+  },
+  {
+    "id": "fc_demo_error_debug",
+    "type": "debug",
+    "z": "fc_demo_tab",
+    "name": "error",
+    "active": true,
+    "complete": "error",
+    "targetType": "msg",
+    "x": 560,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "fc_demo_conn",
+    "type": "fromcubes-db-connection",
+    "name": "demo db",
+    "dialect": "postgres",
+    "host": "localhost",
+    "port": 5432,
+    "database": "demo",
+    "options": "",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "caseStyle": "preserve",
+    "undefinedAsNull": false
+  }
+]

@@ -1,0 +1,276 @@
+<script type="text/javascript">
+  (function () {
+    /** Pulls :name / :...name out of the SQL, skipping literals and comments. */
+    function placeholdersIn(sql) {
+      const found = [];
+      const stripped = String(sql || '')
+        .replace(/'(?:[^']|'')*'/g, "''")
+        .replace(/"(?:[^"]|"")*"/g, '""')
+        .replace(/`(?:[^`])*`/g, '``')
+        .replace(/--[^\n]*/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/::/g, '  ');
+      const re = /:(\.\.\.)?([A-Za-z_][A-Za-z0-9_$]*)/g;
+      let m;
+      while ((m = re.exec(stripped)) !== null) {
+        if (found.indexOf(m[2]) === -1) found.push(m[2]);
+      }
+      return found;
+    }
+
+    RED.nodes.registerType('fromcubes-db-query', {
+      category: 'storage',
+      color: '#c0deed',
+      defaults: {
+        name: { value: '' },
+        connection: { value: '', type: 'fromcubes-db-connection', required: true },
+        sql: { value: '', required: true },
+        params: { value: [] },
+        output: { value: 'rows' },
+        target: { value: 'payload', required: true },
+        caseStyle: { value: '' },
+        timeoutMs: { value: '', validate: RED.validators.number(true) },
+      },
+      inputs: 1,
+      outputs: 1,
+      icon: 'font-awesome/fa-database',
+      paletteLabel: 'db query',
+      label: function () {
+        return this.name || 'db query';
+      },
+      labelStyle: function () {
+        return this.name ? 'node_label_italic' : '';
+      },
+      oneditprepare: function () {
+        const node = this;
+
+        node.editor = RED.editor.createEditor({
+          id: 'node-input-sql-editor',
+          mode: 'ace/mode/sql',
+          value: node.sql || '',
+        });
+
+        const list = $('#node-input-params-container');
+        list.css({ 'min-height': '150px', 'min-width': '450px' }).editableList({
+          removable: true,
+          sortable: true,
+          addItem: function (container, index, data) {
+            const row = $('<div/>', { style: 'display:flex; gap:6px; align-items:center;' }).appendTo(container);
+
+            $('<span/>', { style: 'color:#888;' }).text(':').appendTo(row);
+
+            const name = $('<input/>', {
+              class: 'node-input-param-name',
+              type: 'text',
+              placeholder: 'name',
+              style: 'width:120px;',
+            })
+              .appendTo(row)
+              .val(data.name || '');
+
+            const value = $('<input/>', { class: 'node-input-param-value', type: 'text' })
+              .appendTo(row)
+              .typedInput({
+                default: data.type || 'msg',
+                types: ['msg', 'flow', 'global', 'str', 'num', 'bool', 'json', 'bin', 'date', 'env', 'jsonata'],
+              });
+            value.typedInput('type', data.type || 'msg');
+            value.typedInput('value', data.value === undefined ? '' : data.value);
+
+            name.on('change keyup', updateHint);
+          },
+          removeItem: updateHint,
+        });
+
+        (node.params || []).forEach(function (param) {
+          list.editableList('addItem', param);
+        });
+        if (!node.params || node.params.length === 0) {
+          // Nothing to add blindly — the hint below tells the user what is missing.
+        }
+
+        $('#node-input-fill-params').on('click', function (e) {
+          e.preventDefault();
+          const existing = list
+            .editableList('items')
+            .map(function () {
+              return $(this).find('.node-input-param-name').val();
+            })
+            .get();
+          placeholdersIn(node.editor.getValue()).forEach(function (name) {
+            if (existing.indexOf(name) === -1) {
+              list.editableList('addItem', { name: name, type: 'msg', value: 'payload.' + name });
+            }
+          });
+          updateHint();
+        });
+
+        node.editor.on('change', updateHint);
+        updateHint();
+
+        function updateHint() {
+          // Deferred so the value is read after editableList finishes its DOM work.
+          setTimeout(function () {
+            const declared = list
+              .editableList('items')
+              .map(function () {
+                return $(this).find('.node-input-param-name').val();
+              })
+              .get()
+              .filter(Boolean);
+            const used = placeholdersIn(node.editor ? node.editor.getValue() : node.sql);
+
+            const missing = used.filter(function (n) {
+              return declared.indexOf(n) === -1;
+            });
+            const unused = declared.filter(function (n) {
+              return used.indexOf(n) === -1;
+            });
+
+            const parts = [];
+            if (missing.length) parts.push('no value for :' + missing.join(', :'));
+            if (unused.length) parts.push('never used: :' + unused.join(', :'));
+
+            $('#node-input-params-hint')
+              .text(parts.join(' — '))
+              .css('color', missing.length ? '#a94442' : '#888');
+          }, 0);
+        }
+      },
+      oneditsave: function () {
+        const node = this;
+        node.sql = node.editor.getValue();
+        node.editor.destroy();
+        delete node.editor;
+
+        const params = [];
+        $('#node-input-params-container')
+          .editableList('items')
+          .each(function () {
+            const row = $(this);
+            const name = row.find('.node-input-param-name').val();
+            if (!name) return;
+            const value = row.find('.node-input-param-value');
+            params.push({
+              name: name.trim(),
+              type: value.typedInput('type'),
+              value: value.typedInput('value'),
+            });
+          });
+        node.params = params;
+      },
+      oneditcancel: function () {
+        if (this.editor) {
+          this.editor.destroy();
+          delete this.editor;
+        }
+      },
+      oneditresize: function (size) {
+        const rows = $('#dialog-form>div:not(.node-text-editor-row)');
+        let height = size.height;
+        rows.each(function () {
+          height -= $(this).outerHeight(true);
+        });
+        const editorRow = $('#dialog-form>div.node-text-editor-row');
+        height -= parseInt(editorRow.css('marginTop'), 10) + parseInt(editorRow.css('marginBottom'), 10);
+        $('#node-input-sql-editor').css('height', Math.max(120, height) + 'px');
+        if (this.editor) this.editor.resize();
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="fromcubes-db-query">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="optional" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-connection"><i class="fa fa-database"></i> Connection</label>
+    <input type="text" id="node-input-connection" />
+  </div>
+
+  <div class="form-row" style="margin-bottom: 0">
+    <label for="node-input-sql-editor"><i class="fa fa-file-code-o"></i> SQL</label>
+    <a href="#" id="node-input-fill-params" class="editor-button" style="float: right">
+      <i class="fa fa-magic"></i> add missing parameters
+    </a>
+  </div>
+  <div class="form-row node-text-editor-row">
+    <div style="height: 200px; min-height: 120px" class="node-text-editor" id="node-input-sql-editor"></div>
+  </div>
+  <div class="form-tips" style="margin-bottom: 10px">
+    Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
+    pasted into the statement.
+  </div>
+
+  <div class="form-row">
+    <label><i class="fa fa-list"></i> Parameters</label>
+    <ol id="node-input-params-container"></ol>
+    <div id="node-input-params-hint" style="font-size: 0.85em; color: #888; margin-top: 4px"></div>
+  </div>
+
+  <hr />
+  <div class="form-row">
+    <label for="node-input-output"><i class="fa fa-sign-out"></i> Result</label>
+    <select id="node-input-output">
+      <option value="rows">all rows (array)</option>
+      <option value="single">first row only</option>
+      <option value="count">affected row count</option>
+      <option value="msgPerRow">one message per row</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-target">to</label>
+    <input type="text" id="node-input-target" placeholder="payload" style="width: 200px" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-caseStyle">Column names</label>
+    <select id="node-input-caseStyle">
+      <option value="">as configured on the connection</option>
+      <option value="preserve">as the server returns them</option>
+      <option value="lower">lower_case</option>
+      <option value="camel">camelCase</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-timeoutMs">Timeout</label>
+    <input type="text" id="node-input-timeoutMs" placeholder="connection default" style="width: 120px" />
+    ms
+  </div>
+</script>
+
+<script type="text/html" data-help-name="fromcubes-db-query">
+  <p>Runs a SQL statement with values bound as parameters.</p>
+  <p>
+    The statement comes from this dialog and nothing else. Values arrive through the parameter list and are bound by the
+    driver, so message content cannot change what the statement does — SQL injection has no way in.
+  </p>
+
+  <h3>Placeholders</h3>
+  <dl class="message-properties">
+    <dt>:name</dt>
+    <dd>One value. Works for strings, numbers, booleans, dates, buffers and null.</dd>
+    <dt>:...name</dt>
+    <dd>An array expanded into a value list, for <code>IN (:...ids)</code>. An empty array matches nothing.</dd>
+  </dl>
+  <p>
+    Each dialect gets its own binding syntax automatically —
+    <code>$1</code> on Postgres, <code>@p1</code> on SQL Server, <code>:p1</code> on Oracle, <code>?</code> on MySQL.
+  </p>
+
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">array | object | number</span></dt>
+    <dd>Rows, the first row, or the affected row count, depending on Result.</dd>
+    <dt>rowCount <span class="property-type">number</span></dt>
+    <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE.</dd>
+  </dl>
+
+  <h3>Errors</h3>
+  <p>
+    Failures are reported through <code>done()</code>, so a Catch node picks them up. Constraint violations arrive as
+    recognisable errors (<code>UniqueViolationError</code>, <code>ForeignKeyViolationError</code>, ...) regardless of
+    which database raised them.
+  </p>
+</script>
