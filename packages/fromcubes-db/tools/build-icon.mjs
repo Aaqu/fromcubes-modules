@@ -49,7 +49,7 @@ const w = bx - ax,
 // CY is set so the pair sits centred top-to-bottom once the badge is placed —
 // the mark alone is not the thing being centred.
 const CUBE = 39,
-  CX = 19.5,
+  CX = 17.4,
   CY = 25.75;
 const s = CUBE / Math.max(w, h);
 const cube = loops0.map((l) =>
@@ -58,11 +58,11 @@ const cube = loops0.map((l) =>
 
 // Badge: up and to the right of centre, so the pair reads on the diagonal.
 // Sized so its right edge stays inside the canvas at this x.
-// The badge is as far right as it goes at this size: its outer edge already
-// sits half a stroke short of the canvas. Moving it further means shrinking it,
-// which is a different decision.
+// The badge is at the right edge — 0.2 units of canvas left over. Everything
+// beyond that came from moving the mark left instead, since the alternative
+// was shrinking the badge.
 const BS = 21 / 24,
-  BX = 20,
+  BX = 20.2,
   BY = 33.25,
   SW = 2.4;
 const P = (x, y) => [BX + x * BS, BY + y * BS];
