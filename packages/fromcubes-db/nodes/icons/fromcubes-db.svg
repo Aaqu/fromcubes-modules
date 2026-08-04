@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60" viewBox="0 0 40 60">
+<svg xmlns="http://www.w3.org/2000/svg" width="44" height="60" viewBox="0 0 44 60">
   <!-- The fromcubes mark, traced from the project artwork by tools/build-icon.mjs.
        The badge is cut out of the mark with a mask rather than hidden behind a
        halo painted in the background colour: an icon cannot know what is behind
        it, and masking keeps the traced edges exact instead of re-rasterising them.
        The badge is the "database" icon from Lucide (https://lucide.dev), ISC —
        see THIRD-PARTY-NOTICES.md. -->
-  <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="60">
-    <rect width="40" height="60" fill="#ffffff"/>
+  <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="44" height="60">
+    <rect width="44" height="60" fill="#ffffff"/>
     <g transform="translate(24.2 33.25) scale(0.8750)" fill="none" stroke="#000000"
      stroke-width="6.17" stroke-linecap="round" stroke-linejoin="round">
     <ellipse cx="12" cy="5" rx="9" ry="3"/>

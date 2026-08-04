@@ -45,7 +45,12 @@ for (const l of loops0)
 const w = bx - ax,
   h = by - ay;
 
-// ---- layout, in canvas units on Node-RED's 40x60 ----
+// ---- layout ----
+// Node-RED's icons are 40x60, but the canvas is only a window: widening it to
+// fit the drawing costs a little rendered size and loses nothing, where leaving
+// it at 40 would cut the badge off at the edge.
+const CW = 44,
+  CH = 60;
 // CY is set so the pair sits centred top-to-bottom once the badge is placed —
 // the mark alone is not the thing being centred.
 const CUBE = 39,
@@ -101,11 +106,11 @@ const badge = [
     'free  left',
     Math.min(c[0], b[0]).toFixed(1),
     ' right',
-    (40 - Math.max(c[2], b[2])).toFixed(1),
+    (CW - Math.max(c[2], b[2])).toFixed(1),
     ' top',
     Math.min(c[1], b[1]).toFixed(1),
     ' bottom',
-    (60 - Math.max(c[3], b[3])).toFixed(1),
+    (CH - Math.max(c[3], b[3])).toFixed(1),
   );
 }
 
@@ -113,8 +118,8 @@ const badge = [
 // Done geometrically rather than by painting a halo in the background colour,
 // because an icon must not assume what is behind it.
 const S = 8,
-  W = 40 * S,
-  H = 60 * S;
+  W = CW * S,
+  H = CH * S;
 const grid = new Uint8Array(W * H);
 for (let y = 0; y < H; y++) {
   const sy = (y + 0.5) / S,
@@ -176,15 +181,15 @@ const BADGE = `    <ellipse cx="12" cy="5" rx="9" ry="3"/>
 const gOpen = (stroke, width) =>
   `<g transform="translate(${BX} ${BY}) scale(${BS.toFixed(4)})" fill="none" stroke="${stroke}"\n     stroke-width="${(width / BS).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">`;
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60" viewBox="0 0 40 60">
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${CW}" height="${CH}" viewBox="0 0 ${CW} ${CH}">
   <!-- The fromcubes mark, traced from the project artwork by tools/build-icon.mjs.
        The badge is cut out of the mark with a mask rather than hidden behind a
        halo painted in the background colour: an icon cannot know what is behind
        it, and masking keeps the traced edges exact instead of re-rasterising them.
        The badge is the "database" icon from Lucide (https://lucide.dev), ISC —
        see THIRD-PARTY-NOTICES.md. -->
-  <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="60">
-    <rect width="40" height="60" fill="#ffffff"/>
+  <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="${CW}" height="${CH}">
+    <rect width="${CW}" height="${CH}" fill="#ffffff"/>
     ${gOpen('#000000', KNOCK)}
 ${BADGE}
     </g>
@@ -240,8 +245,8 @@ for (const [bg, name] of [
     }
   writeFileSync(new URL(`preview-${name}.png`, import.meta.url), encodePng(W, H, px));
 
-  const sw = 20 * 3,
-    sh = 30 * 3,
+  const sw = Math.round(CW / 2) * 3,
+    sh = Math.round(CH / 2) * 3,
     sm = Buffer.alloc(sw * sh * 4);
   for (let y = 0; y < sh; y++)
     for (let x = 0; x < sw; x++) {
