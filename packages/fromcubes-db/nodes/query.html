@@ -164,6 +164,24 @@
       oneditprepare: function () {
         const node = this;
 
+        const tabs = RED.tabs.create({
+          id: 'fromcubes-db-query-tabs',
+          onchange: function (tab) {
+            $('#fromcubes-db-query-tabs-content').children().hide();
+            $('#' + tab.id).show();
+            // The SQL editor is laid out from the tray height, which it can only
+            // measure while its tab is the visible one.
+            if (tab.id === 'fromcubes-db-query-tab-sql') RED.tray.resize();
+          },
+        });
+        tabs.addTab({ id: 'fromcubes-db-query-tab-sql', iconClass: 'fa fa-file-code-o', label: 'Query' });
+        tabs.addTab({
+          id: 'fromcubes-db-query-tab-connection',
+          iconClass: 'fa fa-database',
+          label: 'Connection',
+        });
+        tabs.activateTab('fromcubes-db-query-tab-sql');
+
         node.editor = RED.editor.createEditor({
           id: 'node-input-sql-editor',
           mode: 'ace/mode/sql',
@@ -296,13 +314,24 @@
         }
       },
       oneditresize: function (size) {
-        const rows = $('#dialog-form>div:not(.node-text-editor-row)');
+        // Everything outside the tab content — the name row and the tab strip —
+        // plus every sibling of the editor inside the tab, is what the editor
+        // does not get.
         let height = size.height;
-        rows.each(function () {
-          height -= $(this).outerHeight(true);
-        });
-        const editorRow = $('#dialog-form>div.node-text-editor-row');
-        height -= parseInt(editorRow.css('marginTop'), 10) + parseInt(editorRow.css('marginBottom'), 10);
+        $('#dialog-form')
+          .children()
+          .each(function () {
+            if (this.id !== 'fromcubes-db-query-tabs-content') height -= $(this).outerHeight(true);
+          });
+        $('#fromcubes-db-query-tab-sql')
+          .children()
+          .each(function () {
+            if (!$(this).hasClass('node-text-editor-row')) height -= $(this).outerHeight(true);
+          });
+
+        const editorRow = $('#fromcubes-db-query-tab-sql > .node-text-editor-row');
+        height -= (parseInt(editorRow.css('marginTop'), 10) || 0) + (parseInt(editorRow.css('marginBottom'), 10) || 0);
+
         $('#node-input-sql-editor').css('height', Math.max(120, height) + 'px');
         if (this.editor) this.editor.resize();
       },
@@ -315,49 +344,70 @@
     <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
     <input type="text" id="node-input-name" placeholder="optional" />
   </div>
-  <div class="form-row">
-    <label for="node-input-connection"><i class="fa fa-database"></i> Connection</label>
-    <input type="text" id="node-input-connection" />
+
+  <!-- The statement and its parameters are what this node is about; where it
+       runs and what it returns are set once and rarely touched again, so they
+       move off to their own tab instead of pushing the SQL editor down. -->
+  <div class="form-row fromcubes-db-tabs-row">
+    <ul style="min-width: 450px; margin-bottom: 20px" id="fromcubes-db-query-tabs"></ul>
   </div>
 
-  <div class="form-row" style="margin-bottom: 0">
-    <label for="node-input-sql-editor"><i class="fa fa-file-code-o"></i> SQL</label>
-    <a href="#" id="node-input-fill-params" class="editor-button" style="float: right">
-      <i class="fa fa-magic"></i> add missing parameters
-    </a>
-  </div>
-  <div class="form-row node-text-editor-row">
-    <div style="height: 200px; min-height: 120px" class="node-text-editor" id="node-input-sql-editor"></div>
-  </div>
-  <div class="form-tips" style="margin-bottom: 10px">
-    Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
-    pasted into the statement.
-  </div>
+  <div id="fromcubes-db-query-tabs-content" style="min-height: calc(100% - 95px)">
+    <div id="fromcubes-db-query-tab-sql" style="display: none">
+      <div class="form-row" style="margin-bottom: 0">
+        <label for="node-input-sql-editor"><i class="fa fa-file-code-o"></i> SQL</label>
+        <a href="#" id="node-input-fill-params" class="editor-button" style="float: right">
+          <i class="fa fa-magic"></i> add missing parameters
+        </a>
+      </div>
+      <div class="form-row node-text-editor-row">
+        <div style="height: 200px; min-height: 120px" class="node-text-editor" id="node-input-sql-editor"></div>
+      </div>
+      <div class="form-tips" style="margin-bottom: 10px">
+        Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
+        pasted into the statement.
+      </div>
 
-  <div class="form-row">
-    <label><i class="fa fa-list"></i> Parameters</label>
-    <ol id="node-input-params-container"></ol>
-    <div id="node-input-params-hint" style="font-size: 0.85em; color: #888; margin-top: 4px"></div>
-  </div>
+      <div class="form-row">
+        <label><i class="fa fa-list"></i> Parameters</label>
+        <ol id="node-input-params-container"></ol>
+        <div id="node-input-params-hint" style="font-size: 0.85em; color: #888; margin-top: 4px"></div>
+      </div>
+    </div>
 
-  <hr />
-  <div class="form-row">
-    <label for="node-input-output"><i class="fa fa-sign-out"></i> Result</label>
-    <select id="node-input-output">
-      <option value="rows">all rows (array)</option>
-      <option value="single">first row only</option>
-      <option value="count">affected row count</option>
-      <option value="msgPerRow">one message per row</option>
-    </select>
-  </div>
-  <div class="form-row">
-    <label for="node-input-target">to</label>
-    <input type="text" id="node-input-target" placeholder="payload" style="width: 200px" />
-  </div>
-  <div class="form-row">
-    <label for="node-input-timeoutMs">Timeout</label>
-    <input type="text" id="node-input-timeoutMs" placeholder="connection default" style="width: 120px" />
-    ms
+    <div id="fromcubes-db-query-tab-connection" style="display: none">
+      <div class="form-row">
+        <label for="node-input-connection"><i class="fa fa-database"></i> Connection</label>
+        <input type="text" id="node-input-connection" />
+      </div>
+
+      <div class="form-row">
+        <label for="node-input-output"><i class="fa fa-sign-out"></i> Result</label>
+        <select id="node-input-output">
+          <option value="rows">all rows (array)</option>
+          <option value="single">first row only</option>
+          <option value="count">affected row count</option>
+          <option value="msgPerRow">one message per row</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="node-input-target">to</label>
+        <!-- The result always lands on the message, so the dialog says so
+             instead of leaving the user to guess what "payload" is relative to. -->
+        <span style="color: var(--red-ui-form-text-color, #666); margin-right: 2px">msg.</span>
+        <input type="text" id="node-input-target" placeholder="payload" style="width: 160px" />
+      </div>
+
+      <div class="form-row">
+        <label for="node-input-timeoutMs">Timeout</label>
+        <input type="text" id="node-input-timeoutMs" placeholder="connection default" style="width: 120px" />
+        ms
+      </div>
+      <div class="form-tips">
+        Covers the whole wait, queueing included. Setting it above the connection's own Query timeout changes nothing on
+        PostgreSQL, Oracle and SQL Server — their drivers cancel at the connection's value.
+      </div>
+    </div>
   </div>
 </script>
 

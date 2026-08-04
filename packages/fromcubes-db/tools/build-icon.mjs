@@ -46,17 +46,19 @@ const w = bx - ax,
   h = by - ay;
 
 // ---- layout, in canvas units on Node-RED's 40x60 ----
-const CUBE = 38,
+const CUBE = 39,
   CX = 18,
-  CY = 21;
+  CY = 24;
 const s = CUBE / Math.max(w, h);
 const cube = loops0.map((l) =>
   l.map(([x, y]) => [CX + (x - ax - w / 2) * s, CY + (y - ay - h / 2) * s]),
 );
 
-const BS = 23 / 24,
-  BX = 17,
-  BY = 33,
+// Badge: up and to the right of centre, so the pair reads on the diagonal.
+// Sized so its right edge stays inside the canvas at this x.
+const BS = 21 / 24,
+  BX = 18.5,
+  BY = 31.5,
   SW = 2.4;
 const P = (x, y) => [BX + x * BS, BY + y * BS];
 const arc = (cx, cy, rx, ry, a0, a1, n = 32) =>
@@ -99,7 +101,7 @@ for (let y = 0; y < H; y++) {
     )
       grid[y * W + x] = 1;
 }
-const KNOCK = SW + 1.5;
+const KNOCK = SW + 3.0;
 for (const poly of badge)
   for (let i = 0; i + 1 < poly.length; i++) {
     const [x1, y1] = poly[i],
@@ -148,7 +150,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60" view
        see THIRD-PARTY-NOTICES.md. -->
   <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="60">
     <rect width="40" height="60" fill="#ffffff"/>
-    ${gOpen('#000000', SW + 1.5)}
+    ${gOpen('#000000', KNOCK)}
 ${BADGE}
     </g>
   </mask>
