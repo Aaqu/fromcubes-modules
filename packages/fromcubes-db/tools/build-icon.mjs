@@ -46,9 +46,11 @@ const w = bx - ax,
   h = by - ay;
 
 // ---- layout, in canvas units on Node-RED's 40x60 ----
+// CY is set so the pair sits centred top-to-bottom once the badge is placed —
+// the mark alone is not the thing being centred.
 const CUBE = 39,
   CX = 19.5,
-  CY = 24;
+  CY = 25.75;
 const s = CUBE / Math.max(w, h);
 const cube = loops0.map((l) =>
   l.map(([x, y]) => [CX + (x - ax - w / 2) * s, CY + (y - ay - h / 2) * s]),
@@ -56,13 +58,13 @@ const cube = loops0.map((l) =>
 
 // Badge: up and to the right of centre, so the pair reads on the diagonal.
 // Sized so its right edge stays inside the canvas at this x.
-// Moved right until it nearly touches the canvas edge. Only 0.4 units were
-// free there, so the badge is scaled down to buy the travel — the stroke comes
-// down with it, otherwise a smaller badge just looks heavier.
-const BS = 18 / 24,
-  BX = 22.6,
-  BY = 31.5,
-  SW = 2.2;
+// The badge is as far right as it goes at this size: its outer edge already
+// sits half a stroke short of the canvas. Moving it further means shrinking it,
+// which is a different decision.
+const BS = 21 / 24,
+  BX = 20,
+  BY = 33.25,
+  SW = 2.4;
 const P = (x, y) => [BX + x * BS, BY + y * BS];
 const arc = (cx, cy, rx, ry, a0, a1, n = 32) =>
   Array.from({ length: n + 1 }, (_, i) => {
