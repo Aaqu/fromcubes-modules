@@ -163,18 +163,6 @@ export function runContract(spec) {
       ).rejects.toBeInstanceOf(UniqueViolationError);
     });
 
-    it('normalises column case', async () => {
-      await pool.query(clear, {});
-      await pool.query(insert, { name: 'case', full: 'Case Test', age: 1 });
-
-      const read = await pool.query(
-        'SELECT full_name FROM users WHERE name = :name',
-        { name: 'case' },
-        { caseStyle: 'camel' },
-      );
-      expect(read.rows[0].fullName).toBe('Case Test');
-    });
-
     it('serves concurrent queries from a bounded pool', async () => {
       await pool.query(clear, {});
       const names = Array.from({ length: 40 }, (_, i) => `bulk${i}`);

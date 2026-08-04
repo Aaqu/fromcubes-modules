@@ -24,7 +24,7 @@ function fakeAdapter(overrides = {}) {
     },
     async execute(pool, compiled) {
       state.executed.push(compiled);
-      return { rows: [{ ID: 1, FIRST_NAME: 'a' }], rowCount: 1 };
+      return { rows: [{ id: 1, first_name: 'a' }], rowCount: 1 };
     },
     async closePool() {
       state.closed++;
@@ -232,13 +232,6 @@ describe('ManagedPool — query path', () => {
     await pool.query('SELECT :a', { a: 1 });
     await pool.query('SELECT :a', { a: 2 });
     expect(pool._parsed.size).toBe(1);
-    await pool.close();
-  });
-
-  it('normalises column case on request', async () => {
-    const { pool } = makePool();
-    const result = await pool.query('SELECT :a', { a: 1 }, { caseStyle: 'camel' });
-    expect(result.rows).toEqual([{ id: 1, firstName: 'a' }]);
     await pool.close();
   });
 

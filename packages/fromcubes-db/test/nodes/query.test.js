@@ -63,8 +63,8 @@ describe('fromcubes-db-query', () => {
     const msg = await received;
 
     expect(msg.payload).toEqual([
-      { ID: 1, FIRST_NAME: 'ann' },
-      { ID: 2, FIRST_NAME: 'bob' },
+      { id: 1, first_name: 'ann' },
+      { id: 2, first_name: 'bob' },
     ]);
     expect(msg.rowCount).toBe(2);
   });
@@ -147,7 +147,7 @@ describe('fromcubes-db-query', () => {
     n1.receive({ payload: 'ann' });
     const msg = await received;
 
-    expect(msg.payload).toEqual({ ID: 1, FIRST_NAME: 'ann' });
+    expect(msg.payload).toEqual({ id: 1, first_name: 'ann' });
   });
 
   it('can return the affected row count', async () => {
@@ -178,21 +178,9 @@ describe('fromcubes-db-query', () => {
     await done;
 
     expect(seen).toEqual([
-      { ID: 1, FIRST_NAME: 'ann' },
-      { ID: 2, FIRST_NAME: 'bob' },
+      { id: 1, first_name: 'ann' },
+      { id: 2, first_name: 'bob' },
     ]);
-  });
-
-  it('normalises column case when asked', async () => {
-    await helper.load(NODES, flow({ caseStyle: 'camel' }));
-    const n1 = helper.getNode('n1');
-    const n2 = helper.getNode('n2');
-
-    const received = nextMessage(n2);
-    n1.receive({ payload: 'ann' });
-    const msg = await received;
-
-    expect(msg.payload[0]).toEqual({ id: 1, firstName: 'ann' });
   });
 });
 

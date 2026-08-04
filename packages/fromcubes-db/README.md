@@ -77,9 +77,13 @@ Placeholders inside string literals, comments and quoted identifiers are left al
 
 ### Column names
 
-Oracle returns column names in UPPER CASE, the others return what the server reports. Set
-**Column names** on the connection (or override it per query) to `lower_case` or `camelCase` and
-the same flow works everywhere.
+Rows come through exactly as the driver reported them — the package does not rewrite column
+names. Note that Oracle reports them in UPPER CASE (`FULL_NAME`) where the others report what
+you wrote (`full_name`). Moving a flow between the two, alias the columns in the SQL:
+
+```sql
+SELECT full_name AS "fullName" FROM users
+```
 
 ## Connection handling
 

@@ -28,7 +28,6 @@
         connectTimeoutMs: { value: 15000, validate: RED.validators.number(true) },
         queryTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
         queueMax: { value: 100, validate: RED.validators.number(true) },
-        caseStyle: { value: 'preserve' },
         undefinedAsNull: { value: false },
       },
       credentials: {
@@ -125,14 +124,6 @@
 
   <hr />
   <div class="form-row">
-    <label for="node-config-input-caseStyle">Column names</label>
-    <select id="node-config-input-caseStyle">
-      <option value="preserve">As the server returns them</option>
-      <option value="lower">lower_case</option>
-      <option value="camel">camelCase</option>
-    </select>
-  </div>
-  <div class="form-row">
     <label for="node-config-input-undefinedAsNull">&nbsp;</label>
     <input type="checkbox" id="node-config-input-undefinedAsNull" style="width: auto; vertical-align: top" />
     <span>Bind missing parameters as NULL instead of raising an error</span>
@@ -160,8 +151,6 @@
     </dd>
     <dt>Query timeout</dt>
     <dd>Applied by the driver where possible, plus a hard stop in the node.</dd>
-    <dt>Column names</dt>
-    <dd>Oracle reports columns in upper case. Normalising here keeps one flow working across databases.</dd>
     <dt>Advanced</dt>
     <dd>
       JSON merged into the driver configuration — for example

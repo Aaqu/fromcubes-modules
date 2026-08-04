@@ -3,7 +3,6 @@
 const { adapterFor } = require('./adapters');
 const { compile } = require('./sql/compile');
 const { parseSql } = require('./sql/parse');
-const { applyCase } = require('./rows');
 const { ConnectionError, PoolClosedError, TimeoutError, ParameterError } = require('./errors');
 
 const DEFAULTS = {
@@ -13,7 +12,6 @@ const DEFAULTS = {
   connectTimeoutMs: 15_000,
   queryTimeoutMs: 30_000,
   queueMax: 100,
-  caseStyle: 'preserve',
   undefinedAsNull: false,
   /** Longest wait for in-flight queries during close; Node-RED allows 15 s. */
   drainMs: 10_000,
@@ -123,11 +121,9 @@ class ManagedPool {
     this._inflight.add(run);
     try {
       const result = await run;
-      return {
-        ...result,
-        rows: applyCase(result.rows, options.caseStyle ?? this.config.caseStyle),
-        sql: compiled.text,
-      };
+      // Rows are handed on exactly as the driver reported them, column names
+      // included — Oracle's upper case is Oracle's, not ours to rewrite.
+      return { ...result, sql: compiled.text };
     } catch (err) {
       const translated = this.adapter.translateError(err);
       if (translated instanceof ConnectionError) this._markBroken(translated);

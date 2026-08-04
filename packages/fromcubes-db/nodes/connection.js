@@ -45,7 +45,6 @@ module.exports = function (RED) {
       connectTimeoutMs: config.connectTimeoutMs,
       queryTimeoutMs: config.queryTimeoutMs,
       queueMax: config.queueMax,
-      caseStyle: config.caseStyle || 'preserve',
       undefinedAsNull: config.undefinedAsNull === true,
       options,
     });

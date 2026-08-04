@@ -18,8 +18,8 @@ const state = {
   executed: [],
   behavior: 'ok',
   rows: [
-    { ID: 1, FIRST_NAME: 'ann' },
-    { ID: 2, FIRST_NAME: 'bob' },
+    { id: 1, first_name: 'ann' },
+    { id: 2, first_name: 'bob' },
   ],
 };
 
@@ -29,8 +29,8 @@ function reset() {
   state.executed = [];
   state.behavior = 'ok';
   state.rows = [
-    { ID: 1, FIRST_NAME: 'ann' },
-    { ID: 2, FIRST_NAME: 'bob' },
+    { id: 1, first_name: 'ann' },
+    { id: 2, first_name: 'bob' },
   ];
 }
 
@@ -66,7 +66,6 @@ module.exports = function (RED) {
     node.pool = new ManagedPool({
       dialect: 'postgres',
       adapter: makeAdapter(),
-      caseStyle: config.caseStyle || 'preserve',
       queryTimeoutMs: config.queryTimeoutMs === undefined ? 30000 : config.queryTimeoutMs,
     });
 

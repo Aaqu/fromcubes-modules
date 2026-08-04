@@ -16,7 +16,6 @@ module.exports = function (RED) {
     node.params = Array.isArray(config.params) ? config.params : [];
     node.output = config.output || 'rows';
     node.target = config.target || 'payload';
-    node.caseStyle = config.caseStyle || '';
     node.timeoutMs = config.timeoutMs;
 
     const connection = RED.nodes.getNode(config.connection);
@@ -57,12 +56,7 @@ module.exports = function (RED) {
       node.status({ fill: 'blue', shape: 'dot', text: 'querying' });
 
       resolveParams(node.params, msg)
-        .then((values) =>
-          pool.query(node.sql, values, {
-            caseStyle: node.caseStyle || undefined,
-            timeoutMs: toNumber(node.timeoutMs),
-          }),
-        )
+        .then((values) => pool.query(node.sql, values, { timeoutMs: toNumber(node.timeoutMs) }))
         .then((result) => {
           deliver(result, msg, send);
           node.status({

@@ -28,7 +28,6 @@
         params: { value: [] },
         output: { value: 'rows' },
         target: { value: 'payload', required: true },
-        caseStyle: { value: '' },
         timeoutMs: { value: '', validate: RED.validators.number(true) },
       },
       inputs: 1,
@@ -223,15 +222,6 @@
   <div class="form-row">
     <label for="node-input-target">to</label>
     <input type="text" id="node-input-target" placeholder="payload" style="width: 200px" />
-  </div>
-  <div class="form-row">
-    <label for="node-input-caseStyle">Column names</label>
-    <select id="node-input-caseStyle">
-      <option value="">as configured on the connection</option>
-      <option value="preserve">as the server returns them</option>
-      <option value="lower">lower_case</option>
-      <option value="camel">camelCase</option>
-    </select>
   </div>
   <div class="form-row">
     <label for="node-input-timeoutMs">Timeout</label>

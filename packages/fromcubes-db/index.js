@@ -14,7 +14,6 @@ const { ManagedPool, STATES, DEFAULTS } = require('./lib/pool');
 const { compile, unusedValueKeys } = require('./lib/sql/compile');
 const { parseSql } = require('./lib/sql/parse');
 const { DIALECTS, isDialect } = require('./lib/sql/dialect');
-const { applyCase } = require('./lib/rows');
 const errors = require('./lib/errors');
 
 module.exports = {
@@ -26,6 +25,5 @@ module.exports = {
   parseSql,
   compile,
   unusedValueKeys,
-  applyCase,
   ...errors,
 };
