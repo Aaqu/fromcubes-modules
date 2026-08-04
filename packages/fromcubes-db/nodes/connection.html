@@ -16,6 +16,7 @@
       defaults: {
         name: { value: '' },
         dialect: { value: 'postgres', required: true },
+        showDialect: { value: true },
         host: {
           value: 'localhost',
           validate: function (v) {
@@ -174,6 +175,11 @@
       <option value="oracle">Oracle</option>
       <option value="sqlite">SQLite</option>
     </select>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-showDialect">&nbsp;</label>
+    <input type="checkbox" id="node-config-input-showDialect" style="width: auto; vertical-align: top" />
+    <span>Label unnamed nodes using this connection with the database name</span>
   </div>
 
   <div id="fromcubes-db-host-fields">
@@ -346,7 +352,7 @@
   <div data-dialect="postgres">
     <div class="form-row">
       <label for="node-config-input-appName">Application name</label>
-      <input type="text" id="node-config-input-appName" placeholder="node-red-fromcubes-db" />
+      <input type="text" id="node-config-input-appName" placeholder="fromcubes-portal-db" />
     </div>
   </div>
 
@@ -389,6 +395,10 @@
     Pick the database first — the dialog then shows only the settings that database accepts. The pool opens on the first
     query and closes when the last node using it is removed or redeployed, so a redeploy does not leave sessions behind
     on the server.
+  </p>
+  <p>
+    The checkbox under the database picker names unnamed query nodes after the database they run against —
+    <code>PostgreSQL</code> instead of <code>db query</code>. A node with its own name keeps that name either way.
   </p>
 
   <h3>PostgreSQL</h3>

@@ -3,6 +3,15 @@
     // Kept in step with lib/params.js.
     const PARAM_TYPES = ['auto', 'string', 'number', 'integer', 'boolean', 'date', 'json', 'buffer'];
 
+    // Kept in step with the dialect list in lib/sql/dialect.js.
+    const DIALECT_LABELS = {
+      postgres: 'PostgreSQL',
+      mysql: 'MySQL',
+      mssql: 'SQL Server',
+      oracle: 'Oracle',
+      sqlite: 'SQLite',
+    };
+
     /** Pulls :name / :...name out of the SQL, skipping literals and comments. */
     function placeholdersIn(sql) {
       const found = [];
@@ -38,7 +47,13 @@
       icon: 'fromcubes-db.svg',
       paletteLabel: 'db query',
       label: function () {
-        return this.name || 'db query';
+        if (this.name) return this.name;
+        // Which database this runs against is the one thing worth saying when
+        // the user has not named the node. Connections saved before the
+        // checkbox existed have no showDialect, so only false opts out.
+        const conn = this.connection ? RED.nodes.node(this.connection) : null;
+        if (!conn || conn.showDialect === false || !conn.dialect) return 'db query';
+        return DIALECT_LABELS[conn.dialect] || conn.dialect;
       },
       labelStyle: function () {
         return this.name ? 'node_label_italic' : '';
