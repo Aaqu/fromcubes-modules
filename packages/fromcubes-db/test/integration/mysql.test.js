@@ -19,9 +19,10 @@ runContract({
         MYSQL_PASSWORD: 'test',
       })
       .withExposedPorts(3306)
-      // The image logs "ready for connections" once for the bootstrap server and
-      // again for the real one; only the second means it is usable.
-      .withWaitStrategy(Wait.forLogMessage(/ready for connections/, 2))
+      // The entrypoint runs a temporary server for initialisation which also
+      // logs "ready for connections", then shuts it down. Only the real server
+      // listens on 3306, so that is what we wait for.
+      .withWaitStrategy(Wait.forLogMessage(/ready for connections.*port: 3306/))
       .withStartupTimeout(180_000)
       .start();
 

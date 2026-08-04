@@ -6,6 +6,17 @@ const { ManagedPool } = require('../../lib/pool.js');
 const { UniqueViolationError, PoolClosedError } = require('../../lib/errors.js');
 
 /**
+ * Reads a column whatever case the server reported it in. A key lookup rather
+ * than `row.a ?? row.A`, which would skip over a genuine null.
+ */
+function col(row, name) {
+  if (Object.prototype.hasOwnProperty.call(row, name)) return row[name];
+  const upper = name.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(row, upper)) return row[upper];
+  throw new Error(`No column ${name} in row: ${JSON.stringify(row)}`);
+}
+
+/**
  * One suite, run against every database. Whatever differs here is a real
  * portability bug in an adapter, not a quirk to work around in a flow.
  *
@@ -45,8 +56,8 @@ export function runContract(spec) {
         name: 'ann',
       });
       expect(read.rows).toHaveLength(1);
-      expect(read.rows[0].name ?? read.rows[0].NAME).toBe('ann');
-      expect(Number(read.rows[0].age ?? read.rows[0].AGE)).toBe(30);
+      expect(col(read.rows[0], 'name')).toBe('ann');
+      expect(Number(col(read.rows[0], 'age'))).toBe(30);
     });
 
     it('stores a SQL injection payload as plain text and keeps the table', async () => {
@@ -59,7 +70,7 @@ export function runContract(spec) {
         name: payload,
       });
       expect(read.rows).toHaveLength(1);
-      expect(read.rows[0].name ?? read.rows[0].NAME).toBe(payload);
+      expect(col(read.rows[0], 'name')).toBe(payload);
 
       // The table is still there — the payload never reached the parser.
       const all = await pool.query('SELECT name FROM users', {});
@@ -114,8 +125,8 @@ export function runContract(spec) {
         name: 'nullish',
       });
       const row = read.rows[0];
-      expect(row.full_name ?? row.FULL_NAME).toBeNull();
-      expect(row.age ?? row.AGE).toBeNull();
+      expect(col(row, 'full_name')).toBeNull();
+      expect(col(row, 'age')).toBeNull();
     });
 
     it('round-trips unicode', async () => {
@@ -124,7 +135,7 @@ export function runContract(spec) {
       await pool.query(insert, { name: text, full: text, age: 1 });
 
       const read = await pool.query('SELECT name FROM users WHERE name = :name', { name: text });
-      expect(read.rows[0].name ?? read.rows[0].NAME).toBe(text);
+      expect(col(read.rows[0], 'name')).toBe(text);
     });
 
     it('reports rows affected by UPDATE and DELETE', async () => {
