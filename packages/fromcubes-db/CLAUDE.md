@@ -4,6 +4,10 @@ Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
 CockroachDB. Published to npm under the scoped name `@aaqu/fromcubes-portal-db`
 (`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
 
+The **node type names** are `fromcubes-db-connection` and `fromcubes-db-query`.
+They are independent of the package name and must not change — renaming them
+breaks every deployed flow that uses them.
+
 ## The one rule
 
 SQL comes from the query node's edit dialog and nowhere else. Values arrive as
@@ -15,6 +19,10 @@ emits either literal text from the parsed statement or a placeholder, and the
 tests in `test/unit/injection.test.js` compare the emitted SQL byte for byte
 against a benign baseline for every dialect. Any change that could break that
 belongs in those tests first.
+
+Where a decision needs SQL-versus-values judgement, decide from the **SQL text**:
+"does this statement return rows", "is this an INSERT". Those are properties of
+what the user typed. Never branch on a value.
 
 ## Layout
 
@@ -29,9 +37,10 @@ lib/adapters/        one per driver
 nodes/               connection + query, each .js with its .html
 nodes/icons/         Node-RED looks for icons beside the node files,
                      NOT at the package root
+docs/index.html      the user guide (see below)
 ```
 
-## Two invariants that are easy to break
+## Invariants that are easy to break
 
 **Admission control lives here, not in the drivers.** Only mysql2 and oracledb
 take a queue limit; pg has none at all, and mssql and node:sqlite have none
@@ -39,41 +48,82 @@ either. `_acquireSlot` is what makes "bounded queue" true on every dialect, so
 do not route a query around it. The query timeout wraps the wait as well as the
 statement.
 
-**Do not translate an error twice.** `query()` only calls
-`adapter.translateError` for errors that are not already a `DbError`. A
-driver's translator does not recognise our own TimeoutError or
-QueueOverflowError and downgrades them to QueryError, which silently loses the
-type the flow branches on.
+**Do not translate an error twice.** `query()` calls `adapter.translateError`
+only for errors that are not already a `DbError`. A driver's translator does not
+recognise our own TimeoutError or QueueOverflowError and downgrades them to
+QueryError, silently losing the type the flow branches on.
+
+**The connection's query timeout is a ceiling.** On PostgreSQL and Oracle it is
+applied to the connection (`statement_timeout`, `callTimeout`), so a per-node
+timeout can lower it but never raise it. Do not document it as an override.
+
+**`insertId` only for statements that insert.** MySQL reports `0` on
+UPDATE/DELETE and SQLite's `lastInsertRowid` keeps a stale id from earlier on
+that connection. Both are filtered in the adapter; leaving the field off beats
+handing a flow a plausible wrong number.
+
+**Rows are passed on exactly as the driver reported them.** No column renaming —
+Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
+normalisation option back without asking.
+
+**No native build step, ever.** Drivers are plain `dependencies`, Oracle runs in
+Thin mode, and SQLite uses `node:sqlite` rather than better-sqlite3 precisely so
+the package installs from the palette manager on a Raspberry Pi.
+
+## Deliberate non-features
+
+Say so plainly when asked; none of these are oversights.
+
+- No SQL from `msg` — see The one rule.
+- No transactions across nodes. Each query node commits on its own.
+- One statement per node; multi-statement is off at the MySQL driver.
+- No streaming — a result set is fully materialised before the message is sent.
+- SQLite is synchronous and blocks the event loop while it runs.
+
+Mongo, Redis and the rest of the NoSQL family are out of scope: no SQL means
+`lib/sql/` is unusable and the threat model differs (operator injection,
+`$where`). If one is ever added it is a separate node, reusing only `lib/pool.js`
+and `lib/errors.js`.
 
 ## Testing
 
-`npm test` (offline) · `npm run test:nodes` · `npm run test:integration`
-(includes `load.test.js`: connection cap, queue shedding, redeploy mid-storm,
-verified against pg_stat_activity rather than against our own counters)
-(testcontainers; SQLite needs no container). All seven databases run the same
-contract suite in `test/integration/contract.js`.
+`npm test` (offline) · `npm run test:nodes` · `npm run test:integration`.
+Integration uses testcontainers; SQLite needs no container. All seven databases
+run the same contract suite in `test/integration/contract.js`.
+
+`test/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
+not against our own counters: connection cap under 200 concurrent queries, queue
+shedding, a query timing out while queued, closing mid-storm, repeated cycles.
+Assert against the server wherever the claim is about the server.
+
+Give each test its own `finally { await pool.close() }` — a failed assertion that
+leaks a pool makes the *next* test fail on connection counts, which sends you
+looking in the wrong place.
 
 Adding a dialect means: `lib/sql/dialect.js` lexis, `BINDING` and `REUSABLE` in
 `lib/sql/compile.js`, an adapter, a `lib/settings.js` builder, dialog fields in
 `nodes/connection.html`, and an integration suite reusing the contract.
 
 Node-RED does not reload node modules on redeploy — restart it after changing
-anything under `nodes/` or `lib/`.
+anything under `nodes/` or `lib/`, and hard-refresh the editor for dialog
+changes. A container's log line is not readiness; wait for a real query
+(`test/integration/wait-for-query.js`).
 
 ## Documentation page — keep it current
 
-The user guide is `docs/index.html` — a single self-contained file, ready to
-serve from GitHub Pages (Settings → Pages → Deploy from branch → main → /docs).
-`docs/.nojekyll` is there so Pages serves the file as-is.
+The user guide is `docs/index.html`: one self-contained file, served from GitHub
+Pages (Settings → Pages → Deploy from branch → main → /docs). `docs/.nojekyll`
+keeps Pages from processing it. The `<meta charset="utf-8">` must stay in the
+first kilobyte — without it the em dashes break when the file is opened from
+disk or served without a charset header.
 
 A preview of the same file is published at:
 
 **https://claude.ai/code/artifact/50885e2b-6ab6-40cc-93be-e4d69342a23b**
 
-Source: `docs/index.html` in this repo. It is written by hand, **not generated
-from the source**, so nothing warns you when it goes stale.
-
-Update it in the same change as the code whenever any of these move:
+It is written by hand, **not generated from the source**, so nothing warns you
+when it goes stale. Update it in the same change as the code whenever any of
+these move:
 
 - a dialect or driver is added, removed or swapped
 - placeholder syntax, parameter types, or result shapes change
@@ -82,9 +132,17 @@ Update it in the same change as the code whenever any of these move:
 - test counts or the databases covered change
 - the package name, licence or third-party attributions change
 
-To republish to the same URL, pass that URL to the Artifact tool as `url`
-together with the edited file — publishing without it mints a new URL and the
-link above goes stale instead.
+To republish to the same URL, pass that URL to the Artifact tool as `url` with
+the edited file — without it a new URL is minted and the link above goes stale.
+If publishing reports a conflict, another session published first: fetch that
+version, merge it into `docs/index.html`, then publish. Do not overwrite it.
 
 Keep the README, `nodes/*.html` help panes and this page saying the same thing;
 they are three copies of the same claims.
+
+## Licensing
+
+Apache-2.0, with `NOTICE` as Apache expects. The node icon is Lucide's
+**database** icon under ISC, whose licence text must travel with every copy —
+hence `THIRD-PARTY-NOTICES.md`. Anything else bundled needs the same treatment;
+npm dependencies do not, since they are installed rather than copied in.
