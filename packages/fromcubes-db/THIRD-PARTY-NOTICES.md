@@ -12,9 +12,11 @@ it, and each carries its own licence in `node_modules`. SQLite support uses
 
 ## Lucide — `nodes/icons/fromcubes-db.svg`
 
-The node icon is the **database** icon from [Lucide](https://lucide.dev),
-recoloured white to match the Node-RED palette convention. No other change was
-made to the path data.
+The node icon is a composite. The cube is the fromcubes mark, traced from the
+project's own artwork by `tools/build-icon.mjs` and not third-party material.
+Beside it sits the **database** icon from [Lucide](https://lucide.dev),
+recoloured white to match the Node-RED palette convention and scaled; its path
+data is otherwise unchanged.
 
 ISC requires this notice to travel with every copy.
 

@@ -142,7 +142,15 @@ they are three copies of the same claims.
 
 ## Licensing
 
-Apache-2.0, with `NOTICE` as Apache expects. The node icon is Lucide's
-**database** icon under ISC, whose licence text must travel with every copy —
-hence `THIRD-PARTY-NOTICES.md`. Anything else bundled needs the same treatment;
-npm dependencies do not, since they are installed rather than copied in.
+Apache-2.0, with `NOTICE` as Apache expects. The node icon is a composite: the
+fromcubes cube (ours) beside Lucide's **database** icon under ISC, whose licence
+text must travel with every copy — hence `THIRD-PARTY-NOTICES.md`.
+
+The cube is traced from `tools/fromcubes-mark.png` by `node tools/build-icon.mjs`,
+which decodes the PNG with zlib, walks the contours and simplifies them — no
+external tracer needed. Rerun it after changing the artwork rather than editing
+the path data by hand; it also writes previews at full and palette size, because
+an icon nobody looked at is an icon nobody checked.
+
+Anything else bundled into the package needs the same treatment. npm
+dependencies do not, since they are installed alongside rather than copied in.

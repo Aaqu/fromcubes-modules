@@ -19,5 +19,6 @@ specific language governing permissions and limitations under the License.
 This product bundles third-party material. Their licences and required notices
 are reproduced in full in THIRD-PARTY-NOTICES.md:
 
-  - nodes/icons/fromcubes-db.svg — the "database" icon from Lucide (https://lucide.dev),
-    ISC License.
+  - nodes/icons/fromcubes-db.svg — the "database" icon from Lucide
+    (https://lucide.dev), ISC License. The cube in the same file is the project's
+    own mark and is covered by the Apache licence above.

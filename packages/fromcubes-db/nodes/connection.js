@@ -1,10 +1,29 @@
 'use strict';
 
 const { ManagedPool } = require('../lib/pool');
-const { isDialect } = require('../lib/sql/dialect');
+const { isProduct, PRODUCTS, PRODUCT_IDS } = require('../lib/sql/dialect');
 const { driverConfigFor } = require('../lib/settings');
 
 module.exports = function (RED) {
+  // The edit dialog builds its database picker from this rather than carrying
+  // its own list, so lib/sql/dialect.js stays the only place a product is
+  // declared. Read-only, and it exposes nothing a palette user cannot see
+  // anyway, but it still sits behind the editor's read permission.
+  RED.httpAdmin.get(
+    '/fromcubes-db/products',
+    RED.auth.needsPermission('nodes.read'),
+    function (req, res) {
+      res.json(
+        PRODUCT_IDS.map((id) => ({
+          id,
+          label: PRODUCTS[id].label,
+          engine: PRODUCTS[id].engine,
+          defaultPort: PRODUCTS[id].defaultPort,
+        })),
+      );
+    },
+  );
+
   /**
    * Holds one connection pool shared by every query node that points at it.
    * The pool itself connects lazily, so an unused connection costs nothing.
@@ -16,8 +35,8 @@ module.exports = function (RED) {
     node.dialect = config.dialect;
     node.label = config.name || `${config.dialect}://${config.host}/${config.database}`;
 
-    if (!isDialect(config.dialect)) {
-      node.error(`Unsupported dialect: ${config.dialect}`);
+    if (!isProduct(config.dialect)) {
+      node.error(`Unsupported database: ${config.dialect}`);
       return;
     }
 

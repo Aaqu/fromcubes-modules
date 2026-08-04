@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { compile } = require('../../lib/sql/compile.js');
-const { DIALECTS } = require('../../lib/sql/dialect.js');
+const { PRODUCT_IDS } = require('../../lib/sql/dialect.js');
 
 /**
  * The core guarantee of this package: the SQL text handed to the driver depends
@@ -31,7 +31,7 @@ const HOSTILE = [
 
 const SQL = 'SELECT * FROM users WHERE name = :name AND role = :role';
 
-describe.each(DIALECTS)('injection resistance (%s)', (dialect) => {
+describe.each(PRODUCT_IDS)('injection resistance (%s)', (dialect) => {
   const baseline = compile(SQL, { name: 'ok', role: 'ok' }, dialect).text;
 
   it.each(HOSTILE)('produces identical SQL text for %j', (payload) => {

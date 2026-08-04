@@ -2,6 +2,11 @@
 
 const { ParameterError } = require('../errors');
 const { parseSql } = require('./parse');
+const { byDatabase } = require('./dialect');
+
+// All three tables are keyed by engine, and looked up through byDatabase, so a
+// product that ever needs its own binding rule can be added by id without
+// touching the code below.
 
 const BINDING = {
   postgres: 'positional',
@@ -18,6 +23,15 @@ const REUSABLE = {
   sqlite: false, // same
   mssql: true,
   oracle: true,
+};
+
+/** How a bound value is spelled: index for positional, key for named. */
+const PLACEHOLDER = {
+  postgres: (index) => `$${index}`,
+  mysql: () => '?',
+  sqlite: () => '?',
+  mssql: (key) => `@${key}`,
+  oracle: (key) => `:${key}`,
 };
 
 /**
@@ -42,8 +56,10 @@ function compile(sql, values, dialect, options = {}) {
 
   assertAllPresent(parsed, values, dialect, options);
 
-  const binding = BINDING[dialect];
-  const reusable = REUSABLE[dialect];
+  const binding = byDatabase(BINDING, dialect);
+  const reusable = byDatabase(REUSABLE, dialect);
+  const spell = byDatabase(PLACEHOLDER, dialect);
+  if (!binding || !spell) throw new ParameterError(`Unknown dialect: ${dialect}`, { dialect });
 
   const positional = [];
   const named = {};
@@ -55,11 +71,11 @@ function compile(sql, values, dialect, options = {}) {
   const bind = (value) => {
     if (binding === 'positional') {
       positional.push(value);
-      return dialect === 'postgres' ? `$${positional.length}` : '?';
+      return spell(positional.length);
     }
     const key = `p${Object.keys(named).length + 1}`;
     named[key] = value;
-    return dialect === 'mssql' ? `@${key}` : `:${key}`;
+    return spell(key);
   };
 
   for (const token of parsed.tokens) {

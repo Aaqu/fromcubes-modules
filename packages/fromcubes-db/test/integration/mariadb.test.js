@@ -4,13 +4,14 @@ import { runContract } from './contract.js';
 const require = createRequire(import.meta.url);
 const { GenericContainer, Wait } = require('testcontainers');
 
-// MariaDB speaks the MySQL protocol, so it runs on the mysql dialect unchanged.
-// This suite is what proves that rather than assuming it.
+// MariaDB is its own product in the dialog; today it rides on the mysql engine
+// and the mysql2 driver. This suite is what proves that rather than assuming it,
+// and what would catch the day the two have to part company.
 let container = null;
 let config = null;
 
 runContract({
-  dialect: 'mysql',
+  dialect: 'mariadb',
   name: 'mariadb',
   async start() {
     if (config) return config;

@@ -1,6 +1,7 @@
 'use strict';
 
 const { ParameterError } = require('./errors');
+const { byDatabase } = require('./sql/dialect');
 
 /**
  * Per-dialect connection settings.
@@ -11,8 +12,9 @@ const { ParameterError } = require('./errors');
  * heart. Here each dialect declares its own fields, the editor shows only the
  * ones that apply, and this module turns them into driver configuration.
  *
- * FIELDS is consumed by nodes/connection.html to build the dialog, so the two
- * stay in step from one definition.
+ * FIELDS describes the same fields the dialog in nodes/connection.html shows,
+ * keyed by engine. Products that share an engine share its fields until one of
+ * them declares its own.
  */
 
 const FIELDS = {
@@ -228,6 +230,8 @@ function sqlite(config) {
   };
 }
 
+// Keyed by engine and read through byDatabase, so MariaDB or CockroachDB can
+// take over its own builder later without every caller learning about it.
 const BUILDERS = { postgres, mysql, mssql, oracle, sqlite };
 
 /**
@@ -240,7 +244,7 @@ const BUILDERS = { postgres, mysql, mssql, oracle, sqlite };
  * @param {Record<string, unknown>} [advanced]  parsed Advanced JSON
  */
 function driverConfigFor(dialect, config, advanced) {
-  const build = BUILDERS[dialect];
+  const build = byDatabase(BUILDERS, dialect);
   if (!build) throw new ParameterError(`Unknown dialect: ${dialect}`);
 
   const base = build(config);

@@ -28,8 +28,12 @@ export default [
     },
   },
   {
-    files: ['test/**/*.js', '*.mjs'],
-    languageOptions: { sourceType: 'module' },
+    files: ['test/**/*.js', '*.mjs', 'tools/**/*.mjs'],
+    languageOptions: {
+      sourceType: 'module',
+      ecmaVersion: 2023,
+      globals: { ...globals.node },
+    },
     rules: { 'no-restricted-syntax': 'off' },
   },
 ];

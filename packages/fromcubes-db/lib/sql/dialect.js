@@ -1,9 +1,73 @@
 'use strict';
 
+/**
+ * Engines: the SQL behaviours this package actually implements — lexis,
+ * placeholder binding, driver, settings builder.
+ */
 const DIALECTS = ['postgres', 'mssql', 'oracle', 'mysql', 'sqlite'];
+
+/**
+ * Products: what the user picks in the dialog. Each one is its own choice with
+ * its own name, port and saved value, even where two of them currently run on
+ * the same engine and the same npm driver — MariaDB is not MySQL, and
+ * CockroachDB is not PostgreSQL, they merely behave alike today.
+ *
+ * Keeping them apart is what leaves the door open: the day MariaDB needs its
+ * own settings builder, adapter or binding rule, it gets an entry keyed by
+ * `mariadb` in that table and nothing else has to move. Merging them into one
+ * option would mean unpicking the choice from every saved flow first.
+ *
+ * This table is the only list of products. The edit dialog builds its picker
+ * from it over `GET fromcubes-db/products` rather than holding a second copy.
+ *
+ * @typedef {Object} Product
+ * @property {string} engine       which entry in DIALECTS drives it
+ * @property {string} label        shown in the picker and above query nodes
+ * @property {number} [defaultPort]
+ */
+
+/** @type {Record<string, Product>} */
+const PRODUCTS = {
+  postgres: { engine: 'postgres', label: 'PostgreSQL', defaultPort: 5432 },
+  cockroachdb: { engine: 'postgres', label: 'CockroachDB', defaultPort: 26257 },
+  mysql: { engine: 'mysql', label: 'MySQL', defaultPort: 3306 },
+  mariadb: { engine: 'mysql', label: 'MariaDB', defaultPort: 3306 },
+  mssql: { engine: 'mssql', label: 'SQL Server', defaultPort: 1433 },
+  oracle: { engine: 'oracle', label: 'Oracle', defaultPort: 1521 },
+  sqlite: { engine: 'sqlite', label: 'SQLite' },
+};
+
+const PRODUCT_IDS = Object.keys(PRODUCTS);
+
+function isProduct(value) {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PRODUCTS, value);
+}
 
 function isDialect(value) {
   return typeof value === 'string' && DIALECTS.includes(value);
+}
+
+/**
+ * The engine behind a product. Engine ids pass through unchanged, so every
+ * lookup below accepts either and a caller never has to know which it holds.
+ */
+function engineFor(value) {
+  if (isProduct(value)) return PRODUCTS[value].engine;
+  if (isDialect(value)) return value;
+  throw new Error(`Unknown database: ${value}`);
+}
+
+/**
+ * Looks `value` up in a per-database table, preferring an entry keyed by the
+ * product over the one keyed by its engine. That preference is the escape
+ * hatch: give `mariadb` its own entry and it stops sharing MySQL's.
+ */
+function byDatabase(table, value) {
+  if (Object.prototype.hasOwnProperty.call(table, value)) return table[value];
+  // Deliberately does not throw on an unknown value: every caller already has a
+  // better error to give than this helper would.
+  const engine = isProduct(value) ? PRODUCTS[value].engine : value;
+  return Object.prototype.hasOwnProperty.call(table, engine) ? table[engine] : undefined;
 }
 
 /**
@@ -79,9 +143,18 @@ const LEXIS = {
 };
 
 function lexisFor(dialect) {
-  const lexis = LEXIS[dialect];
+  const lexis = byDatabase(LEXIS, dialect);
   if (!lexis) throw new Error(`Unknown dialect: ${dialect}`);
   return lexis;
 }
 
-module.exports = { DIALECTS, isDialect, lexisFor };
+module.exports = {
+  DIALECTS,
+  PRODUCTS,
+  PRODUCT_IDS,
+  isDialect,
+  isProduct,
+  engineFor,
+  byDatabase,
+  lexisFor,
+};

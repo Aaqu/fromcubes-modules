@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { parseSql } = require('../../lib/sql/parse.js');
 const { SqlSyntaxError } = require('../../lib/errors.js');
-const { DIALECTS } = require('../../lib/sql/dialect.js');
+const { PRODUCT_IDS } = require('../../lib/sql/dialect.js');
 
 const names = (sql, dialect = 'postgres') => [...parseSql(sql, dialect).names];
 
@@ -23,15 +23,15 @@ describe('parseSql', () => {
     expect(parsed.spreadNames.has('ids')).toBe(true);
   });
 
-  it.each(DIALECTS)('ignores placeholders inside string literals (%s)', (dialect) => {
+  it.each(PRODUCT_IDS)('ignores placeholders inside string literals (%s)', (dialect) => {
     expect(names("SELECT ':notaparam' AS s, :real", dialect)).toEqual(['real']);
   });
 
-  it.each(DIALECTS)('ignores placeholders inside line comments (%s)', (dialect) => {
+  it.each(PRODUCT_IDS)('ignores placeholders inside line comments (%s)', (dialect) => {
     expect(names('SELECT 1 -- :nope\n, :yes', dialect)).toEqual(['yes']);
   });
 
-  it.each(DIALECTS)('ignores placeholders inside block comments (%s)', (dialect) => {
+  it.each(PRODUCT_IDS)('ignores placeholders inside block comments (%s)', (dialect) => {
     expect(names('SELECT /* :nope */ :yes', dialect)).toEqual(['yes']);
   });
 

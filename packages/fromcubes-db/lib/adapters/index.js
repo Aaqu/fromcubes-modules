@@ -1,9 +1,13 @@
 'use strict';
 
 const { ParameterError } = require('../errors');
+const { byDatabase, PRODUCT_IDS } = require('../sql/dialect');
 
 // Required lazily: loading four database drivers when a flow uses one of them
 // wastes memory and startup time in a Node-RED process.
+//
+// Keyed by engine. A product that needs its own driver — say MariaDB moving off
+// mysql2 — gets an entry under its own id here and byDatabase prefers it.
 const LOADERS = {
   postgres: () => require('./postgres'),
   mysql: () => require('./mysql'),
@@ -18,10 +22,10 @@ function adapterFor(dialect) {
   const cached = cache.get(dialect);
   if (cached) return cached;
 
-  const load = LOADERS[dialect];
+  const load = byDatabase(LOADERS, dialect);
   if (!load) {
     throw new ParameterError(
-      `Unknown dialect "${dialect}". Expected one of: ${Object.keys(LOADERS).join(', ')}`,
+      `Unknown dialect "${dialect}". Expected one of: ${PRODUCT_IDS.join(', ')}`,
     );
   }
 

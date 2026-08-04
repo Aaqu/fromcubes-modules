@@ -1,6 +1,59 @@
 <script type="text/javascript">
   (function () {
-    const DEFAULT_PORTS = { postgres: 5432, mssql: 1433, oracle: 1521, mysql: 3306 };
+    /**
+     * The databases on offer come from the runtime — `lib/sql/dialect.js` is the
+     * only place a product is declared, and this dialog asks for the list rather
+     * than keeping a copy that could drift from it.
+     *
+     * Two products can share one engine (MariaDB on mysql, CockroachDB on
+     * postgres) and still be separate choices here: separate labels, separate
+     * ports, separate saved values. The field blocks below are keyed by engine,
+     * which is why `engineOf` exists.
+     */
+    const PRODUCTS = [];
+    const ENGINE_OF = {};
+    const DEFAULT_PORTS = {};
+
+    // The query node reads this to write the database name above its nodes.
+    const DIALECT_LABELS = {};
+
+    function engineOf(product) {
+      return ENGINE_OF[product] || product;
+    }
+
+    function absorb(list) {
+      PRODUCTS.length = 0;
+      for (const p of list) {
+        PRODUCTS.push(p);
+        ENGINE_OF[p.id] = p.engine;
+        DIALECT_LABELS[p.id] = p.label;
+        if (p.defaultPort) DEFAULT_PORTS[p.id] = p.defaultPort;
+      }
+    }
+
+    const loaded = $.getJSON('fromcubes-db/products')
+      .then(absorb)
+      .catch(function () {
+        /* No list means the picker falls back to whatever the node already has;
+           an editor that cannot reach its own runtime has bigger problems. */
+      });
+
+    /** Fills the picker, keeping whatever the node is set to. */
+    function fillPicker(selected) {
+      const select = $('#node-config-input-dialect');
+      if (PRODUCTS.length === 0) {
+        // Never leave the user with an empty picker: keep what they saved.
+        if (selected && select.find('option').length === 0) {
+          select.append($('<option/>').val(selected).text(selected));
+        }
+      } else {
+        select.empty();
+        for (const p of PRODUCTS) {
+          select.append($('<option/>').val(p.id).text(p.label));
+        }
+      }
+      if (selected) select.val(selected);
+    }
 
     /**
      * SQLite is a file, and Oracle in descriptor mode carries host, port and
@@ -13,17 +66,10 @@
 
     RED.nodes.registerType('fromcubes-db-connection', {
       category: 'config',
-      // Short names for the dialects the picker below offers, kept here beside
-      // it so a new dialect is one edit in one file. The query node reads this
-      // through RED.nodes.getType instead of holding a second copy that could
-      // drift.
-      dialectLabels: {
-        postgres: 'PostgreSQL',
-        mysql: 'MySQL',
-        mssql: 'SQL Server',
-        oracle: 'Oracle',
-        sqlite: 'SQLite',
-      },
+      // Filled from the runtime's product list. The query node reads it through
+      // RED.nodes.getType to write the database name above its nodes, rather
+      // than holding a second copy that could drift.
+      dialectLabels: DIALECT_LABELS,
       defaults: {
         name: { value: '' },
         dialect: { value: 'postgres', required: true },
@@ -120,17 +166,28 @@
         return (this.dialect || 'db') + '://' + (this.host || '?') + db;
       },
       oneditprepare: function () {
+        const node = this;
+
+        fillPicker(node.dialect);
+        // The list may still be in flight on the first dialog after a reload.
+        loaded.then(function () {
+          fillPicker($('#node-config-input-dialect').val() || node.dialect);
+          refresh();
+        });
+
         function refresh() {
           const dialect = $('#node-config-input-dialect').val();
+          const engine = engineOf(dialect);
 
-          // Only the selected dialect's block is shown, so the dialog lists
-          // what this database actually accepts and nothing else.
+          // Only the selected engine's block is shown, so the dialog lists what
+          // this database actually accepts and nothing else. Products sharing an
+          // engine share its fields until one of them declares its own.
           $('[data-dialect]').each(function () {
-            $(this).toggle($(this).attr('data-dialect') === dialect);
+            $(this).toggle($(this).attr('data-dialect') === engine);
           });
 
-          const file = dialect === 'sqlite';
-          const descriptor = dialect === 'oracle' && $('#node-config-input-oraMode').val() === 'descriptor';
+          const file = engine === 'sqlite';
+          const descriptor = engine === 'oracle' && $('#node-config-input-oraMode').val() === 'descriptor';
           $('#fromcubes-db-host-fields').toggle(!descriptor && !file);
           $('#fromcubes-db-descriptor-fields').toggle(descriptor);
           // A local file has no login.
@@ -138,7 +195,7 @@
           $('#fromcubes-db-my-verify').toggle($('#node-config-input-mySsl').is(':checked'));
 
           $('#fromcubes-db-database-label').text(
-            dialect === 'oracle'
+            engine === 'oracle'
               ? $('#node-config-input-oraIdentifier').val() === 'sid'
                 ? 'SID'
                 : 'Service name'
@@ -179,13 +236,8 @@
   </div>
   <div class="form-row">
     <label for="node-config-input-dialect"><i class="fa fa-database"></i> Database</label>
-    <select id="node-config-input-dialect">
-      <option value="postgres">PostgreSQL / CockroachDB</option>
-      <option value="mysql">MySQL / MariaDB</option>
-      <option value="mssql">Microsoft SQL Server</option>
-      <option value="oracle">Oracle</option>
-      <option value="sqlite">SQLite</option>
-    </select>
+    <!-- Filled from GET fromcubes-db/products; see the script above. -->
+    <select id="node-config-input-dialect"></select>
   </div>
   <div class="form-row">
     <label for="node-config-input-showDialect">&nbsp;</label>

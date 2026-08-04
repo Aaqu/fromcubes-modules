@@ -4,13 +4,14 @@ import { runContract } from './contract.js';
 const require = createRequire(import.meta.url);
 const { GenericContainer, Wait } = require('testcontainers');
 
-// CockroachDB speaks the Postgres wire protocol and runs on the postgres
-// dialect unchanged. Proven here rather than assumed.
+// CockroachDB is its own product in the dialog; today it rides on the postgres
+// engine and the pg driver. Proven here rather than assumed, and this is what
+// would catch the day the two have to part company.
 let container = null;
 let config = null;
 
 runContract({
-  dialect: 'postgres',
+  dialect: 'cockroachdb',
   name: 'cockroachdb',
   async start() {
     if (config) return config;
