@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { runContract } from './contract.js';
+import { waitForQuery } from './wait-for-query.js';
 
 const require = createRequire(import.meta.url);
 const { GenericContainer, Wait } = require('testcontainers');
@@ -36,6 +37,8 @@ runContract({
       // A container certificate is self-signed by definition.
       options: { options: { encrypt: true, trustServerCertificate: true } },
     };
+    // The log line lands before the server truly accepts logins.
+    await waitForQuery('mssql', config);
     return config;
   },
   async stop() {

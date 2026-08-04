@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { runContract } from './contract.js';
+import { waitForQuery } from './wait-for-query.js';
 
 const require = createRequire(import.meta.url);
 const { GenericContainer, Wait } = require('testcontainers');
@@ -27,6 +28,8 @@ runContract({
       password: 'test',
       poolMax: 5,
     };
+    // The log line lands before the server truly accepts logins.
+    await waitForQuery('oracle', config);
     return config;
   },
   async stop() {
