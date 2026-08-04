@@ -25,6 +25,8 @@ Two things this package is strict about:
 2. **Connections do not leak.** One pool per connection node, shared by every query node that
    uses it, drained and closed on redeploy.
 
+**[User guide](https://claude.ai/code/artifact/50885e2b-6ab6-40cc-93be-e4d69342a23b)** — install, first query, recipes, troubleshooting and what the package deliberately will not do. Source: `docs/index.html`.
+
 ## Install
 
 Palette manager → install `@aaqu/fromcubes-portal-db`, or:

@@ -45,7 +45,11 @@ anything under `nodes/` or `lib/`.
 
 ## Documentation page — keep it current
 
-The public documentation lives at:
+The user guide is `docs/index.html` — a single self-contained file, ready to
+serve from GitHub Pages (Settings → Pages → Deploy from branch → main → /docs).
+`docs/.nojekyll` is there so Pages serves the file as-is.
+
+A preview of the same file is published at:
 
 **https://claude.ai/code/artifact/50885e2b-6ab6-40cc-93be-e4d69342a23b**
 
