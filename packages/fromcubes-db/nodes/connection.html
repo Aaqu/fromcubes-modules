@@ -406,7 +406,7 @@
     <div class="form-row">
       <label>&nbsp;</label>
       <span class="form-tips" style="display: inline-block; max-width: 70%">
-        Needs Node 22.5 or newer. Queries run synchronously, so a slow one blocks the whole Node-RED event loop.
+        Queries run synchronously, so a slow one blocks the whole Node-RED event loop.
       </span>
     </div>
   </div>
@@ -512,9 +512,9 @@
     <dd>How long a writer waits for the lock before failing.</dd>
   </dl>
   <p>
-    Uses <code>node:sqlite</code>, built into Node 22.5 and newer, so nothing has to be compiled at install time.
-    Queries are synchronous: a slow one blocks the whole Node-RED event loop, which is fine for local data and wrong for
-    a multi-gigabyte table.
+    Uses <code>node:sqlite</code>, built into Node itself, so nothing has to be compiled at install time. Queries are
+    synchronous: a slow one blocks the whole Node-RED event loop, which is fine for local data and wrong for a
+    multi-gigabyte table.
   </p>
 
   <h3>Oracle</h3>
