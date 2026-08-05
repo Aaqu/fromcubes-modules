@@ -100,6 +100,31 @@ Give each test its own `finally { await pool.close() }` — a failed assertion t
 leaks a pool makes the *next* test fail on connection counts, which sends you
 looking in the wrong place.
 
+**Node 24 and Node-RED 5 are the floor**, declared in `engines` and in the
+`node-red` block. That is the only combination anything is run against; do not
+add a lower one to a matrix without running it.
+
+`test/integration/flow.test.js` is the contract's counterpart for the nodes:
+real `nodes/*.js` deployed through `node-red-node-test-helper` against a real
+PostgreSQL, with `pg_stat_activity` again as the witness. It is where "a restart
+gives the connections back" is proved, because our own counters cannot prove it.
+
+`test/nodes/startup.test.js` deploys 92 nodes across all seven products with
+nothing listening, and `test/nodes/real-sqlite.test.js` runs the same nodes
+against a real `node:sqlite` file. Both need no Docker on purpose: they run in
+`npm run test:nodes` on every push, where a fake-adapter-only suite would have
+let a broken settings-to-driver seam through.
+
+CI is `.github/workflows/`: `ci.yml` (lint, unit, nodes) on GitHub's runners and
+`integration.yml` (one job per database, plus `load` and `flow`) on a
+**self-hosted** runner, both on every push and pull request. A suite nobody runs
+before merging is not a claim.
+
+The self-hosted box is a 6-core / 16 GB machine, hence `max-parallel: 2` —
+SQL Server wants 3 GB and Oracle 2 GB, and those two landing together is the
+case that has to fit. Ryuk stays enabled there, unlike on a cloud runner that is
+thrown away after the job.
+
 ## Products vs engines
 
 `PRODUCTS` in `lib/sql/dialect.js` is the only list of databases the dialog

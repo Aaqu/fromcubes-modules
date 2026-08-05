@@ -45,8 +45,10 @@ npm install @aaqu/fromcubes-portal-db
 
 All drivers ship with the package, so nothing else needs installing. Oracle runs in Thin mode —
 no Oracle Instant Client required — and SQLite uses `node:sqlite` from Node itself, so there is
-no native build step anywhere. SQLite needs Node 22.5 or newer; the other dialects work on
-Node 20.
+no native build step anywhere.
+
+**Node 24 or newer, Node-RED 5 or newer.** That is what CI runs and the only combination the
+suites are executed against.
 
 ## Use
 
@@ -225,6 +227,16 @@ npm run lint
 Integration tests start one container per database — SQLite needs none, it runs against a temp
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
+
+All seven products run the same contract suite: binding and injection, spread lists, nulls and
+empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
+statement commits on its own. On top of that, `flow.test.js` deploys real Node-RED nodes against a
+real server and counts connections through `pg_stat_activity` — including across restarts — and
+`test/nodes/startup.test.js` starts a 92-node flow with seven unreachable servers to prove that
+start-up never waits for a database.
+
+GitHub Actions runs the first three on every push and pull request, one job per database
+(`.github/workflows/`).
 
 ```bash
 npx vitest run --project integration test/integration/sqlite.test.js   # one dialect

@@ -593,8 +593,8 @@
       </p>
       <div class="chips">
         <span class="chip">7 databases</span>
-        <span class="chip">Node-RED ≥ 3</span>
-        <span class="chip">Node ≥ 20</span>
+        <span class="chip">Node-RED ≥ 5</span>
+        <span class="chip">Node ≥ 24</span>
         <span class="chip">Apache-2.0</span>
       </div>
     </header>
@@ -620,8 +620,8 @@ npm install @aaqu/fromcubes-portal-db</code></pre>
       </ul>
       <p>
         Every driver ships with the package: nothing else to install, nothing to compile. Oracle runs in Thin mode, so
-        no Oracle Instant Client is needed. SQLite uses
-        <code>node:sqlite</code> and therefore wants Node 22.5 or newer; the other six work on Node 20.
+        no Oracle Instant Client is needed, and SQLite uses <code>node:sqlite</code> from Node itself. The package wants
+        <strong>Node 24 or newer and Node-RED 5 or newer</strong> — the combination its test suites run against.
       </p>
 
       <div class="tablewrap">
@@ -1203,8 +1203,9 @@ LIMIT :limit OFFSET :offset</code></pre>
         <div class="fault-msg">ConnectionError: SQLite needs Node 22.5.0 or newer</div>
         <div class="fault-fix">
           <p>
-            SQLite support uses <code>node:sqlite</code>, which older Node releases do not carry. Upgrade Node, or use
-            one of the other six databases, which work on Node 20.
+            SQLite support uses <code>node:sqlite</code>, which older Node releases do not carry. The package asks for
+            Node 24 or newer anyway, so this message means Node-RED is running on something older than the package
+            supports — upgrade Node.
           </p>
         </div>
       </div>
@@ -1306,8 +1307,12 @@ LIMIT :limit OFFSET :offset</code></pre>
         <li>Under overload, queries fail with a clear error rather than queueing until memory runs out.</li>
       </ul>
       <p>
-        A test loads and unloads the flow twenty times and asserts twenty pools opened, twenty closed, nothing left
-        behind.
+        Tests hold it to that. One loads and unloads a flow twenty times and asserts twenty pools opened, twenty closed,
+        nothing left behind. Another starts a 92-node flow spread over all seven databases with none of them reachable,
+        and requires start-up to be immediate — pools connect on the first query, never at deploy. A third deploys the
+        real nodes against a real PostgreSQL and counts the server's own
+        <code>pg_stat_activity</code> across five restarts, because our own counters cannot prove the server got its
+        connections back.
       </p>
     </section>
 
