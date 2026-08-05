@@ -9,6 +9,7 @@ let config = null;
 
 runContract({
   dialect: 'mysql',
+  reportsInsertId: true,
   async start() {
     if (config) return config;
     container = await new GenericContainer('mysql:8')
@@ -48,4 +49,14 @@ runContract({
       age INT
     ) CHARACTER SET utf8mb4`,
   dropTable: 'DROP TABLE IF EXISTS users',
+  createTypes: `CREATE TABLE misc (
+      label VARCHAR(50) PRIMARY KEY,
+      t_val TEXT,
+      n_val INT,
+      dec_val DECIMAL(12,2),
+      ts_val DATETIME(3),
+      bin_val BLOB,
+      b_val TINYINT(1)
+    ) CHARACTER SET utf8mb4`,
+  dropTypes: 'DROP TABLE IF EXISTS misc',
 });

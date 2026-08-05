@@ -8,6 +8,7 @@ let dir = null;
 
 runContract({
   dialect: 'sqlite',
+  reportsInsertId: true,
   async start() {
     if (!dir) dir = mkdtempSync(join(tmpdir(), 'fromcubes-sqlite-'));
     return { file: join(dir, 'contract.db'), busyTimeoutMs: 2000 };
@@ -23,6 +24,16 @@ runContract({
       age INTEGER
     )`,
   dropTable: 'DROP TABLE IF EXISTS users',
+  createTypes: `CREATE TABLE misc (
+      label TEXT PRIMARY KEY,
+      t_val TEXT,
+      n_val INTEGER,
+      dec_val REAL,
+      ts_val TEXT,
+      bin_val BLOB,
+      b_val INTEGER
+    )`,
+  dropTypes: 'DROP TABLE IF EXISTS misc',
 });
 
 // SQLite-only: node:sqlite returns null-prototype rows, which would behave

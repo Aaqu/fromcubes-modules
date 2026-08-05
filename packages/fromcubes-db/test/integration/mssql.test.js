@@ -53,4 +53,14 @@ runContract({
       age INT
     )`,
   dropTable: "IF OBJECT_ID('users', 'U') IS NOT NULL DROP TABLE users",
+  createTypes: `CREATE TABLE misc (
+      label NVARCHAR(50) PRIMARY KEY,
+      t_val NVARCHAR(MAX),
+      n_val INT,
+      dec_val DECIMAL(12,2),
+      ts_val DATETIME2,
+      bin_val VARBINARY(MAX),
+      b_val BIT
+    )`,
+  dropTypes: "IF OBJECT_ID('misc', 'U') IS NOT NULL DROP TABLE misc",
 });

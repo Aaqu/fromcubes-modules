@@ -44,4 +44,17 @@ runContract({
       age NUMBER
     )`,
   dropTable: 'DROP TABLE users',
+  // RAW rather than BLOB: a BLOB comes back as a Lob the flow would have to
+  // stream, and streaming is a deliberate non-feature.
+  createTypes: `CREATE TABLE misc (
+      label VARCHAR2(50) PRIMARY KEY,
+      t_val VARCHAR2(4000),
+      n_val NUMBER(10),
+      dec_val NUMBER(12,2),
+      ts_val TIMESTAMP,
+      bin_val RAW(2000),
+      b_val NUMBER(1)
+    )`,
+  dropTypes: 'DROP TABLE misc',
+  emptyStringIsNull: true,
 });

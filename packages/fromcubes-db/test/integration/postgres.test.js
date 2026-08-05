@@ -39,4 +39,14 @@ runContract({
       age INT
     )`,
   dropTable: 'DROP TABLE IF EXISTS users',
+  createTypes: `CREATE TABLE misc (
+      label VARCHAR(50) PRIMARY KEY,
+      t_val TEXT,
+      n_val INT,
+      dec_val NUMERIC(12,2),
+      ts_val TIMESTAMP,
+      bin_val BYTEA,
+      b_val BOOLEAN
+    )`,
+  dropTypes: 'DROP TABLE IF EXISTS misc',
 });

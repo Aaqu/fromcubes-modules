@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { ManagedPool } = require('../../lib/pool.js');
-const { UniqueViolationError, PoolClosedError } = require('../../lib/errors.js');
+const { DbError, UniqueViolationError, PoolClosedError } = require('../../lib/errors.js');
 
 /**
  * Reads a column whatever case the server reported it in. A key lookup rather
@@ -26,6 +26,15 @@ function col(row, name) {
  * @param {() => Promise<void>} spec.stop
  * @param {string} spec.createTable
  * @param {string} spec.dropTable
+ * @param {boolean} [spec.reportsInsertId]  true for the drivers that hand back
+ *   a generated key at all — mysql2 and node:sqlite. Everywhere else the field
+ *   must simply be absent.
+ * @param {string} spec.createTypes  a `misc` table: label, n_val, dec_val,
+ *   ts_val, bin_val. The column types are the product's own; the values that go
+ *   in and come out are not allowed to differ.
+ * @param {string} spec.dropTypes
+ * @param {boolean} [spec.emptyStringIsNull]  Oracle stores '' as NULL. Nothing
+ *   we can fix, so it is pinned here rather than discovered in a flow.
  */
 export function runContract(spec) {
   // spec.name lets a product that reuses a dialect (MariaDB on mysql,
@@ -39,6 +48,8 @@ export function runContract(spec) {
       pool = new ManagedPool({ dialect: spec.dialect, ...config });
       await pool.query(spec.dropTable, {}).catch(() => {});
       await pool.query(spec.createTable, {});
+      await pool.query(spec.dropTypes, {}).catch(() => {});
+      await pool.query(spec.createTypes, {});
     });
 
     afterAll(async () => {
@@ -156,6 +167,38 @@ export function runContract(spec) {
       expect(deleted.rowCount).toBe(2);
     });
 
+    it('reports a generated key only for a statement that inserts', async () => {
+      await pool.query(clear, {});
+      const inserted = await pool.query(insert, { name: 'keyed', full: 'keyed', age: 1 });
+
+      const read = await pool.query('SELECT id FROM users WHERE name = :name', { name: 'keyed' });
+      const id = Number(col(read.rows[0], 'id'));
+
+      if (spec.reportsInsertId) {
+        // The key of the row this very statement wrote, not merely some number.
+        expect(Number(inserted.insertId)).toBe(id);
+      } else {
+        expect(inserted.insertId).toBeUndefined();
+      }
+
+      // What the adapters filter: MySQL answers 0 for an UPDATE, and SQLite
+      // keeps reporting the id from the INSERT above. A plausible wrong number
+      // is worse than no number, so the field has to be gone entirely.
+      const updated = await pool.query('UPDATE users SET age = :age WHERE name = :name', {
+        age: 2,
+        name: 'keyed',
+      });
+      expect(updated.rowCount).toBe(1);
+      expect(updated.insertId).toBeUndefined();
+
+      const selected = await pool.query('SELECT name FROM users', {});
+      expect(selected.insertId).toBeUndefined();
+
+      const deleted = await pool.query('DELETE FROM users WHERE name = :name', { name: 'keyed' });
+      expect(deleted.rowCount).toBe(1);
+      expect(deleted.insertId).toBeUndefined();
+    });
+
     it('maps a unique violation to one error type', async () => {
       await pool.query(clear, {});
       await pool.query(insert, { name: 'once', full: 'once', age: 1 });
@@ -173,6 +216,196 @@ export function runContract(spec) {
 
       const read = await pool.query('SELECT name FROM users', {});
       expect(read.rows).toHaveLength(40);
+    });
+
+    it('binds a LIKE pattern as a value', async () => {
+      await pool.query(clear, {});
+      for (const name of ['ann', 'bob']) {
+        await pool.query(insert, { name, full: name, age: 1 });
+      }
+
+      const read = await pool.query('SELECT name FROM users WHERE name LIKE :pattern', {
+        pattern: '%nn%',
+      });
+      expect(read.rows).toHaveLength(1);
+      expect(col(read.rows[0], 'name')).toBe('ann');
+    });
+
+    it('treats a wildcard inside a value as text under =', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: '%', full: '%', age: 1 });
+      await pool.query(insert, { name: 'ann', full: 'ann', age: 1 });
+
+      const read = await pool.query('SELECT name FROM users WHERE name = :name', { name: '%' });
+      expect(read.rows).toHaveLength(1);
+      expect(col(read.rows[0], 'name')).toBe('%');
+    });
+
+    it('expands a wide spread list', async () => {
+      await pool.query(clear, {});
+      const names = Array.from({ length: 200 }, (_, i) => `n${i}`);
+      for (const name of names) await pool.query(insert, { name, full: name, age: 1 });
+
+      // 200 placeholders in one IN list: under Oracle's 1000-element limit and
+      // SQL Server's 2100 parameters, which is the point of choosing 200.
+      const read = await pool.query('SELECT name FROM users WHERE name IN (:...names)', { names });
+      expect(read.rows).toHaveLength(200);
+    });
+
+    it('keeps an empty string distinct from null — except on Oracle', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'empty', full: '', age: 1 });
+
+      const read = await pool.query('SELECT full_name FROM users WHERE name = :name', {
+        name: 'empty',
+      });
+      const value = col(read.rows[0], 'full_name');
+
+      if (spec.emptyStringIsNull) expect(value).toBeNull();
+      else expect(value).toBe('');
+    });
+
+    it('binds integer bounds and zero', async () => {
+      await pool.query(clear, {});
+      const cases = [
+        ['zero', 0],
+        ['low', -2147483648],
+        ['high', 2147483647],
+      ];
+      for (const [name, age] of cases) await pool.query(insert, { name, full: name, age });
+
+      for (const [name, age] of cases) {
+        const read = await pool.query('SELECT age FROM users WHERE name = :name', { name });
+        expect(Number(col(read.rows[0], 'age'))).toBe(age);
+      }
+    });
+
+    describe('value types', () => {
+      const insertMisc = `INSERT INTO misc (label, t_val, n_val, dec_val, ts_val, bin_val, b_val)
+        VALUES (:label, :t, :n, :dec, :ts, :bin, :b)`;
+      const clearMisc = 'DELETE FROM misc';
+      const when = new Date('2026-08-04T10:00:00.000Z');
+      const bytes = Buffer.from([0, 1, 2, 127, 128, 254, 255, 65]);
+      const defaults = { t: 'x', n: 1, dec: 1, ts: when, bin: bytes, b: false };
+
+      /** Drivers report a timestamp as a Date; node:sqlite as the ISO text it stored. */
+      function epochOf(value) {
+        return value instanceof Date ? value.getTime() : new Date(String(value)).getTime();
+      }
+
+      it('round-trips a long multi-byte string', async () => {
+        await pool.query(clearMisc, {});
+        // 800 characters, 1500 bytes in UTF-8 — inside Oracle's 4000-byte
+        // VARCHAR2 and well past anything a VARCHAR(200) column would take.
+        const long = 'ą'.repeat(300) + 'x'.repeat(300) + '漢'.repeat(200);
+
+        await pool.query(insertMisc, { ...defaults, label: 'long', t: long });
+        const read = await pool.query('SELECT t_val FROM misc WHERE label = :label', {
+          label: 'long',
+        });
+
+        expect(col(read.rows[0], 't_val')).toBe(long);
+      });
+
+      it('round-trips a Date without shifting it', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'ts' });
+
+        const read = await pool.query('SELECT ts_val FROM misc WHERE label = :label', {
+          label: 'ts',
+        });
+        expect(epochOf(col(read.rows[0], 'ts_val'))).toBe(when.getTime());
+      });
+
+      it('round-trips binary data byte for byte', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'bin' });
+
+        const read = await pool.query('SELECT bin_val FROM misc WHERE label = :label', {
+          label: 'bin',
+        });
+        const value = col(read.rows[0], 'bin_val');
+        expect(Buffer.from(value).equals(bytes)).toBe(true);
+      });
+
+      it('round-trips a decimal, whatever type the driver reports it as', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'dec', dec: 1234.56 });
+
+        const read = await pool.query('SELECT dec_val FROM misc WHERE label = :label', {
+          label: 'dec',
+        });
+        // pg and mysql2 hand back a string for exact numerics so no precision is
+        // lost on the way. Number() is the flow's problem, not a bug here.
+        expect(Number(col(read.rows[0], 'dec_val'))).toBe(1234.56);
+      });
+
+      it('round-trips a boolean, however the product spells one', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'yes', b: true });
+        await pool.query(insertMisc, { ...defaults, label: 'no', b: false });
+
+        const read = await pool.query(
+          'SELECT label, b_val FROM misc WHERE label IN (:...labels) ORDER BY label',
+          { labels: ['no', 'yes'] },
+        );
+        // BOOLEAN on Postgres, BIT on SQL Server, a small number everywhere
+        // else — the truth of it has to survive whichever it is.
+        expect(Boolean(col(read.rows[0], 'b_val'))).toBe(false);
+        expect(Boolean(col(read.rows[1], 'b_val'))).toBe(true);
+      });
+    });
+
+    it('commits each statement on its own — no transaction spans two queries', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'committed', full: 'committed', age: 1 });
+
+      // A second pool is a second connection: it can only see what was committed.
+      const other = new ManagedPool({
+        dialect: spec.dialect,
+        ...(await spec.start()),
+        poolMax: 2,
+      });
+      try {
+        const read = await other.query('SELECT name FROM users WHERE name = :name', {
+          name: 'committed',
+        });
+        expect(read.rows).toHaveLength(1);
+      } finally {
+        await other.close();
+      }
+    });
+
+    it('stays usable after a statement the server rejects', async () => {
+      await expect(pool.query('SELECT * FROM no_such_table_here', {})).rejects.toBeInstanceOf(
+        DbError,
+      );
+
+      const read = await pool.query('SELECT name FROM users', {});
+      expect(Array.isArray(read.rows)).toBe(true);
+    });
+
+    it('binds undefined as null only when the connection says so', async () => {
+      await pool.query(clear, {});
+      await expect(
+        pool.query(insert, { name: 'u', full: undefined, age: 1 }),
+      ).rejects.toBeInstanceOf(DbError);
+
+      const lenient = new ManagedPool({
+        dialect: spec.dialect,
+        ...(await spec.start()),
+        poolMax: 2,
+        undefinedAsNull: true,
+      });
+      try {
+        await lenient.query(insert, { name: 'u', full: undefined, age: 1 });
+        const read = await lenient.query('SELECT full_name FROM users WHERE name = :name', {
+          name: 'u',
+        });
+        expect(col(read.rows[0], 'full_name')).toBeNull();
+      } finally {
+        await lenient.close();
+      }
     });
 
     it('closes without leaking sessions and refuses further work', async () => {
