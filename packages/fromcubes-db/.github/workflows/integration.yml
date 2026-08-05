@@ -1,0 +1,52 @@
+name: Integration
+
+# The real databases, in Docker, through testcontainers. Every push and pull
+# request: the contract suite is what says a query behaves the same on all seven
+# products, and a claim nobody runs before merging is not a claim.
+#
+# Runs on the self-hosted runner. Its image cache is the whole point — a warm
+# MySQL suite finishes in seconds where a cold runner spends minutes pulling.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    strategy:
+      # One job per database rather than one job running all of them: a red
+      # MySQL must not hide a red Oracle, and two heavy servers at once is what
+      # the runner's memory has to survive.
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        suite:
+          - postgres
+          - cockroach
+          - mysql
+          - mariadb
+          - mssql
+          - oracle
+          - sqlite
+          - load
+          - flow
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --project integration test/integration/${{ matrix.suite }}.test.js
+      # Ryuk is left enabled on purpose. A cloud runner is destroyed after the
+      # job and needs no reaper; this machine lives on, so a container a killed
+      # job leaked has to be cleaned up by something.
