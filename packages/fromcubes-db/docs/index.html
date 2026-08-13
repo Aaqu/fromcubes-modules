@@ -712,7 +712,9 @@ npm install @aaqu/fromcubes-portal-db</code></pre>
             </p>
             <p>
               The user and password go into Node-RED's encrypted credential file, never the flow file, so an exported
-              flow carries no secrets.
+              flow carries no secrets. If the login only exists on the machine that will run the flow, switch either of
+              them to <strong>environment variable</strong> and name it instead — see
+              <a href="#connection-settings-login">User and password</a>.
             </p>
           </div>
         </li>
@@ -1078,6 +1080,27 @@ LIMIT :limit OFFSET :offset</code></pre>
           against that. On SQL Server the equivalent is leaving <strong>Trust the server certificate</strong> unticked.
         </p>
       </div>
+
+      <h3 id="connection-settings-login">User and password</h3>
+      <p>
+        Each of the two is either a <strong>value</strong> — kept in Node-RED's encrypted credential file, outside the
+        flow file, so an exported flow carries no secret — or the name of an <strong>environment variable</strong>, read
+        when the node starts. Pick the source next to the field; when it is a variable, you type the name, not the
+        value.
+      </p>
+      <p>
+        The variable is for a flow built before the login it will use exists: an image that ships to a device
+        provisioned with its own password, handed to the container through <code>--env-file</code>. The <em>name</em> is
+        a normal setting and does travel in an exported flow; the value never does, because it belongs to the device
+        rather than to the flow.
+      </p>
+      <p>
+        Names are resolved the way every other environment reference in Node-RED is, so a variable set on the group or
+        the enclosing flow is found before the process one. If it is unset when the node starts, the node stops there —
+        an error, a red status and no pool — instead of connecting with an empty password and failing later in the
+        server's own words. The two are independent: a fixed user with the password from the environment is the usual
+        pairing.
+      </p>
 
       <h3>On the canvas</h3>
       <p>

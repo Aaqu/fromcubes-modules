@@ -72,6 +72,73 @@ describe('fromcubes-db-connection', () => {
   });
 });
 
+describe('fromcubes-db-connection — login from the environment', () => {
+  const VARS = ['FROMCUBES_TEST_USER', 'FROMCUBES_TEST_PASSWORD'];
+  afterEach(() => {
+    for (const name of VARS) delete process.env[name];
+  });
+
+  it('reads the user and the password from environment variables', async () => {
+    process.env.FROMCUBES_TEST_USER = 'device';
+    process.env.FROMCUBES_TEST_PASSWORD = 's3cret';
+
+    await helper.load(connectionNode, [
+      {
+        ...UNREACHABLE,
+        userSource: 'env',
+        userEnv: 'FROMCUBES_TEST_USER',
+        passwordSource: 'env',
+        passwordEnv: 'FROMCUBES_TEST_PASSWORD',
+      },
+    ]);
+    const config = helper.getNode('c1').pool.config;
+
+    expect(config.user).toBe('device');
+    expect(config.password).toBe('s3cret');
+  });
+
+  it('takes each source on its own, so a stored user can meet an environment password', async () => {
+    process.env.FROMCUBES_TEST_PASSWORD = 's3cret';
+
+    await helper.load(
+      connectionNode,
+      [{ ...UNREACHABLE, passwordSource: 'env', passwordEnv: 'FROMCUBES_TEST_PASSWORD' }],
+      { c1: { user: 'app', password: 'ignored' } },
+    );
+    const config = helper.getNode('c1').pool.config;
+
+    expect(config.user).toBe('app');
+    expect(config.password).toBe('s3cret');
+  });
+
+  it('builds no pool when the variable is not set', async () => {
+    await helper.load(connectionNode, [
+      { ...UNREACHABLE, passwordSource: 'env', passwordEnv: 'FROMCUBES_TEST_PASSWORD' },
+    ]);
+    const node = helper.getNode('c1');
+
+    expect(node.pool).toBeUndefined();
+    // The message has to name the variable: on the device that is the only
+    // clue to which one the operator forgot to pass in.
+    expect(node.error.args.map((call) => String(call[0])).join('\n')).toContain(
+      'FROMCUBES_TEST_PASSWORD',
+    );
+  });
+
+  it('builds no pool when the source is env but no variable is named', async () => {
+    await helper.load(connectionNode, [{ ...UNREACHABLE, userSource: 'env', userEnv: '' }]);
+    expect(helper.getNode('c1').pool).toBeUndefined();
+  });
+
+  it('still takes the stored credentials when no source is configured', async () => {
+    await helper.load(connectionNode, [UNREACHABLE], { c1: { user: 'app', password: 'pw' } });
+    const config = helper.getNode('c1').pool.config;
+
+    expect(config.user).toBe('app');
+    expect(config.password).toBe('pw');
+  });
+});
+
 describe('fromcubes-db-connection — per-dialect settings', () => {
   const configFor = async (props) => {
     await helper.load(connectionNode, [{ ...UNREACHABLE, ...props }]);

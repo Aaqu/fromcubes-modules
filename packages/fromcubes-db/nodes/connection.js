@@ -62,13 +62,55 @@ module.exports = function (RED) {
 
     const credentials = node.credentials || {};
 
+    /**
+     * User and password normally come from the encrypted credentials, which is
+     * where a secret belongs and why it never appears in an exported flow. A
+     * flow built into an image has nothing to type in, though — the device's
+     * password does not exist until it is provisioned — so either field can
+     * instead name an environment variable.
+     *
+     * Read through evaluateNodeProperty rather than process.env, so a variable
+     * set on the group or the flow counts exactly as it does everywhere else in
+     * Node-RED. An unset variable stops the node here rather than building a
+     * pool that would fail on the first query, far away from the cause; an
+     * unset one reads back as '', which is why empty counts as missing.
+     */
+    function resolveSecret(label, source, envName, fallback) {
+      if (source !== 'env') return fallback;
+      const name = String(envName || '').trim();
+      if (name === '') {
+        throw new Error(`${label} is set to read an environment variable, but none is named`);
+      }
+      const value = RED.util.evaluateNodeProperty(name, 'env', node);
+      if (value === undefined || value === null || value === '') {
+        throw new Error(`${label}: environment variable ${name} is not set`);
+      }
+      return value;
+    }
+
+    let user;
+    let password;
+    try {
+      user = resolveSecret('User', config.userSource, config.userEnv, credentials.user);
+      password = resolveSecret(
+        'Password',
+        config.passwordSource,
+        config.passwordEnv,
+        credentials.password,
+      );
+    } catch (err) {
+      node.status({ fill: 'red', shape: 'ring', text: err.message });
+      node.error(err.message);
+      return;
+    }
+
     node.pool = new ManagedPool({
       dialect: config.dialect,
       host: config.host,
       port: config.port === '' || config.port === undefined ? undefined : Number(config.port),
       database: config.database,
-      user: credentials.user,
-      password: credentials.password,
+      user,
+      password,
       poolMin: config.poolMin,
       poolMax: config.poolMax,
       idleTimeoutMs: config.idleTimeoutMs,

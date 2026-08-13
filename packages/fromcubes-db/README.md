@@ -68,7 +68,9 @@ WHERE tenant_id = :tenant
 | `status`  | `active` (string)              |
 
 The parameter rows are normal Node-RED typedInputs — `msg`, `flow`, `global`, `env`, JSONata,
-or a literal.
+or a literal. The connection's user and password are not typedInputs, because a credential is
+stored encrypted and outside the flow file; they take an environment variable through a source
+picker of their own — see [User and password](#user-and-password).
 
 Result lands on `msg.payload` (configurable), with `msg.rowCount` alongside.
 
@@ -157,6 +159,30 @@ expecting you to know each driver's config shape.
 | SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
 | Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
 | SQLite     | database file (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |
+
+### User and password
+
+Each is either a **value** — kept in Node-RED's encrypted credentials, outside the flow file, so
+an exported flow never carries it — or the name of an **environment variable**, read when the
+node starts:
+
+| Source                 | What you type            | Where it lives                |
+| ---------------------- | ------------------------ | ----------------------------- |
+| `value` (default)      | the user / the password  | encrypted credentials file    |
+| `environment variable` | `POSTGRES_PASSWORD`      | the process, group or flow env |
+
+The variable is for a flow built before the login it will use exists — an image that ships to a
+device provisioned with its own password, handed to the container through `--env-file`. The
+variable *name* is a normal setting and does travel in an exported flow; the value never does,
+because it is the device's rather than the flow's.
+
+The name is resolved the way every other environment reference in Node-RED is, so a variable set
+on the group or the enclosing flow is found before the process one. Unset when the node starts is
+a hard stop: the node logs an error, shows red, and no pool is built — a login that is silently
+`undefined` would otherwise surface much later as the server's own authentication failure.
+
+The two sources are independent; a fixed user with the password from the environment is the usual
+pairing. Leaving both alone is what every existing flow does, and it behaves as it always has.
 
 **Advanced** stays as the escape hatch: JSON in the shape the driver's own documentation uses,
 merged key by key over the fields above. Adding one option does not discard the rest.

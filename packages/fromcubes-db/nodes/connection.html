@@ -88,6 +88,26 @@
           },
         },
 
+        // Where the login comes from. 'cred' is the stored credential, which is
+        // what every flow saved before these fields existed has; 'env' names an
+        // environment variable, for an image built before the device it runs on
+        // has a password. The name is a normal property — only the secret is a
+        // credential, and a variable name is not a secret.
+        userSource: { value: 'cred' },
+        userEnv: {
+          value: '',
+          validate: function (v) {
+            return this.userSource !== 'env' || (v || '').trim() !== '';
+          },
+        },
+        passwordSource: { value: 'cred' },
+        passwordEnv: {
+          value: '',
+          validate: function (v) {
+            return this.passwordSource !== 'env' || (v || '').trim() !== '';
+          },
+        },
+
         // pool and timeouts
         poolMin: { value: 0, validate: RED.validators.number(true) },
         poolMax: { value: 10, validate: RED.validators.number(true) },
@@ -192,6 +212,15 @@
           $('#fromcubes-db-descriptor-fields').toggle(descriptor);
           // A local file has no login.
           $('#fromcubes-db-credentials').toggle(!file);
+          // Each of the two logins shows either its value or the name of the
+          // environment variable it is read from, never both.
+          const userEnv = $('#node-config-input-userSource').val() === 'env';
+          const passwordEnv = $('#node-config-input-passwordSource').val() === 'env';
+          $('#fromcubes-db-user-value').toggle(!userEnv);
+          $('#fromcubes-db-user-env').toggle(userEnv);
+          $('#fromcubes-db-password-value').toggle(!passwordEnv);
+          $('#fromcubes-db-password-env').toggle(passwordEnv);
+          $('#fromcubes-db-env-tip').toggle(userEnv || passwordEnv);
           $('#fromcubes-db-my-verify').toggle($('#node-config-input-mySsl').is(':checked'));
 
           $('#fromcubes-db-database-label').text(
@@ -218,6 +247,8 @@
           refresh();
         });
 
+        $('#node-config-input-userSource').on('change', refresh);
+        $('#node-config-input-passwordSource').on('change', refresh);
         $('#node-config-input-oraMode').on('change', refresh);
         $('#node-config-input-oraIdentifier').on('change', refresh);
         $('#node-config-input-pgSsl').on('change', refresh);
@@ -275,12 +306,42 @@
 
   <div id="fromcubes-db-credentials">
     <div class="form-row">
-      <label for="node-config-input-user"><i class="fa fa-user"></i> User</label>
+      <label for="node-config-input-userSource"><i class="fa fa-user"></i> User</label>
+      <select id="node-config-input-userSource" style="width: 200px">
+        <option value="cred">value</option>
+        <option value="env">environment variable</option>
+      </select>
+    </div>
+    <div class="form-row" id="fromcubes-db-user-value">
+      <label for="node-config-input-user">&nbsp;</label>
       <input type="text" id="node-config-input-user" />
     </div>
+    <div class="form-row" id="fromcubes-db-user-env" style="display: none">
+      <label for="node-config-input-userEnv">&nbsp;</label>
+      <input type="text" id="node-config-input-userEnv" placeholder="POSTGRES_USER" />
+    </div>
+
     <div class="form-row">
-      <label for="node-config-input-password"><i class="fa fa-lock"></i> Password</label>
+      <label for="node-config-input-passwordSource"><i class="fa fa-lock"></i> Password</label>
+      <select id="node-config-input-passwordSource" style="width: 200px">
+        <option value="cred">value</option>
+        <option value="env">environment variable</option>
+      </select>
+    </div>
+    <div class="form-row" id="fromcubes-db-password-value">
+      <label for="node-config-input-password">&nbsp;</label>
       <input type="password" id="node-config-input-password" />
+    </div>
+    <div class="form-row" id="fromcubes-db-password-env" style="display: none">
+      <label for="node-config-input-passwordEnv">&nbsp;</label>
+      <input type="text" id="node-config-input-passwordEnv" placeholder="POSTGRES_PASSWORD" />
+    </div>
+    <div class="form-row" id="fromcubes-db-env-tip" style="display: none">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        The name of a variable, not its value — read when the node starts, so the flow can ship before the password
+        exists. Unset at start means the connection does not open.
+      </span>
     </div>
   </div>
 
@@ -547,5 +608,21 @@
     <dd>JSON merged into the driver configuration for anything no field covers. It wins over the fields above.</dd>
   </dl>
 
-  <p>The user and password are stored encrypted, outside the flow file.</p>
+  <h3>User and password</h3>
+  <p>
+    Each of the two is either a <b>value</b> — stored encrypted, outside the flow file, so it never travels in an
+    exported flow — or the name of an <b>environment variable</b>, read when the node starts.
+  </p>
+  <p>
+    The variable is for a flow that is built before the login it will use exists: an image that ships to a device
+    provisioned with its own password, given to the container through <code>--env-file</code>. Set the source to
+    environment variable and type the <em>name</em>, e.g. <code>POSTGRES_PASSWORD</code> — the name is a normal setting,
+    only the value stays a secret, and the secret is then the device's, not the flow's.
+  </p>
+  <p>
+    Resolved the way every other environment reference in Node-RED is, so a variable set on the group or the flow is
+    found before the process one. If it is unset when the node starts, the node fails there: an error, a red status, and
+    no pool — rather than a connection that would fail on the first query with the server's own wording.
+  </p>
+  <p>The two are independent: a fixed user with the password from the environment is the usual pairing.</p>
 </script>
