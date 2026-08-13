@@ -18,8 +18,30 @@
 
 <script type="text/javascript">
   (function () {
-    // Kept in step with lib/params.js.
+    // Kept in step with lib/params.js. These are the plain JS checks, and they
+    // stay in the picker for good: every deployed flow has one of these eight
+    // words saved in it, and dropping one would change what that flow means.
     const PARAM_TYPES = ['auto', 'string', 'number', 'integer', 'boolean', 'date', 'json', 'buffer'];
+
+    // Column types per product, fetched once each from the admin endpoint so
+    // that lib/sql/types.js stays the only list. Keyed by product id.
+    const columnTypes = {};
+
+    function loadColumnTypes(product) {
+      if (!product) return Promise.resolve([]);
+      if (columnTypes[product]) return Promise.resolve(columnTypes[product]);
+      return $.getJSON('fromcubes-db/types/' + encodeURIComponent(product))
+        .then(function (types) {
+          columnTypes[product] = types;
+          return types;
+        })
+        .catch(function () {
+          // An older runtime, or a product it does not know: the generic types
+          // still work, so the dialog carries on without the native ones.
+          columnTypes[product] = [];
+          return [];
+        });
+    }
 
     // ---------------------------------------------------------------------
     // The database a query runs against is written above the node, so a node
@@ -188,6 +210,73 @@
           value: node.sql || '',
         });
 
+        // --- parameter type picker -------------------------------------
+        // The list of column types depends on the connection, so it is built
+        // from the product the connection node carries and rebuilt when that
+        // connection changes.
+
+        function selectedProduct() {
+          const id = $('#node-input-connection').val();
+          const conn = id ? RED.nodes.node(id) : null;
+          return conn && conn.dialect ? conn.dialect : '';
+        }
+
+        function typeMeta(name) {
+          const types = columnTypes[selectedProduct()] || [];
+          for (let i = 0; i < types.length; i++) if (types[i].name === name) return types[i];
+          return null;
+        }
+
+        function showArgsFor(as, asArgs) {
+          const meta = typeMeta(as.val());
+          const takesArgs = !!meta && meta.args !== 'none';
+          asArgs.toggle(takesArgs);
+          asArgs.attr('placeholder', meta && meta.args === 'precision' ? 'p,s' : 'n');
+          if (!takesArgs) asArgs.val('');
+        }
+
+        function fillTypePicker(as, asArgs, selected) {
+          as.empty();
+          const generic = $('<optgroup/>', { label: 'generic' }).appendTo(as);
+          PARAM_TYPES.forEach(function (t) {
+            generic.append($('<option/>', { value: t }).text(t));
+          });
+
+          const product = selectedProduct();
+          return loadColumnTypes(product).then(function (types) {
+            const groups = {};
+            types.forEach(function (t) {
+              if (!groups[t.category]) {
+                groups[t.category] = $('<optgroup/>', { label: t.category }).appendTo(as);
+              }
+              const suffix = t.args === 'none' ? '' : t.args === 'precision' ? '(p,s)' : '(n)';
+              groups[t.category].append($('<option/>', { value: t.name }).text(t.name + suffix));
+            });
+
+            as.val(selected);
+            // A type this product does not have — an older flow, or the
+            // connection was just switched to another database. Keeping it
+            // selected beats turning it into 'auto' behind the user's back.
+            if (as.val() === null) {
+              $('<optgroup/>', { label: 'not in ' + (product || 'this database') })
+                .append($('<option/>', { value: selected }).text(selected))
+                .appendTo(as);
+              as.val(selected);
+            }
+            showArgsFor(as, asArgs);
+          });
+        }
+
+        $('#node-input-connection').on('change', function () {
+          $('#node-input-params-container')
+            .editableList('items')
+            .each(function () {
+              const row = $(this);
+              const as = row.find('.node-input-param-as');
+              fillTypePicker(as, row.find('.node-input-param-as-args'), as.val() || 'auto');
+            });
+        });
+
         const list = $('#node-input-params-container');
         list.css({ 'min-height': '150px', 'min-width': '450px' }).editableList({
           removable: true,
@@ -220,12 +309,26 @@
             const as = $('<select/>', {
               class: 'node-input-param-as',
               title: 'expected type',
-              style: 'width:90px; flex:none;',
+              style: 'width:130px; flex:none;',
             }).appendTo(row);
-            PARAM_TYPES.forEach(function (t) {
-              as.append($('<option/>', { value: t }).text(t));
+
+            // Length or precision for the types that take one: varchar -> 50,
+            // numeric -> 10,2. Kept apart from the name so the picker can stay
+            // a picker rather than a free-text field.
+            const asArgs = $('<input/>', {
+              class: 'node-input-param-as-args',
+              type: 'text',
+              placeholder: 'n',
+              title: 'length or precision',
+              style: 'width:60px; flex:none;',
+            })
+              .appendTo(row)
+              .val(data.asArgs || '');
+
+            fillTypePicker(as, asArgs, data.as || 'auto');
+            as.on('change', function () {
+              showArgsFor(as, asArgs);
             });
-            as.val(data.as || 'auto');
 
             name.on('change keyup', updateHint);
           },
@@ -287,6 +390,7 @@
               type: value.typedInput('type'),
               value: value.typedInput('value'),
               as: row.find('.node-input-param-as').val() || 'auto',
+              asArgs: (row.find('.node-input-param-as-args').val() || '').trim(),
             });
           });
         node.params = params;
@@ -433,6 +537,33 @@
   <p>
     For a spread parameter the check runs on every element, so
     <code>IN (:...ids)</code> declared as <code>integer</code> rejects the whole message if one id is junk.
+  </p>
+
+  <h3>Column types</h3>
+  <p>
+    Below the generic types the select lists the column types of the database this node's connection points at, with a
+    field beside it for the length or precision. The value is then checked against that type as the product defines it.
+    The declaration is read before binding and never reaches the SQL text.
+  </p>
+  <p>
+    Each product's own rules apply, which is the reason to pick one:
+    <code>varchar(50)</code> is 50 characters on PostgreSQL, MySQL, MariaDB and CockroachDB, but 50 <b>bytes</b> on SQL
+    Server — <code>'ółć'</code> is six of them. Oracle counts bytes too, unless the length says
+    <code>varchar2(50 char)</code>. <code>tinyint</code> is 0…255 on SQL Server and −128…127 on MySQL.
+  </p>
+  <p>
+    Beyond length it checks integer ranges, decimal digit budgets, date ranges — <code>datetime</code> on SQL Server
+    starts in 1753 and MySQL's <code>TIMESTAMP</code> stops in 2038 — and the shapes of <code>uuid</code>,
+    <code>inet</code>, <code>macaddr</code> and <code>bit</code>.
+  </p>
+  <p>
+    Numbers too large for a JavaScript double are kept exactly: a BigInt stays a BigInt and a numeric string stays a
+    string, so a 19-digit id reaches the database as the id you sent rather than as the one
+    <code>Number()</code> rounds it to.
+  </p>
+  <p>
+    SQLite accepts <code>VARCHAR(5)</code> and then stores anything at all in it. The length check there is this node's,
+    not the database's.
   </p>
 
   <p>

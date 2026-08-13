@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { ManagedPool } = require('../../lib/pool.js');
 const { DbError, UniqueViolationError, PoolClosedError } = require('../../lib/errors.js');
+const { typesFor } = require('../../lib/sql/types.js');
 
 /**
  * Reads a column whatever case the server reported it in. A key lookup rather
@@ -354,6 +355,127 @@ export function runContract(spec) {
         expect(Boolean(col(read.rows[0], 'b_val'))).toBe(false);
         expect(Boolean(col(read.rows[1], 'b_val'))).toBe(true);
       });
+    });
+
+    describe('the column type catalogue', () => {
+      // lib/sql/types.js is written from documentation, and documentation is
+      // not the server. Every type it offers gets a column of its own here, so
+      // a name that does not exist fails as a test rather than as an error in
+      // somebody's flow.
+      const types = typesFor(spec.dialect);
+
+      // Types the server we test against does not have yet. Each one is real,
+      // just newer than the container, so it stays in the catalogue.
+      const NEWER_THAN_THE_CONTAINER = {
+        mssql: ['json', 'vector'], // SQL Server 2025; the container is 2022
+      };
+      const skipped = NEWER_THAN_THE_CONTAINER[spec.dialect] || [];
+
+      // MySQL's ENUM and SET are the only types whose declaration needs more
+      // than a size.
+      const DECLARATION = {
+        mysql: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+        mariadb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+      };
+
+      function declarationFor(name) {
+        const override = (DECLARATION[spec.dialect] || {})[name];
+        if (override) return override;
+        const type = types[name];
+        if (type.args === 'length') return `${name}(10)`;
+        // Fractional-second precision is written inside the name on some
+        // products (`time(3) with time zone`), so the bare type is the only
+        // spelling that is portable — and precision is not what is under test.
+        if (type.args === 'precision' && type.category === 'number') {
+          return type.maxScale === undefined ? `${name}(10)` : `${name}(10,2)`;
+        }
+        return name;
+      }
+
+      const names = Object.keys(types).filter((name) => !skipped.includes(name));
+
+      it(`names ${names.length} types the server accepts`, async () => {
+        const rejected = [];
+        for (const name of names) {
+          const table = `types_probe_${name.replace(/[^a-z0-9]/g, '_')}`;
+          await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+          try {
+            await pool.query(`CREATE TABLE ${table} (c ${declarationFor(name)})`, {});
+          } catch (err) {
+            rejected.push(`${name}: ${err.message}`);
+          } finally {
+            await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+          }
+        }
+        expect(rejected).toEqual([]);
+      });
+
+      if (skipped.length) {
+        it.skip(`skips ${skipped.join(', ')} — newer than the container`, () => {});
+      }
+
+      if (spec.measureUndocumentedLimits) {
+        // CockroachDB documents no maximum for STRING(n) or DECIMAL(p), so the
+        // catalogue carries none. Rather than guess one, ask the server: if a
+        // limit does exist, this is where it gets found, and the catalogue can
+        // then record it as measured.
+        async function largestAccepted(declaration, hi) {
+          let low = 1;
+          let high = hi;
+          const accepts = async (n) => {
+            const table = 'types_limit_probe';
+            await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+            try {
+              await pool.query(`CREATE TABLE ${table} (c ${declaration(n)})`, {});
+              return true;
+            } catch {
+              return false;
+            } finally {
+              await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+            }
+          };
+          if (await accepts(high)) return high;
+          while (low < high) {
+            const mid = Math.floor((low + high + 1) / 2);
+            if (await accepts(mid)) low = mid;
+            else high = mid - 1;
+          }
+          return low;
+        }
+
+        it('measures the limits nobody documented', async () => {
+          const string = await largestAccepted((n) => `STRING(${n})`, 2 ** 31 - 1);
+          const decimal = await largestAccepted((n) => `DECIMAL(${n})`, 2 ** 31 - 1);
+          console.log(
+            `measured on ${spec.name}: STRING(n) up to ${string}, DECIMAL(p) up to ${decimal}`,
+          );
+
+          // The catalogue may only claim a limit it can back up with this.
+          if (types.varchar.maxLength !== undefined) expect(types.varchar.maxLength).toBe(string);
+          if (types.decimal.maxPrecision !== undefined)
+            expect(types.decimal.maxPrecision).toBe(decimal);
+          expect(string).toBeGreaterThan(0);
+          expect(decimal).toBeGreaterThan(0);
+        }, 120_000);
+
+        it('asks the server where INT8 really stops', async () => {
+          // The reference gives a symmetric range, one short of a Go int64 at
+          // the bottom, and the catalogue follows it. Whether the server agrees
+          // is not something documentation can settle.
+          await pool.query('DROP TABLE int8_edge', {}).catch(() => {});
+          await pool.query('CREATE TABLE int8_edge (v INT8)', {});
+          try {
+            const accepted = await pool
+              .query('INSERT INTO int8_edge (v) VALUES (:v)', { v: '-9223372036854775808' })
+              .then(() => true)
+              .catch(() => false);
+
+            expect(types.int8.min).toBe(accepted ? -9223372036854775808n : -9223372036854775807n);
+          } finally {
+            await pool.query('DROP TABLE int8_edge', {}).catch(() => {});
+          }
+        });
+      }
     });
 
     it('commits each statement on its own — no transaction spans two queries', async () => {

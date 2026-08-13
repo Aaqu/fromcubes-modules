@@ -914,6 +914,86 @@ WHERE id = <span class="bind">:id</span></code></pre>
         <strong>Bind missing parameters as NULL</strong>
         on the connection for the opposite behaviour.
       </p>
+
+      <h3>Column types</h3>
+      <p>
+        Below those six the select also lists the column types of the database this node's connection points at, with a
+        small field beside it for the length or precision: <code>varchar</code> + <code>50</code>,
+        <code>numeric</code> + <code>10,2</code>. The value is then checked against that type as the product defines it.
+        Nothing about the declaration reaches the SQL text — it is read before binding and nowhere else.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Declared</th>
+              <th>On</th>
+              <th>Means</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>varchar(50)</code></td>
+              <td>PostgreSQL, MySQL, MariaDB, CockroachDB</td>
+              <td>50 characters</td>
+            </tr>
+            <tr>
+              <td><code>varchar(50)</code></td>
+              <td>SQL Server</td>
+              <td>50 <strong>bytes</strong> — <code>'ółć'</code> is six of them</td>
+            </tr>
+            <tr>
+              <td><code>nvarchar(50)</code></td>
+              <td>SQL Server</td>
+              <td>50 UTF-16 units</td>
+            </tr>
+            <tr>
+              <td><code>varchar2(50)</code></td>
+              <td>Oracle</td>
+              <td>50 bytes; write <code>varchar2(50 char)</code> for characters</td>
+            </tr>
+            <tr>
+              <td><code>tinyint</code></td>
+              <td>MySQL</td>
+              <td>−128…127, or 0…255 with <code>unsigned</code></td>
+            </tr>
+            <tr>
+              <td><code>tinyint</code></td>
+              <td>SQL Server</td>
+              <td>0…255</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        Length is only the visible half. The same check holds integers to their range, counts the digits a
+        <code>decimal(10,2)</code> has room for, and knows that <code>datetime</code> on SQL Server begins in 1753 while
+        MySQL's <code>TIMESTAMP</code> ends in 2038 — the sort of limit a flow meets years after it was written. Where a
+        type has a shape rather than a size, the shape is what is checked: <code>uuid</code>, <code>inet</code>,
+        <code>macaddr</code>, <code>bit</code>.
+      </p>
+
+      <div class="note">
+        <p>
+          <strong>Big numbers survive.</strong> A JavaScript double carries fifteen reliable digits;
+          <code>bigint</code> holds nineteen and Oracle's <code>NUMBER</code> thirty-eight.
+          <code>Number('9223372036854775807')</code> does not fail — it returns <code>9223372036854776000</code>, and
+          the row lands with an id nobody sent. So a BigInt stays a BigInt and a numeric string stays a string, both of
+          which every driver here binds, and the range check compares in BigInt rather than in doubles.
+        </p>
+      </div>
+
+      <p>
+        SQLite is the one to know about: it accepts <code>VARCHAR(5)</code> and then stores anything at all in it. The
+        length check there is this node's, not the database's — which is the reason it is worth having.
+      </p>
+      <p>
+        <a href="column-types.md">column-types.md</a> lists where each product documents its types and every limit
+        collected from it. The integration suite creates a column of every type in the catalogue on a real server, so a
+        name in the picker is a name the database has.
+      </p>
     </section>
 
     <section id="recipes">

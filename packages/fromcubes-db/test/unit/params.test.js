@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { coerceParam, PARAM_TYPES } = require('../../lib/params.js');
+const { coerceParam, parseTypeSpec, PARAM_TYPES } = require('../../lib/params.js');
 const { ParameterError } = require('../../lib/errors.js');
 
 describe('coerceParam — pass-through', () => {
@@ -141,5 +141,128 @@ describe('coerceParam — arrays for spread parameters', () => {
 
   it('treats an array as the value itself for json', () => {
     expect(coerceParam('tags', ['a', 'b'], 'json')).toEqual(['a', 'b']);
+  });
+});
+
+describe('parseTypeSpec', () => {
+  it('splits a plain type', () => {
+    expect(parseTypeSpec('varchar')).toMatchObject({ name: 'varchar', unsigned: false, isMax: false });
+    expect(parseTypeSpec('  TIMESTAMP  WITH   TIME ZONE ').name).toBe('timestamp with time zone');
+  });
+
+  it('reads a length, a precision and a scale', () => {
+    expect(parseTypeSpec('varchar(50)')).toMatchObject({ name: 'varchar', length: 50 });
+    expect(parseTypeSpec('numeric(10,2)')).toMatchObject({ precision: 10, scale: 2 });
+  });
+
+  it("reads Oracle's length semantics from inside the brackets", () => {
+    expect(parseTypeSpec('varchar2(50 CHAR)')).toMatchObject({ length: 50, charSemantics: 'char' });
+    expect(parseTypeSpec('varchar2(50 byte)')).toMatchObject({ length: 50, charSemantics: 'byte' });
+  });
+
+  it('reads (max) and the unsigned modifier', () => {
+    expect(parseTypeSpec('varchar(max)')).toMatchObject({ name: 'varchar', isMax: true });
+    expect(parseTypeSpec('int unsigned')).toMatchObject({ name: 'int', unsigned: true });
+    expect(parseTypeSpec('tinyint(3) UNSIGNED')).toMatchObject({ name: 'tinyint', unsigned: true });
+  });
+
+  it('rejects what it cannot read', () => {
+    expect(() => parseTypeSpec('varchar(50')).toThrow(/closing bracket/);
+    expect(() => parseTypeSpec('varchar(fifty)')).toThrow(/not a number/);
+    expect(() => parseTypeSpec('numeric(1,2,3)')).toThrow(/at most two arguments/);
+  });
+});
+
+describe('column types — length', () => {
+  // "ółć" is three characters and six UTF-8 bytes. Which of those numbers the
+  // check uses is the difference between a correct varchar(4) and a wrong one.
+  it('counts characters on PostgreSQL and bytes on SQL Server', () => {
+    expect(coerceParam('x', 'ółć', 'varchar(4)', 'postgres')).toBe('ółć');
+    expect(() => coerceParam('x', 'ółć', 'varchar(4)', 'mssql')).toThrow(
+      /expected at most 4 bytes for varchar\(4\), got 6/,
+    );
+  });
+
+  it('counts byte-pairs for nvarchar', () => {
+    expect(coerceParam('x', 'ółć', 'nvarchar(3)', 'mssql')).toBe('ółć');
+    expect(() => coerceParam('x', 'abcd', 'nvarchar(3)', 'mssql')).toThrow(/at most 3 byte-pairs/);
+  });
+
+  it('honours Oracle CHAR semantics over the default byte ones', () => {
+    expect(() => coerceParam('x', 'ółć', 'varchar2(4)', 'oracle')).toThrow(/at most 4 bytes/);
+    expect(coerceParam('x', 'ółć', 'varchar2(4 char)', 'oracle')).toBe('ółć');
+  });
+
+  it('enforces a length SQLite itself would ignore', () => {
+    expect(() => coerceParam('x', 'abcdef', 'varchar(5)', 'sqlite')).toThrow(/at most 5 characters/);
+  });
+
+  it('rejects a declared length the database could not have', () => {
+    expect(() => coerceParam('x', 'a', 'varchar(9000)', 'mssql')).toThrow(
+      /varchar\(9000\) exceeds the maximum of 8000/,
+    );
+  });
+
+  it('allows (max) only where the product has one', () => {
+    expect(coerceParam('x', 'abc', 'varchar(max)', 'mssql')).toBe('abc');
+    expect(() => coerceParam('x', 'abc', 'varchar(max)', 'postgres')).toThrow(/no \(max\) form/);
+  });
+
+  it('measures a buffer in bytes', () => {
+    expect(() => coerceParam('x', Buffer.from('abcdef'), 'varbinary(5)', 'mysql')).toThrow(
+      /at most 5 bytes/,
+    );
+  });
+});
+
+describe('column types — ranges and precision', () => {
+  it('applies the range the product actually has', () => {
+    expect(() => coerceParam('x', 200, 'tinyint', 'mysql')).toThrow(/outside tinyint \(-128 to 127\)/);
+    expect(coerceParam('x', 200, 'tinyint', 'mssql')).toBe(200);
+    expect(coerceParam('x', 200, 'tinyint unsigned', 'mysql')).toBe(200);
+  });
+
+  it('catches an integer beyond what a double can tell apart', () => {
+    expect(() => coerceParam('x', 3e9, 'integer', 'postgres')).toThrow(/outside integer/);
+    expect(coerceParam('x', 2147483647, 'integer', 'postgres')).toBe(2147483647);
+  });
+
+  it('rejects more digits than the precision leaves room for', () => {
+    expect(coerceParam('x', 123.456, 'numeric(5,2)', 'postgres')).toBe(123.456);
+    expect(() => coerceParam('x', 12345.6, 'numeric(5,2)', 'postgres')).toThrow(
+      /needs 5 digits before the point, numeric\(5,2\) allows 3/,
+    );
+  });
+
+  it('holds each product to its own scale limit', () => {
+    expect(coerceParam('x', 1, 'decimal(40,35)', 'mariadb')).toBe(1);
+    expect(() => coerceParam('x', 1, 'decimal(40,35)', 'mysql')).toThrow(/scale of at most 30/);
+  });
+});
+
+describe('column types — the seam with the plain JS types', () => {
+  it('leaves the eight generic names working exactly as before', () => {
+    for (const type of PARAM_TYPES) {
+      expect(coerceParam('x', null, type, 'postgres')).toBeNull();
+    }
+    expect(coerceParam('x', 42, 'string', 'postgres')).toBe('42');
+    expect(coerceParam('x', 'abc', 'auto', 'mssql')).toBe('abc');
+    expect(coerceParam('x', new Uint8Array([1, 2]), 'buffer', 'oracle')).toEqual(Buffer.from([1, 2]));
+  });
+
+  it('names the database when the type is not one of its own', () => {
+    expect(() => coerceParam('x', 1, 'varchar2(10)', 'postgres')).toThrow(
+      /postgres has no type "varchar2\(10\)"/,
+    );
+  });
+
+  it('checks every element of a spread parameter', () => {
+    expect(() => coerceParam('ids', [1, 99999, 3], 'smallint', 'postgres')).toThrow(
+      /Parameter :ids\[1\] — 99999 is outside smallint/,
+    );
+  });
+
+  it('still treats an array as the value itself for a json column', () => {
+    expect(coerceParam('tags', ['a', 'b'], 'jsonb', 'postgres')).toEqual(['a', 'b']);
   });
 });

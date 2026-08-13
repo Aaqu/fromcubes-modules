@@ -2,6 +2,7 @@
 
 const { ManagedPool } = require('../lib/pool');
 const { isProduct, PRODUCTS, PRODUCT_IDS } = require('../lib/sql/dialect');
+const { typesFor } = require('../lib/sql/types');
 const { driverConfigFor } = require('../lib/settings');
 
 module.exports = function (RED) {
@@ -20,6 +21,32 @@ module.exports = function (RED) {
           engine: PRODUCTS[id].engine,
           defaultPort: PRODUCTS[id].defaultPort,
         })),
+      );
+    },
+  );
+
+  // The query node's parameter type picker is built from this, for the same
+  // reason: lib/sql/types.js stays the only place a column type is declared.
+  // Limits are left out — the browser needs the name and what the brackets
+  // hold, and the checking happens on this side anyway.
+  RED.httpAdmin.get(
+    '/fromcubes-db/types/:product',
+    RED.auth.needsPermission('nodes.read'),
+    function (req, res) {
+      if (!isProduct(req.params.product)) {
+        res.status(404).json({ error: `Unknown database: ${req.params.product}` });
+        return;
+      }
+      const types = typesFor(req.params.product);
+      res.json(
+        Object.keys(types)
+          .sort()
+          .map((name) => ({
+            name,
+            category: types[name].category,
+            args: types[name].args,
+            allowsMax: types[name].allowsMax === true,
+          })),
       );
     },
   );

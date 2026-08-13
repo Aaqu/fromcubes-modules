@@ -146,8 +146,11 @@ module.exports = function (RED) {
                     return;
                   }
                   // param.as is the declared SQL-side type, if the user set one.
+                  // The product comes from the connection, so `varchar(50)`
+                  // means 50 characters on PostgreSQL and 50 bytes on SQL
+                  // Server, as each of them defines it.
                   try {
-                    resolve([name, coerceParam(name, value, param.as)]);
+                    resolve([name, coerceParam(name, value, declaredType(param), connection.dialect)]);
                   } catch (coerceErr) {
                     reject(coerceErr);
                   }
@@ -157,6 +160,17 @@ module.exports = function (RED) {
         ),
       ).then((entries) => Object.fromEntries(entries));
     }
+  }
+
+  /**
+   * The dialog keeps the type name and its arguments in two fields, so that the
+   * picker can stay a picker. `varchar` + `50` is the type `varchar(50)`.
+   */
+  function declaredType(param) {
+    const as = param.as;
+    if (!as || as === 'auto') return as;
+    const args = param.asArgs === undefined ? '' : String(param.asArgs).trim();
+    return args === '' ? as : `${as}(${args})`;
   }
 
   function toNumber(value) {

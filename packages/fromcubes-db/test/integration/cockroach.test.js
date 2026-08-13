@@ -13,6 +13,9 @@ let config = null;
 runContract({
   dialect: 'cockroachdb',
   name: 'cockroachdb',
+  // The only product whose reference gives no maximum for STRING(n) or
+  // DECIMAL(p) — see docs/column-types.md. The contract measures them instead.
+  measureUndocumentedLimits: true,
   async start() {
     if (config) return config;
     container = await new GenericContainer('cockroachdb/cockroach:latest-v24.1')

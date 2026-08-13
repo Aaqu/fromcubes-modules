@@ -29,6 +29,7 @@ what the user typed. Never branch on a value.
 ```
 lib/sql/parse.js     :name / :...name, dialect-aware lexis
 lib/sql/compile.js   -> $1 / @p1 / :p1 / ?
+lib/sql/types.js     column types per database, with their limits
 lib/params.js        optional per-parameter type checking
 lib/pool.js          ManagedPool: refcount, drain, backoff, timeouts,
                      admission control (poolMax slots + queueMax waiters)
@@ -61,6 +62,27 @@ timeout can lower it but never raise it. Do not document it as an override.
 UPDATE/DELETE and SQLite's `lastInsertRowid` keeps a stale id from earlier on
 that connection. Both are filtered in the adapter; leaving the field off beats
 handing a flow a plausible wrong number.
+
+**A declared column type is a check, never SQL.** `lib/sql/types.js` exists so
+that `varchar(50)` on a parameter can be checked before binding. It is read in
+`lib/params.js` and nowhere else — no CAST, no type name in the statement.
+`lengthIn` is the field to be careful with: `varchar(50)` is 50 characters on
+PostgreSQL, MySQL, MariaDB and CockroachDB, 50 bytes on SQL Server and Oracle,
+and 50 UTF-16 units for `nvarchar`. A single length function for all of them is
+wrong on four of the seven.
+
+**Never put an exact number through `Number`.** A double carries fifteen
+reliable digits; `bigint` has nineteen, Oracle's `NUMBER` thirty-eight,
+`numeric` a thousand. `Number('9223372036854775807')` returns
+9223372036854776000 and the row lands with an id nobody sent. So a BigInt stays
+a BigInt, a numeric string stays a string, range checks compare in BigInt, and
+digits are counted on the text — including text written with an exponent. The
+approximate types (`real`, `double precision`, `float`) are doubles by
+definition and are the only ones that may go through one.
+
+Limits come from `docs/column-types.md`, and the
+contract suite creates a column of every catalogued type on a real server —
+which is what stops the picker from offering a type the database has not got.
 
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
@@ -156,6 +178,11 @@ changes. A container's log line is not readiness; wait for a real query
 (`test/integration/wait-for-query.js`).
 
 ## Documentation page — keep it current
+
+`docs/column-types.md` is the source material behind `lib/sql/types.js`: where
+each product documents its types, whether that page is complete, and every
+limit collected from it. Change a number in the catalogue and change the row it
+came from, or the next person has no way to tell which one is stale.
 
 The user guide is `docs/index.html`: one self-contained file, served from GitHub
 Pages (Settings → Pages → Deploy from branch → main → /docs). The

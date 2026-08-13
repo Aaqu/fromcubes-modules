@@ -219,6 +219,40 @@ describe.skipIf(!HAS_SQLITE)('a deployed flow against a real SQLite database', (
     expect(errors[0].message).toMatch(/nosuchtable/);
   });
 
+  it('holds a declared column length that SQLite itself would ignore', async () => {
+    // SQLite accepts VARCHAR(5) and then stores anything at all in it. The
+    // check a flow gets here is ours, and it is the same one the same flow
+    // would get on PostgreSQL — which is the point of declaring the type.
+    const file = await freshDatabase();
+    await helper.load(
+      NODES,
+      flow(file, [
+        {
+          id: 'ins',
+          sql: 'INSERT INTO users (name) VALUES (:name)',
+          params: [{ name: 'name', type: 'msg', value: 'payload', as: 'varchar', asArgs: '5' }],
+        },
+        { id: 'all', sql: 'SELECT name FROM users', params: [] },
+      ]),
+    );
+    const ins = helper.getNode('ins');
+    const errors = captureErrors(ins);
+
+    ins.receive({ payload: 'abcdef' });
+    await waitFor(() => errors.length > 0);
+    expect(errors[0].name).toBe('ParameterError');
+    expect(errors[0].message).toMatch(/at most 5 characters/);
+
+    // The short value still goes in, and nothing was written for the long one.
+    const received = nextMessage(helper.getNode('out'));
+    ins.receive({ payload: 'abcde' });
+    await received;
+
+    const read = nextMessage(helper.getNode('out'));
+    helper.getNode('all').receive({});
+    expect((await read).payload).toEqual([{ name: 'abcde' }]);
+  });
+
   it('keeps working across redeploys, holding one pool per deploy', async () => {
     const file = await freshDatabase();
 

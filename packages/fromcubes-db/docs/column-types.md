@@ -1,0 +1,249 @@
+# Column types per database
+
+Where the official type list for each product lives, whether that page is
+complete, and the limits collected from it. This is the source material behind
+`lib/sql/types.js` — every number in the catalogue can be traced back to a row
+here. Pages checked 2026-08-07.
+
+## Sources
+
+| Product | Official type documentation | Complete list? | Limits on that page? |
+| --- | --- | --- | --- |
+| PostgreSQL | <https://www.postgresql.org/docs/current/datatype.html> | yes — Table 8.1, 43 types with aliases | no — sections 8.1–8.17 |
+| CockroachDB | <https://www.cockroachlabs.com/docs/stable/data-types> | yes — 24 types, no alias column | no — one page per type |
+| MySQL | <https://dev.mysql.com/doc/refman/8.4/en/data-types.html> | no — an index; the list is on five sub-pages | no — `storage-requirements.html` |
+| MariaDB | <https://mariadb.com/docs/server/reference/data-types/> | no — an index; the list is on sub-pages | no — one page per type |
+| SQL Server | <https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql> | yes — every system type in 7 categories | no — one page per type; synonyms in `data-type-synonyms-transact-sql` |
+| Oracle | <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/Data-Types.html> | **yes — Table 2-1, codes and limits in one place** | **yes** |
+| SQLite | <https://www.sqlite.org/datatype3.html> | yes — 5 storage classes, 5 affinities | n/a — the engine ignores limits |
+
+Three things follow from that table, and they shape the catalogue:
+
+- Oracle is the only product whose reference gives the whole list *and* the
+  limits in one table. Everywhere else the limits come from per-type pages.
+- **Length semantics differ between products.** PostgreSQL, CockroachDB, MySQL
+  and MariaDB count characters; SQL Server counts bytes for `varchar` and
+  byte-pairs for `nvarchar`; Oracle counts bytes unless the declaration says
+  `CHAR`. A length check that ignores this is wrong on four of the seven.
+- SQLite enforces nothing. The length check we do there is *our* check, not a
+  reflection of what the database would do.
+
+## PostgreSQL
+
+Sources: [character types](https://www.postgresql.org/docs/current/datatype-character.html),
+[numeric types](https://www.postgresql.org/docs/current/datatype-numeric.html),
+[date/time types](https://www.postgresql.org/docs/current/datatype-datetime.html).
+
+| Type | Limit |
+| --- | --- |
+| `varchar(n)`, `char(n)` | n ≤ 10 485 760, **counted in characters**; a value holds about 1 GB |
+| `text` | ~1 GB, no declared length |
+| `smallint` | −32 768 … 32 767 |
+| `integer` | −2 147 483 648 … 2 147 483 647 |
+| `bigint` | −2⁶³ … 2⁶³−1 |
+| `numeric(p,s)` | p ≤ 1000, s −1000 … 1000; undeclared: 131 072 digits before, 16 383 after the point |
+| `real` | ~1E−37 … 1E+37, at least 6 decimal digits |
+| `double precision` | ~1E−307 … 1E+308, at least 15 decimal digits |
+| `timestamp(p)`, `time(p)`, `interval(p)` | p 0 … 6 |
+| `date` | 4713 BC … 5874897 AD; `timestamp` to 294276 AD |
+| `money` | −92233720368547758.08 … 92233720368547758.07 |
+| `uuid` | 32 hex digits; hyphens optional, braces and `urn:uuid:` accepted |
+| `inet` / `cidr` | an address with an optional netmask; `cidr` refuses bits set to the right of it |
+| `macaddr` / `macaddr8` | 6 or 8 bytes of hex, one consistent separator or none |
+| `bit(n)` / `bit varying(n)` | `0` and `1` only; `bit(n)` is exactly n, `bit varying(n)` at most n |
+| `numeric`, `real`, `double precision` | also accept `NaN`, `Infinity`, `-Infinity` as values |
+
+`char` written bare is `char(1)`; `varchar` written bare is unlimited. `serial`
+is an `int4` with a sequence on its default — Table 8.2 gives the range as
+1 … n, but that is the sequence, and the column stores negative values.
+
+## CockroachDB
+
+Sources: [STRING](https://www.cockroachlabs.com/docs/stable/string),
+[DECIMAL](https://www.cockroachlabs.com/docs/stable/decimal),
+[INT](https://www.cockroachlabs.com/docs/stable/int).
+
+| Type | Limit |
+| --- | --- |
+| `STRING(n)`, `VARCHAR(n)` | n counts Unicode code points. **No documented maximum** — only advice to stay under 64 KiB and a warning above 1 MiB |
+| `DECIMAL(p,s)` (aliases `DEC`, `NUMERIC`) | **maximum p and s not documented** |
+| `INT`, `INT8`, `INT64`, `BIGINT`, `INTEGER` | −2⁶³+1 … 2⁶³−1 |
+| `INT2`, `SMALLINT` | −32 768 … 32 767 |
+| `INT4` | −2 147 483 648 … 2 147 483 647 |
+| `SERIAL` | INT8, not PostgreSQL's INT4; `SERIAL4` is the 32-bit one |
+| `DATE`, `TIMESTAMP` | from −4714-11-24 |
+| `INTERVAL` | ISO 8601, `1-2 3 4:5:6`, or `1 yr 2 mons 3 d` |
+
+The two gaps are closed by measurement, not by guessing. The contract suite
+binary-searches for the real ceiling against a live server, and on
+CockroachDB 24.1 it finds none: `STRING(2147483647)` and `DECIMAL(2147483647)`
+are both accepted. So the catalogue leaves both unbounded, and that is a
+measured answer rather than an absent one.
+
+**Where the reference is wrong.** The INT page gives a symmetric range stopping
+at −9 223 372 036 854 775 807. The server takes −9 223 372 036 854 775 808:
+the contract suite inserts it into an `INT8` column and it lands. The catalogue
+follows the measurement, and the suite asks again on every run — rejecting that
+value would refuse a row CockroachDB stores.
+
+## MySQL
+
+Sources: [string types](https://dev.mysql.com/doc/refman/8.4/en/string-type-syntax.html),
+[integer types](https://dev.mysql.com/doc/refman/8.4/en/integer-types.html),
+[fixed-point types](https://dev.mysql.com/doc/refman/8.4/en/fixed-point-types.html).
+
+| Type | Limit |
+| --- | --- |
+| `CHAR(n)` | n ≤ 255 characters |
+| `VARCHAR(n)` | n ≤ 65 535 characters, bounded by the 65 535 **byte** row limit (utf8mb3 → 21 844 in practice) |
+| `BINARY(n)` / `VARBINARY(n)` | 255 / 65 535 bytes |
+| `TINYTEXT` / `TEXT` / `MEDIUMTEXT` / `LONGTEXT` | 255 / 65 535 / 16 777 215 / 4 294 967 295 characters |
+| `TINYBLOB` / `BLOB` / `MEDIUMBLOB` / `LONGBLOB` | the same, in bytes |
+| `TINYINT` | −128 … 127 (unsigned 0 … 255) |
+| `SMALLINT` | −32 768 … 32 767 (unsigned 0 … 65 535) |
+| `MEDIUMINT` | −8 388 608 … 8 388 607 (unsigned 0 … 16 777 215) |
+| `INT` | −2 147 483 648 … 2 147 483 647 (unsigned 0 … 4 294 967 295) |
+| `BIGINT` | −2⁶³ … 2⁶³−1 (unsigned 0 … 2⁶⁴−1) |
+| `DECIMAL(M,D)` | M ≤ 65, D ≤ 30 and D ≤ M; `DECIMAL` alone means `DECIMAL(10,0)` |
+| `DATE`, `DATETIME` | 1000-01-01 … 9999-12-31, fractional seconds 0 … 6 |
+| `TIMESTAMP` | **1970-01-01 … 2038-01-19** — a fifth of DATETIME's range |
+| `TIME` | a signed duration, −838:59:59 … 838:59:59 — not a point in time |
+| `YEAR` | 1901 … 2155, and 0000 |
+| `BIT(M)` | M 1 … 64; the value is `0`/`1` digits or a number below 2^M |
+| `ENUM`, `SET` | member at most 255 characters; a SET holds at most 64 of them |
+| `FLOAT` / `DOUBLE` | ±3.402823466e38 / ±1.7976931348623157e308 |
+
+**`(M)` belongs to `TEXT` and `BLOB` alone.** `TINYTEXT(10)`, `MEDIUMBLOB(10)`
+and the rest are syntax errors — the server said so when the contract suite
+tried to create one, which is why the four TINY/MEDIUM/LONG pairs take no
+argument here and carry their ceiling as the type's own.
+
+## MariaDB
+
+Sources: [DECIMAL](https://mariadb.com/docs/server/reference/data-types/numeric-data-types/decimal),
+[VARCHAR](https://mariadb.com/docs/server/reference/data-types/string-data-types/varchar).
+
+MariaDB runs on the MySQL engine here, but two limits genuinely differ, which
+is why it gets its own entry in the catalogue rather than inheriting MySQL's:
+
+| Type | MariaDB | MySQL |
+| --- | --- | --- |
+| `VARCHAR(n)` | n 0 … 65 532 | n ≤ 65 535 |
+| `DECIMAL(M,D)` | D ≤ 38 (since 10.2.1) | D ≤ 30 |
+
+MariaDB 11.5 also moved `TIMESTAMP`'s ceiling from 2038-01-19 to 2106-02-07.
+The catalogue holds the later one: refusing a row a current server accepts is
+the worse of the two mistakes. MariaDB's `UUID` takes hyphens after any pair of
+digits, or none at all, and rejects the braces PostgreSQL allows.
+
+Everything else matches the MySQL table above.
+
+## SQL Server
+
+Sources: [char and varchar](https://learn.microsoft.com/en-us/sql/t-sql/data-types/char-and-varchar-transact-sql),
+[nchar and nvarchar](https://learn.microsoft.com/en-us/sql/t-sql/data-types/nchar-and-nvarchar-transact-sql),
+[decimal and numeric](https://learn.microsoft.com/en-us/sql/t-sql/data-types/decimal-and-numeric-transact-sql),
+[int, bigint, smallint, tinyint](https://learn.microsoft.com/en-us/sql/t-sql/data-types/int-bigint-smallint-and-tinyint-transact-sql),
+[datetime2](https://learn.microsoft.com/en-us/sql/t-sql/data-types/datetime2-transact-sql).
+
+| Type | Limit |
+| --- | --- |
+| `char(n)`, `varchar(n)` | n 1 … 8000 **bytes**. The reference is blunt about it: "n never defines numbers of characters" |
+| `varchar(max)` | up to 2³¹−1 bytes |
+| `nchar(n)`, `nvarchar(n)` | n 1 … 4000 **byte-pairs**, i.e. UTF-16 units; a supplementary character costs two |
+| `nvarchar(max)` | up to 2 GB |
+| `decimal(p,s)`, `numeric(p,s)` | p 1 … 38 (default 18), s 0 … p (default 0); range ±10³⁸−1 |
+| `tinyint` | **0 … 255** — unsigned, unlike MySQL's `TINYINT` |
+| `smallint` | −32 768 … 32 767 |
+| `int` | −2 147 483 648 … 2 147 483 647 |
+| `bigint` | −2⁶³ … 2⁶³−1 |
+| `datetime2(n)` | n 0 … 7 (default 7); 0001-01-01 … 9999-12-31 |
+
+| `money` / `smallmoney` | ±922337203685477.5807 / ±214748.3647 |
+| `real` | ±3.4e38 — an order of magnitude narrower than `float` |
+| `float(n)` | n is a **mantissa bit width**, 1 … 53, not a count of decimal digits |
+| `uniqueidentifier` | the hyphenated GUID shape, exactly; not merely 36 characters |
+| `datetime` | **from 1753-01-01** — `datetime2` starts at 0001-01-01 |
+| `smalldatetime` | 1900-01-01 … 2079-06-06 |
+| `date`, `datetime2`, `datetimeoffset` | 0001-01-01 … 9999-12-31 |
+| `decimal(p,s)` | s ≤ p, and `decimal` alone means `decimal(18,0)` |
+
+`sysname` is `nvarchar(128)` and takes no argument of its own.
+
+## Oracle
+
+Source: [Data Types, Table 2-1](https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/Data-Types.html).
+
+| Type | Limit |
+| --- | --- |
+| `VARCHAR2(n)`, `NVARCHAR2(n)` | 4000 bytes standard, 32 767 with extended data types (`MAX_STRING_SIZE`) |
+| `CHAR(n)`, `NCHAR(n)` | 2000 bytes |
+| `RAW(n)` | 2000 bytes standard, 32 767 extended |
+| `NUMBER(p,s)` | p 1 … 38, s −84 … 127 |
+| `FLOAT(p)` | p 1 … 126 binary digits |
+| `BINARY_FLOAT` / `BINARY_DOUBLE` | 4 / 8 bytes |
+| `BLOB`, `CLOB`, `NCLOB` | (4 GB − 1) × block size |
+| `JSON` | 32 MB |
+| `DATE` | fixed 7 bytes |
+
+| `INTEGER`, `INT`, `SMALLINT` | `NUMBER(38)` underneath — 38 digits, not 64 bits |
+| `NUMBER` undeclared | magnitude below 1.0e126 |
+| `NUMBER(p,s)` | s may exceed p, and then the column holds fractions only |
+| `FLOAT(p)` | p 1 … 126 **binary** digits |
+| `BINARY_FLOAT` / `BINARY_DOUBLE` | ±3.40282e38 / ±1.79769313486231e308 |
+| `DATE`, `TIMESTAMP` | 4712 BC … 9999 AD; `TIMESTAMP(p)` p 0 … 9 |
+| `ROWID` | 18 base-64 characters |
+| `UROWID` | base-64, up to 4000 bytes, optionally led by `*` |
+| `INTERVAL` | the text between the quotes: `4-2`, `4 5:12:10.222` |
+
+`NVARCHAR2` holds the same 32767 EXTENDED ceiling as `VARCHAR2` and `RAW`.
+
+Length is counted in **bytes** by default. `VARCHAR2(50 CHAR)` switches that
+declaration to characters, and the catalogue honours the `CHAR` keyword.
+
+`TIMESTAMP(9)` asks for nanoseconds and a JS `Date` carries milliseconds, so a
+timestamp written with more than three fractional digits is kept as text rather
+than silently rounded on the way through.
+
+## SQLite
+
+Source: [Datatypes In SQLite](https://www.sqlite.org/datatype3.html).
+
+Storage classes: `NULL`, `INTEGER`, `REAL`, `TEXT`, `BLOB`. Type affinities:
+`TEXT`, `NUMERIC`, `INTEGER`, `REAL`, `BLOB`.
+
+There are no per-type limits to collect. The reference says it plainly:
+numeric arguments in parentheses "are ignored by SQLite — SQLite does not
+impose any length restrictions", beyond the global `SQLITE_MAX_LENGTH`. Any
+column except `INTEGER PRIMARY KEY` will accept a value of any storage class.
+
+There is one real engine limit: `SQLITE_MAX_LENGTH`, 1 000 000 000 **bytes** by
+default, which is what the catalogue holds for `text`, `blob`, `varchar` and
+`char`. Our `varchar(n)` still counts characters, because that is what the same
+declaration means on the other six products — two units in one place, chosen
+deliberately.
+
+So a `varchar(50)` declared on a parameter is checked by us and by nobody else.
+That is worth having — it is the same check the same flow would get on
+PostgreSQL — but it is not the database talking.
+
+## What JS cannot hold
+
+A double carries fifteen reliable digits. Every product here has a type that
+carries more: `bigint` is nineteen, Oracle's `NUMBER` thirty-eight,
+PostgreSQL's `numeric` a thousand. `Number('9223372036854775807')` does not
+fail — it returns 9223372036854776000, and the row lands with an id the flow
+never sent.
+
+So the exact types never go through a double:
+
+- a **BigInt** stays a BigInt, narrowed to a number only when the number is the
+  same value
+- a **numeric string** stays a string, and every driver here binds one
+- **range checks compare in BigInt**, which is what the double comparison could
+  not do: `Number(2^63 - 1)` and `Number(2^63)` are the same double, so the old
+  check waved through the one value it existed to catch
+- **digit counting runs on the text**, including text written with an exponent
+
+The approximate types — `real`, `double precision`, `float` — are doubles by
+definition, so there is nothing there to preserve.

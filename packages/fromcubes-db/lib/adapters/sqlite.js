@@ -145,4 +145,4 @@ function translateError(err) {
   return new QueryError(message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError };
+module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toSqliteValue };

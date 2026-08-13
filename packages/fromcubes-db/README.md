@@ -119,6 +119,40 @@ For a spread parameter the check runs per element, so `IN (:...ids)` declared as
 rejects the whole message when one id is junk, naming it: `Parameter :ids[1] — expected an
 integer, got string "x"`.
 
+### Column types
+
+Below the generic types the select also offers the column types of the database the connection
+points at — `varchar`, `numeric`, `tinyint`, `varchar2` — with a small field beside it for the
+length or precision. Then the value is checked against that type as the product defines it, and
+never reaches the SQL text: the declaration is read before binding and nowhere else.
+
+Each product's own limits apply, which is the point of picking one:
+
+| Declared         | On                          | Means                                             |
+| ---------------- | --------------------------- | ------------------------------------------------- |
+| `varchar(50)`    | PostgreSQL, MySQL, MariaDB, CockroachDB | 50 **characters**                     |
+| `varchar(50)`    | SQL Server                  | 50 **bytes** — `'ółć'` is 6                       |
+| `nvarchar(50)`   | SQL Server                  | 50 UTF-16 units                                   |
+| `varchar2(50)`   | Oracle                      | 50 bytes; `varchar2(50 char)` for characters      |
+| `tinyint`        | MySQL                       | −128…127, or 0…255 with `unsigned`                |
+| `tinyint`        | SQL Server                  | 0…255                                             |
+
+Beyond length, the check covers what each type actually holds: integer ranges, `decimal(p,s)`
+digit budgets, date ranges (`datetime` on SQL Server starts in 1753, MySQL's `TIMESTAMP` stops in
+2038), and the shapes of `uuid`, `inet`, `macaddr` and `bit`.
+
+**Numbers a double cannot hold are kept exactly.** `bigint` is 19 digits, Oracle's `NUMBER` 38,
+PostgreSQL's `numeric` a thousand — and `Number('9223372036854775807')` quietly returns
+9223372036854776000. A BigInt stays a BigInt and a numeric string stays a string, both of which
+every driver here binds, and range checks compare in BigInt rather than in doubles.
+
+SQLite is the exception worth knowing: it accepts `VARCHAR(5)` and then stores anything at all
+in it. The length check there is ours, not the database's — which is exactly why it is useful.
+
+`docs/column-types.md` lists where each product documents its types and every limit collected
+from it. The full catalogue is `lib/sql/types.js`, and the integration suite creates a column of
+every type in it on a real server, so a name in the picker is a name the database has.
+
 Placeholders inside string literals, comments and quoted identifiers are left alone, so
 `created::text` on Postgres and `[a:b]` on SQL Server keep working.
 
@@ -256,7 +290,10 @@ large and slow on first pull.
 
 All seven products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
-statement commits on its own. On top of that, `flow.test.js` deploys real Node-RED nodes against a
+statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
+running server — 41 on PostgreSQL, 37 on MariaDB, 34 on MySQL, 33 on SQL Server, 30 on
+CockroachDB, 27 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
+have. On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and
 `test/nodes/startup.test.js` starts a 92-node flow with seven unreachable servers to prove that
 start-up never waits for a database.

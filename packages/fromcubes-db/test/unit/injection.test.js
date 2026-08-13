@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { compile } = require('../../lib/sql/compile.js');
+const { coerceParam } = require('../../lib/params.js');
 const { PRODUCT_IDS } = require('../../lib/sql/dialect.js');
 
 /**
@@ -65,6 +66,22 @@ describe.each(PRODUCT_IDS)('injection resistance (%s)', (dialect) => {
       ? compiled.values
       : Object.values(compiled.values);
     expect(values).toEqual(ids);
+  });
+
+  it('emits the same SQL whatever column type a parameter was declared as', () => {
+    // A declared column type is read in lib/params.js, before binding, and has
+    // no way into the statement. The day someone reaches for a CAST to make it
+    // "help the driver", this is the test that says no.
+    const declared = ['auto', 'string', 'varchar(50)', 'numeric(10,2)', 'int', 'varchar(max)'];
+    for (const as of declared) {
+      let value;
+      try {
+        value = coerceParam('name', 'ok', as, dialect);
+      } catch {
+        continue; // not a type this product has; the check itself is elsewhere
+      }
+      expect(compile(SQL, { name: value, role: 'ok' }, dialect).text).toBe(baseline);
+    }
   });
 
   it('does not treat a hostile key in the value bag as a placeholder', () => {
