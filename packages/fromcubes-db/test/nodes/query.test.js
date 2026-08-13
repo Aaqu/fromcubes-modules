@@ -383,6 +383,75 @@ describe('fromcubes-db-query — generated keys', () => {
   });
 });
 
+describe('fromcubes-db-query — whose status is it', () => {
+  /**
+   * Two query nodes on one connection, which is the ordinary arrangement: they
+   * share a single pool, so the pool reaching READY reaches both of them. The
+   * node that ran something and the node that did not must not end up looking
+   * the same on the canvas.
+   */
+  function pair() {
+    const query = {
+      type: 'fromcubes-db-query',
+      connection: 'c1',
+      sql: 'SELECT * FROM users WHERE name = :name',
+      params: [{ name: 'name', type: 'msg', value: 'payload' }],
+      output: 'rows',
+      target: 'payload',
+    };
+    return [
+      { id: 'c1', type: 'fromcubes-db-connection' },
+      { id: 'ran', ...query, wires: [['out']] },
+      { id: 'idle', ...query, wires: [[]] },
+      { id: 'out', type: 'helper' },
+    ];
+  }
+
+  function captureStatus(node) {
+    const seen = [];
+    node.status = (status) => seen.push(status);
+    return seen;
+  }
+
+  it('marks the node that ran with a dot and the idle one with a ring', async () => {
+    await helper.load(NODES, pair());
+    const ran = helper.getNode('ran');
+    const idle = helper.getNode('idle');
+    const ranStatus = captureStatus(ran);
+    const idleStatus = captureStatus(idle);
+
+    const received = nextMessage(helper.getNode('out'));
+    ran.receive({ payload: 'ann' });
+    await received;
+    await waitFor(() => idleStatus.length > 0);
+
+    // The node that did the work says what it got.
+    expect(ranStatus.at(-1)).toEqual({ fill: 'green', shape: 'dot', text: '2 rows' });
+    // The node that did nothing says only that the connection it shares is up.
+    expect(idleStatus.at(-1)).toEqual({ fill: 'green', shape: 'ring', text: 'connected' });
+    // And it was never told anything else — no row count, no filled dot.
+    expect(idleStatus.every((status) => status.shape === 'ring')).toBe(true);
+  });
+
+  it('still tells every node on the connection when the database is unreachable', async () => {
+    // The shared half of this is deliberate: a pool that cannot connect affects
+    // each node using it, and waiting for an inject to find that out is worse.
+    fakeConnection.state.behavior = 'connectFail';
+    await helper.load(NODES, pair());
+    const ran = helper.getNode('ran');
+    const idle = helper.getNode('idle');
+    captureErrors(ran);
+    const ranStatus = captureStatus(ran);
+    const idleStatus = captureStatus(idle);
+
+    ran.receive({ payload: 'ann' });
+    await waitFor(() => idleStatus.length > 0 && ranStatus.length > 0);
+
+    expect(idleStatus.at(-1)).toMatchObject({ fill: 'red', shape: 'ring' });
+    expect(ranStatus.at(-1)).toMatchObject({ fill: 'red', shape: 'ring' });
+  });
+});
+
 describe('fromcubes-db-query — redeploy under load', () => {
   it('settles every message in flight and closes the pool', async () => {
     fakeConnection.state.behavior = 'slow';

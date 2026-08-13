@@ -756,6 +756,11 @@ WHERE id = <span class="bind">:id</span></code></pre>
               inject → db query → debug. Rows arrive on <code>msg.payload</code> with <code>msg.rowCount</code> beside
               them. The node's status reads <code>1 row</code> in green, or shows the error in red.
             </p>
+            <p>
+              A filled <strong>dot</strong> is always this node's own doing. A hollow <strong>ring</strong> is the
+              connection it shares: add a second query node on the same connection and both will show
+              <code>connected</code> as soon as either one opens it, since they share a single pool.
+            </p>
           </div>
         </li>
       </ol>
@@ -1324,8 +1329,8 @@ LIMIT :limit OFFSET :offset</code></pre>
         <li>A connection nothing uses never connects at all.</li>
         <li>On redeploy, queries in flight are awaited, then the pool closes — inside Node-RED's own timeout.</li>
         <li>
-          If the server goes away, reconnection backs off instead of hammering it, and the node's status turns red with
-          the reason.
+          If the server goes away, reconnection backs off instead of hammering it, and every node on that connection
+          turns red with the reason — without waiting for a message to find out.
         </li>
         <li>Under overload, queries fail with a clear error rather than queueing until memory runs out.</li>
       </ul>

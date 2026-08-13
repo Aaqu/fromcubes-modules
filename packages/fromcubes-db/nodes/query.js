@@ -29,9 +29,14 @@ module.exports = function (RED) {
     const pool = connection.acquire();
     let busy = 0;
 
+    // A ring for the shared connection, a dot for what this node did. Several
+    // query nodes share one pool, so the pool reaching READY paints every one
+    // of them at once — and with a filled dot that reads as "I just ran a
+    // query" on nodes that ran nothing. Node-RED's own convention separates the
+    // two: hollow is idle, filled is activity.
     const showIdleStatus = (state, detail) => {
       if (busy > 0) return;
-      if (state === STATES.READY) node.status({ fill: 'green', shape: 'dot', text: 'connected' });
+      if (state === STATES.READY) node.status({ fill: 'green', shape: 'ring', text: 'connected' });
       else if (state === STATES.FAILED) {
         node.status({ fill: 'red', shape: 'ring', text: detail ? detail.message : 'disconnected' });
       } else if (state === STATES.CLOSED) node.status({});

@@ -453,6 +453,12 @@
     The database this node runs against is written in small type above the node, leaving the node's own label for the
     name you give it. The checkbox under the database picker on the connection turns that off.
   </p>
+  <p>
+    The status marker says whose news it is. A <b>ring</b> is the shared connection — <code>connected</code> appears on
+    every node using that connection the moment any one of them opens it, because they all share the same pool, and red
+    appears on all of them if the server goes away. A <b>filled dot</b> is this node alone: <code>querying</code>, then
+    the row count or the error from its own statement.
+  </p>
 
   <h3>Errors</h3>
   <p>
