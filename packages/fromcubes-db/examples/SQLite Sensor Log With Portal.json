@@ -1,0 +1,324 @@
+[
+  {
+    "id": "fcdb-portal-tab",
+    "type": "tab",
+    "label": "SQLite + portal",
+    "disabled": false,
+    "info": "fromcubes-db writing to SQLite, a portal-react page reading it live."
+  },
+  {
+    "id": "fcdb-portal-comment",
+    "type": "comment",
+    "z": "fcdb-portal-tab",
+    "name": "SQLite Sensor Log (fromcubes-db + portal-react)",
+    "info": "## What it demonstrates\nA simulated sensor writes a row every 3 s into the SQLite database `sensor-log` (`<userDir>/fromcubes-db/sensor-log.db`, created on the first query). A `portal-react` page shows the latest 20 rows live, and can add a reading or clear the table.\n\nEvery value — the reading, the row limit — is bound through a `:name` placeholder with a declared type. Nothing from the browser is ever part of the SQL text.\n\n## Needs\n`@aaqu/fromcubes-db`, `@aaqu/fromcubes-react` and, for the styling, `@aaqu/fromcubes-tailwind`.\n\n## How to run\n1. Import, deploy.\n2. Open `http://<host>:1880/fromcubes/sensor-log`.\n\n## Expected result\nA new row every 3 s in every open tab. **Add reading** inserts the typed value (a non-number is refused by the `real` declaration and shows in the debug sidebar); **Clear** empties the table for everyone. A refresh answers only the tab that asked (`msg._client`); writes are broadcast.",
+    "x": 260,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fcdb-portal-conn",
+    "type": "fromcubes-db-connection",
+    "name": "sensor-log",
+    "dialect": "sqlite",
+    "showDialect": true,
+    "sqliteFile": "sensor-log",
+    "sqliteReadOnly": false,
+    "sqliteWal": true,
+    "sqliteForeignKeys": true,
+    "sqliteBusyTimeoutMs": 5000,
+    "poolMax": 1,
+    "options": ""
+  },
+  {
+    "id": "fcdb-portal-setup",
+    "type": "inject",
+    "z": "fcdb-portal-tab",
+    "name": "on deploy",
+    "props": [],
+    "repeat": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 130,
+    "y": 100,
+    "wires": [["fcdb-portal-create"]]
+  },
+  {
+    "id": "fcdb-portal-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-portal-tab",
+    "name": "create table",
+    "connection": "fcdb-portal-conn",
+    "sql": "CREATE TABLE IF NOT EXISTS readings (\n  id     INTEGER PRIMARY KEY AUTOINCREMENT,\n  sensor TEXT NOT NULL,\n  value  REAL NOT NULL,\n  at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))\n)",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 330,
+    "y": 100,
+    "wires": [["fcdb-portal-debug"]]
+  },
+  {
+    "id": "fcdb-portal-tick",
+    "type": "inject",
+    "z": "fcdb-portal-tab",
+    "name": "every 3 s",
+    "props": [],
+    "repeat": "3",
+    "once": false,
+    "topic": "",
+    "x": 130,
+    "y": 180,
+    "wires": [["fcdb-portal-sim"]]
+  },
+  {
+    "id": "fcdb-portal-sim",
+    "type": "function",
+    "z": "fcdb-portal-tab",
+    "name": "simulate t1",
+    "func": "const t = Date.now() / 60000;\nmsg.payload = { sensor: \"t1\", value: 21 + 3 * Math.sin(t) + (Math.random() - 0.5) };\nreturn msg;",
+    "outputs": 1,
+    "x": 310,
+    "y": 180,
+    "wires": [["fcdb-portal-insert"]]
+  },
+  {
+    "id": "fcdb-portal-insert",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-portal-tab",
+    "name": "insert reading",
+    "connection": "fcdb-portal-conn",
+    "sql": "INSERT INTO readings (sensor, value)\nVALUES (:sensor, :value)",
+    "params": [
+      {
+        "name": "sensor",
+        "type": "msg",
+        "value": "payload.sensor",
+        "as": "text"
+      },
+      {
+        "name": "value",
+        "type": "msg",
+        "value": "payload.value",
+        "as": "real"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 500,
+    "y": 180,
+    "wires": [["fcdb-portal-sel-broadcast"]]
+  },
+  {
+    "id": "fcdb-portal-sel-broadcast",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-portal-tab",
+    "name": "latest 20",
+    "connection": "fcdb-portal-conn",
+    "sql": "SELECT id, sensor, value, at\nFROM readings\nORDER BY id DESC\nLIMIT :limit",
+    "params": [
+      {
+        "name": "limit",
+        "type": "num",
+        "value": "20",
+        "as": "integer"
+      }
+    ],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 700,
+    "y": 180,
+    "wires": [["fcdb-portal"]]
+  },
+  {
+    "id": "fcdb-portal",
+    "type": "portal-react",
+    "z": "fcdb-portal-tab",
+    "name": "Sensor log",
+    "subPath": "sensor-log",
+    "pageTitle": "Sensor log",
+    "customHead": "",
+    "componentCode": "function Sparkline({ values }) {\n  if (values.length < 2) return <div className=\"h-24 flex items-center justify-center text-sm text-zinc-500\">waiting for readings…</div>;\n  const min = Math.min(...values);\n  const max = Math.max(...values);\n  const span = max - min || 1;\n  const points = values\n    .map((v, i) => `${(i / (values.length - 1)) * 300},${90 - ((v - min) / span) * 80}`)\n    .join(\" \");\n  return (\n    <svg viewBox=\"0 0 300 100\" className=\"w-full h-24\">\n      <polyline points={points} fill=\"none\" stroke=\"currentColor\" strokeWidth=\"2\" className=\"text-amber-400\" />\n    </svg>\n  );\n}\n\nfunction App() {\n  const { data, send, portalClient } = useNodeRed();\n  const [value, setValue] = useState(\"21.5\");\n\n  // Ask for the rows once connected — portalClient arrives with the server's\n  // hello, and a send before that would be dropped. The flow answers this\n  // browser only (msg._client), and again after every reconnect.\n  useEffect(() => {\n    if (portalClient) send({ action: \"refresh\" });\n  }, [portalClient]);\n\n  const rows = Array.isArray(data) ? data : [];\n  const latest = rows[0];\n  const values = rows.map((r) => r.value).reverse();\n\n  return (\n    <div className=\"min-h-screen bg-zinc-950 text-zinc-100 p-8\">\n      <div className=\"max-w-3xl mx-auto space-y-6\">\n        <header className=\"flex items-baseline justify-between\">\n          <h1 className=\"text-2xl font-semibold\">\n            Sensor log <span className=\"text-amber-400\">SQLite</span>\n          </h1>\n          <span className=\"text-sm text-zinc-500\">fromcubes-db · portal-react</span>\n        </header>\n\n        <div className=\"grid grid-cols-3 gap-4\">\n          <div className=\"rounded-xl bg-zinc-900 p-4\">\n            <div className=\"text-xs uppercase text-zinc-500\">latest</div>\n            <div className=\"text-3xl font-bold\">{latest ? latest.value.toFixed(1) : \"—\"}<span className=\"text-base text-zinc-500\"> °C</span></div>\n          </div>\n          <div className=\"rounded-xl bg-zinc-900 p-4\">\n            <div className=\"text-xs uppercase text-zinc-500\">rows shown</div>\n            <div className=\"text-3xl font-bold\">{rows.length}</div>\n          </div>\n          <div className=\"rounded-xl bg-zinc-900 p-4\">\n            <div className=\"text-xs uppercase text-zinc-500\">last id</div>\n            <div className=\"text-3xl font-bold\">{latest ? latest.id : \"—\"}</div>\n          </div>\n        </div>\n\n        <div className=\"rounded-xl bg-zinc-900 p-4\">\n          <Sparkline values={values} />\n        </div>\n\n        <div className=\"flex gap-2\">\n          <input\n            className=\"flex-1 rounded-lg bg-zinc-900 border border-zinc-700 px-3 py-2\"\n            value={value}\n            onChange={(e) => setValue(e.target.value)}\n          />\n          <button\n            className=\"rounded-lg bg-amber-500 text-zinc-950 font-semibold px-4 py-2 hover:bg-amber-400\"\n            onClick={() => send({ action: \"add\", value })}\n          >\n            Add reading\n          </button>\n          <button\n            className=\"rounded-lg border border-zinc-700 px-4 py-2 hover:bg-zinc-800\"\n            onClick={() => send({ action: \"clear\" })}\n          >\n            Clear\n          </button>\n        </div>\n\n        <table className=\"w-full text-sm\">\n          <thead className=\"text-left text-zinc-500\">\n            <tr>\n              <th className=\"py-2\">id</th>\n              <th>sensor</th>\n              <th>value</th>\n              <th>at (UTC)</th>\n            </tr>\n          </thead>\n          <tbody>\n            {rows.map((r) => (\n              <tr key={r.id} className=\"border-t border-zinc-800\">\n                <td className=\"py-1.5 text-zinc-500\">{r.id}</td>\n                <td>{r.sensor}</td>\n                <td className=\"font-mono\">{r.value.toFixed(2)}</td>\n                <td className=\"text-zinc-400\">{r.at}</td>\n              </tr>\n            ))}\n          </tbody>\n        </table>\n      </div>\n    </div>\n  );\n}",
+    "x": 920,
+    "y": 260,
+    "wires": [["fcdb-portal-route"]]
+  },
+  {
+    "id": "fcdb-portal-route",
+    "type": "switch",
+    "z": "fcdb-portal-tab",
+    "name": "action",
+    "property": "payload.action",
+    "propertyType": "msg",
+    "rules": [
+      {
+        "t": "eq",
+        "v": "refresh",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "add",
+        "vt": "str"
+      },
+      {
+        "t": "eq",
+        "v": "clear",
+        "vt": "str"
+      }
+    ],
+    "checkall": "false",
+    "outputs": 3,
+    "x": 150,
+    "y": 320,
+    "wires": [["fcdb-portal-sel-one"], ["fcdb-portal-add"], ["fcdb-portal-clear"]]
+  },
+  {
+    "id": "fcdb-portal-sel-one",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-portal-tab",
+    "name": "latest 20",
+    "connection": "fcdb-portal-conn",
+    "sql": "SELECT id, sensor, value, at\nFROM readings\nORDER BY id DESC\nLIMIT :limit",
+    "params": [
+      {
+        "name": "limit",
+        "type": "num",
+        "value": "20",
+        "as": "integer"
+      }
+    ],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 500,
+    "y": 300,
+    "wires": [["fcdb-portal"]]
+  },
+  {
+    "id": "fcdb-portal-add",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-portal-tab",
+    "name": "insert typed value",
+    "connection": "fcdb-portal-conn",
+    "sql": "INSERT INTO readings (sensor, value)\nVALUES (:sensor, :value)",
+    "params": [
+      {
+        "name": "sensor",
+        "type": "str",
+        "value": "manual",
+        "as": "text"
+      },
+      {
+        "name": "value",
+        "type": "msg",
+        "value": "payload.value",
+        "as": "real"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 360,
+    "wires": [["fcdb-portal-all-1"]]
+  },
+  {
+    "id": "fcdb-portal-all-1",
+    "type": "change",
+    "z": "fcdb-portal-tab",
+    "name": "everyone sees it",
+    "rules": [
+      {
+        "t": "delete",
+        "p": "_client",
+        "pt": "msg"
+      }
+    ],
+    "x": 540,
+    "y": 360,
+    "wires": [["fcdb-portal-sel-all"]]
+  },
+  {
+    "id": "fcdb-portal-clear",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-portal-tab",
+    "name": "delete all",
+    "connection": "fcdb-portal-conn",
+    "sql": "DELETE FROM readings",
+    "params": [],
+    "output": "count",
+    "target": "deleted",
+    "timeoutMs": "",
+    "x": 330,
+    "y": 420,
+    "wires": [["fcdb-portal-all-2"]]
+  },
+  {
+    "id": "fcdb-portal-all-2",
+    "type": "change",
+    "z": "fcdb-portal-tab",
+    "name": "everyone sees it",
+    "rules": [
+      {
+        "t": "delete",
+        "p": "_client",
+        "pt": "msg"
+      }
+    ],
+    "x": 540,
+    "y": 420,
+    "wires": [["fcdb-portal-sel-all"]]
+  },
+  {
+    "id": "fcdb-portal-sel-all",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-portal-tab",
+    "name": "latest 20",
+    "connection": "fcdb-portal-conn",
+    "sql": "SELECT id, sensor, value, at\nFROM readings\nORDER BY id DESC\nLIMIT :limit",
+    "params": [
+      {
+        "name": "limit",
+        "type": "num",
+        "value": "20",
+        "as": "integer"
+      }
+    ],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 720,
+    "y": 390,
+    "wires": [["fcdb-portal"]]
+  },
+  {
+    "id": "fcdb-portal-catch",
+    "type": "catch",
+    "z": "fcdb-portal-tab",
+    "name": "query errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 140,
+    "y": 500,
+    "wires": [["fcdb-portal-debug"]]
+  },
+  {
+    "id": "fcdb-portal-debug",
+    "type": "debug",
+    "z": "fcdb-portal-tab",
+    "name": "debug",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "x": 340,
+    "y": 500,
+    "wires": []
+  }
+]
