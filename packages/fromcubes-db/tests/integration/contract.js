@@ -1,10 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
+import { INVENTORY_SQL, STORED_TYPE_SQL, LEFT_OUT, normalizeListed, normalizeStored } from "./type-inventory.js";
 
 const require = createRequire(import.meta.url);
 const { ManagedPool } = require("../../lib/pool.js");
 const { DbError, UniqueViolationError, PoolClosedError } = require("../../lib/errors.js");
-const { typesFor, availableIn, maxDateIn } = require("../../lib/sql/types.js");
+const { typesFor, availableIn, maxDateIn, resolveType } = require("../../lib/sql/types.js");
+
+// Types whose declaration needs more than a size.
+const DECLARATION_OF = {
+  mysql: { enum: true, set: true },
+  mariadb: { enum: true, set: true },
+};
 
 /** How each product reports its version; the first dotted number is used. */
 const VERSION_SQL = {
@@ -378,6 +385,76 @@ export function runContract(spec) {
         // else — the truth of it has to survive whichever it is.
         expect(Boolean(col(read.rows[0], "b_val"))).toBe(false);
         expect(Boolean(col(read.rows[1], "b_val"))).toBe(true);
+      });
+    });
+
+    describe("the catalogue against the server's own dictionary", () => {
+      // See type-inventory.js: what the server lists must be catalogued or
+      // knowingly left out, and every alias must be stored as its type.
+      const types = typesFor(spec.dialect);
+      const listSql = INVENTORY_SQL[product];
+      const storedSql = STORED_TYPE_SQL[product];
+      const SIZED = ["", "(10)"];
+      let n = 0;
+      const table = () => `inv_${++n}`;
+
+      /** Creates a column of `decl` and reads back what the server stored; null when refused. */
+      async function storedAs(decl) {
+        for (const size of SIZED) {
+          const tp = table();
+          try {
+            await pool.query(`CREATE TABLE ${tp} (c ${decl}${size})${spec.tableOptions || ""}`, {});
+          } catch (err) {
+            if (size) return { refused: err.message.split("\n")[0].slice(0, 120) };
+            continue;
+          }
+          try {
+            const { rows } = await pool.query(storedSql, { t: tp });
+            return { stored: normalizeStored(Object.values(rows[0])[0]), declared: decl + size };
+          } finally {
+            await pool.query(`DROP TABLE ${tp}`, {}).catch(() => {});
+          }
+        }
+        return { refused: "?" };
+      }
+
+      it.skipIf(!listSql)("lists no type the catalogue has not decided about", async () => {
+        const config = await spec.start();
+        const admin = new ManagedPool({ dialect: spec.dialect, ...config, ...(spec.inventoryLogin || {}) });
+        let listed;
+        try {
+          const { rows } = await admin.query(listSql, {});
+          listed = rows.map((r) => normalizeListed(product, Object.values(r)[0])).filter(Boolean);
+        } finally {
+          await admin.close();
+        }
+        expect(listed.length).toBeGreaterThan(10);
+        const leftOut = LEFT_OUT[product] || {};
+        const undecided = [...new Set(listed)].filter((name) => !resolveType(product, name) && !(name in leftOut));
+        // Say what each one is, so the decision can be made from the failure.
+        const report = [];
+        for (const name of undecided) {
+          const got = await storedAs(name);
+          const target = got.stored && resolveType(product, got.stored);
+          report.push(
+            got.stored
+              ? `${name}: a column type, stored as "${got.stored}"` +
+                  (target ? ` = catalogue's ${target.name} — add as an alias?` : " — not catalogued")
+              : `${name}: refused as a column (${got.refused}) — LEFT_OUT with a reason?`,
+          );
+        }
+        expect(report).toEqual([]);
+      });
+
+      const aliasCases = Object.entries(types).flatMap(([name, type]) =>
+        (type.aliases || []).map((alias) => [`${alias} is ${name}`, name, alias, type]),
+      );
+      it.skipIf(!storedSql || !aliasCases.length).for(aliasCases)("alias %s", async ([, name, alias, type], ctx) => {
+        if (!has(type) || DECLARATION_OF[product]?.[name]) return ctx.skip();
+        const canonical = await storedAs(name);
+        const viaAlias = await storedAs(alias);
+        expect(viaAlias.refused, `${alias} refused`).toBeUndefined();
+        expect(viaAlias.stored).toBe(canonical.stored);
       });
     });
 

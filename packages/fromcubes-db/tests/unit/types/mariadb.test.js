@@ -75,6 +75,7 @@ describe("mariadb — the catalogue is covered in full", () => {
     "multipolygon",
     "geometrycollection",
     "vector",
+    "xmltype",
   ];
 
   it("has a case for every type mariadb offers", () => {
@@ -789,10 +790,40 @@ describe("mariadb — null, spread parameters and the plain JS types", () => {
 });
 
 describe("geometry collections — MariaDB", () => {
-  it("names every collection type, GEOMCOLLECTION included", () => {
-    for (const type of ["multipoint", "multilinestring", "multipolygon", "geometrycollection", "geomcollection"]) {
+  it("names every collection type", () => {
+    for (const type of ["multipoint", "multilinestring", "multipolygon", "geometrycollection"]) {
       expect(ok("g", "MULTIPOINT(0 0,1 1)", type), type).toBe("MULTIPOINT(0 0,1 1)");
     }
+  });
+
+  it("does not take MySQL's GEOMCOLLECTION spelling, which MariaDB refuses", () => {
+    expect(bad("g", "MULTIPOINT(0 0,1 1)", "geomcollection")).toThrow(/no type "geomcollection"/);
+  });
+});
+
+describe("MariaDB's synonyms — measured on the server", () => {
+  it("files each one under the type the server stores it as", () => {
+    const { resolveType } = require("../../../lib/sql/types.js");
+    const cases = {
+      int1: "tinyint",
+      int3: "mediumint",
+      middleint: "mediumint",
+      int8: "bigint",
+      float4: "float",
+      float8: "double",
+      "national varchar": "varchar",
+      nchar: "char",
+      "long varchar": "mediumtext",
+      "long varbinary": "mediumblob",
+      sql_tsi_year: "year",
+    };
+    for (const [alias, type] of Object.entries(cases)) expect(resolveType(MAX, alias)?.name, alias).toBe(type);
+  });
+});
+
+describe("xmltype — MariaDB 12.3+", () => {
+  it("takes XML text as it is: no length, no validation yet", () => {
+    expect(ok("x", "<a>1</a>", "xmltype")).toBe("<a>1</a>");
   });
 });
 

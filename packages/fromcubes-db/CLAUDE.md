@@ -124,6 +124,17 @@ BC. Outside years 1..9999 a Date goes as SYYYY text — the driver would encode
 year 10000 without complaint. PostgreSQL's real floor is Julian day zero,
 4714-11-24 BC (ISO -4713), not the manual's 4713 BC.
 
+**The server's dictionary checks the catalogue** (`tests/integration/type-inventory.js`,
+development only, never shipped). Every type the server lists (`pg_type`,
+`sys.types`, `dba_types`, MySQL/MariaDB HELP tables — those two read as root,
+Oracle as `system`, via the suite's `inventoryLogin`) must be catalogued or sit
+in `LEFT_OUT` with a reason; every alias must be stored as its type (a column
+declared both ways, read back from the dictionary). A failure says what the
+unknown name is — "a column type, stored as X = catalogue's Y — add as an
+alias?" or "refused as a column". Decide from the documentation, then edit the
+catalogue and `docs/column-types.md`. Never add an alias the server stores as
+something else: SQL Server's `numeric` is its own type, not `decimal`.
+
 Limits come from `docs/column-types.md`, and the
 contract suite creates a column of every catalogued type on a real server —
 which is what stops the picker from offering a type the database has not got.

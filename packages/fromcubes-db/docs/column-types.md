@@ -5,6 +5,31 @@ complete, and the limits collected from it. This is the source material behind
 `lib/sql/types.js` — every number in the catalogue can be traced back to a row
 here. Pages checked 2026-08-07, rechecked 2026-11-28 against the releases below.
 
+## The server's own dictionary
+
+Documentation is the source, but a page can be incomplete or out of date, so
+the integration suite checks the catalogue against each server's own list of
+types (`tests/integration/type-inventory.js`, never shipped):
+
+| Product | Where the server lists its types |
+| --- | --- |
+| PostgreSQL, CockroachDB | `pg_type` in `pg_catalog` (base, range, multirange) |
+| MySQL, MariaDB | the HELP tables, category "Data Types" (root) |
+| SQL Server | `sys.types`, built-in |
+| Oracle | `dba_types` without an owner (DBA) |
+| SQLite | none — any name is accepted and mapped to an affinity |
+
+Every listed name must be catalogued or left out with a written reason
+(system types such as `oid` and `regclass`, PL/SQL-only types, MariaDB's
+`sql_mode=ORACLE` types — each "not a column type" one measured). Every alias
+must be stored as its type: the suite declares a column both ways and reads
+back what the dictionary recorded. That check found, on 2026-11-28: the
+canonical spellings `time/timestamp without time zone` missing on PostgreSQL and
+CockroachDB, `numeric` being a type of its own in SQL Server's `sys.types`, MySQL's
+`GEOMCOLLECTION` refused by MariaDB, 28 MariaDB synonyms (`int1`…`int8`,
+`float4`/`float8`, `national varchar`, `long varchar`, …), `char byte` on MySQL,
+`real`/`double precision` on Oracle, and MariaDB 12.3's `XMLTYPE`.
+
 ## Versions run against
 
 Every limit below is also asked of a live server by
@@ -33,7 +58,7 @@ catalogue, and the suite reads the server's version and skips it there:
 | Type | Since |
 | --- | --- |
 | MySQL `VECTOR` | 9.0 |
-| MariaDB `VECTOR` / `UUID` / `INET4` / `INET6` | 11.7 / 10.7 / 10.10 / 10.5 |
+| MariaDB `VECTOR` / `UUID` / `INET4` / `INET6` / `XMLTYPE` | 11.7 / 10.7 / 10.10 / 10.5 / 12.3 |
 | MariaDB `TIMESTAMP` to 2106 | 11.5 (2038 before — measured on 10.11 and 11.4) |
 | SQL Server `json`, `vector` | 2025 (17.x) |
 | Oracle `JSON` / `BOOLEAN` / `VECTOR` | 21c / 23ai / 23ai |
@@ -181,7 +206,8 @@ argument here and carry their ceiling as the type's own.
 ## MariaDB
 
 Sources: [DECIMAL](https://mariadb.com/docs/server/reference/data-types/numeric-data-types/decimal),
-[VARCHAR](https://mariadb.com/docs/server/reference/data-types/string-data-types/varchar).
+[VARCHAR](https://mariadb.com/docs/server/reference/data-types/string-data-types/varchar),
+[XMLTYPE](https://mariadb.com/docs/server/reference/data-types/string-data-types/xmltype).
 
 MariaDB runs on the MySQL engine here, but two limits genuinely differ, which
 is why it gets its own entry in the catalogue rather than inheriting MySQL's:
@@ -191,8 +217,13 @@ is why it gets its own entry in the catalogue rather than inheriting MySQL's:
 | `VARCHAR(n)` | n 0 … 65 532 | n ≤ 65 535 |
 | `DECIMAL(M,D)` | D ≤ 38 (since 10.2.1) | D ≤ 30 |
 
-MariaDB adds `VECTOR(n)` (11.7+, float32, n ≤ 16 383), `UUID`, `INET4` and
-`INET6`. Its `DATETIME` **truncates** a fraction it has no room for where MySQL
+MariaDB adds `VECTOR(n)` (11.7+, float32, n ≤ 16 383), `UUID`, `INET4`,
+`INET6` and `XMLTYPE` (12.3+: XML text, no length — `XMLTYPE(100)` is an error —
+and no validation yet). It has many more synonyms than MySQL lists, each
+stored as the type it stands for: `INT1`…`INT4`, `INT8`, `MIDDLEINT`, `FLOAT4`,
+`FLOAT8`, the `NATIONAL`/`NCHAR` spellings of `CHAR`/`VARCHAR`, `LONG VARCHAR`
+(= `MEDIUMTEXT`), `LONG VARBINARY` (= `MEDIUMBLOB`), `SQL_TSI_YEAR`. It
+refuses MySQL's `GEOMCOLLECTION`. Its `DATETIME` **truncates** a fraction it has no room for where MySQL
 rounds, so 9999-12-31 23:59:59.9 stays in range here. Like MySQL it stores
 years outside 1000 … 9999 that its manual does not promise; the catalogue keeps
 to the manual.
@@ -218,7 +249,7 @@ Sources: [char and varchar](https://learn.microsoft.com/en-us/sql/t-sql/data-typ
 | `varchar(max)` | up to 2³¹−1 bytes |
 | `nchar(n)`, `nvarchar(n)` | n 1 … 4000 **byte-pairs**, i.e. UTF-16 units; a supplementary character costs two |
 | `nvarchar(max)` | up to 2 GB |
-| `decimal(p,s)`, `numeric(p,s)` | p 1 … 38 (default 18), s 0 … p (default 0); range ±10³⁸−1 |
+| `decimal(p,s)`, `numeric(p,s)` | p 1 … 38 (default 18), s 0 … p (default 0); range ±10³⁸−1. Functionally identical, but two types in `sys.types` — catalogued as two, not as an alias |
 | `tinyint` | **0 … 255** — unsigned, unlike MySQL's `TINYINT` |
 | `smallint` | −32 768 … 32 767 |
 | `int` | −2 147 483 648 … 2 147 483 647 |

@@ -55,6 +55,7 @@ describe("the type list this file has to cover", () => {
       "nchar",
       "nvarchar",
       "ntext",
+      "numeric",
       "sysname",
       "binary",
       "varbinary",

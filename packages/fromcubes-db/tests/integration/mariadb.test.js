@@ -12,6 +12,8 @@ let container = null;
 let config = null;
 
 runContract({
+  // The HELP tables that list the types are readable by root only.
+  inventoryLogin: { user: "root", password: "root" },
   dialect: "mariadb",
   name: "mariadb",
   reportsInsertId: true,

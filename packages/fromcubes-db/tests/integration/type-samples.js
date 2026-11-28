@@ -189,6 +189,7 @@ export const SAMPLES = {
     inet4: [{ value: "192.168.0.1", read: "CAST(c AS CHAR)", back: "192.168.0.1" }],
     inet6: [{ value: "2001:db8::1", read: "CAST(c AS CHAR)", back: "2001:db8::1" }],
     vector: [{ value: [1, 2.5, -3], decl: "vector(3)", read: "VEC_ToText(c)", back: "[1,2.5,-3]" }],
+    xmltype: [{ value: '<a b="1">żółw</a>', read: "CAST(c AS CHAR)", back: '<a b="1">żółw</a>' }],
   }),
 
   mssql: {
@@ -209,6 +210,14 @@ export const SAMPLES = {
       },
       // Without arguments decimal is decimal(18,0).
       { value: "123456789012345678", decl: "decimal", read: "CAST(c AS varchar(50))", back: "123456789012345678" },
+    ],
+    numeric: [
+      {
+        value: "1234567890123456789012345678.0123456789",
+        decl: "numeric(38,10)",
+        read: "CAST(c AS varchar(50))",
+        back: "1234567890123456789012345678.0123456789",
+      },
     ],
     money: [{ value: "922337203685477.5807", read: "CONVERT(varchar(30), c, 2)", back: "922337203685477.5807" }],
     smallmoney: [{ value: "-214748.3648", read: "CONVERT(varchar(30), c, 2)", back: "-214748.3648" }],

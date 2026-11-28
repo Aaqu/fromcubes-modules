@@ -11,6 +11,8 @@ let config = null;
 
 // The heaviest image of the four; the first pull takes minutes.
 runContract({
+  // The dictionary views that list built-in types need a DBA login.
+  inventoryLogin: { user: "system", password: "test" },
   dialect: "oracle",
   // INTEGER takes 1e38 (it is NUMBER(*,0), up to 1e126) but keeps only 38
   // significant digits and rounds the rest away; the catalogue's 38-digit

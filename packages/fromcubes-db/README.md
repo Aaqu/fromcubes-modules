@@ -363,10 +363,10 @@ large and slow on first pull.
 All seven products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
-running server — 54 on PostgreSQL, 42 on MariaDB, 39 on MySQL, 38 on CockroachDB, 35 on SQL
+running server — 54 on PostgreSQL, 43 on MariaDB, 39 on MySQL, 38 on CockroachDB, 36 on SQL
 Server, 28 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
 have — then binds a value of each type through its declaration, reads it back and compares, sends
-every catalogued limit (which must land) and the value just past it (which must be refused). On top of that, `flow.test.js` deploys real Node-RED nodes against a
+every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and
 `tests/nodes/startup.test.js` starts a 92-node flow with seven unreachable servers to prove that
 start-up never waits for a database.

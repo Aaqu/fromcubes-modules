@@ -215,13 +215,17 @@ const TYPES = {
     // A time of day and an interval are not points in time: `new Date('10:30')`
     // is either invalid or, worse, silently a different value. They are read as
     // literals and handed to the driver untouched.
-    time: literal(TIME_OF_DAY, "a time of day", { args: "precision", maxPrecision: 6 }),
+    time: literal(TIME_OF_DAY, "a time of day", {
+      args: "precision",
+      maxPrecision: 6,
+      aliases: ["time without time zone"],
+    }),
     "time with time zone": literal(TIME_OF_DAY_TZ, "a time of day", {
       args: "precision",
       maxPrecision: 6,
       aliases: ["timetz"],
     }),
-    timestamp: stamp(6, undefined, { minDate: PG_EPOCH_START }),
+    timestamp: stamp(6, ["timestamp without time zone"], { minDate: PG_EPOCH_START }),
     "timestamp with time zone": stamp(6, ["timestamptz"], { minDate: PG_EPOCH_START }),
     interval: literal(PG_INTERVAL, "an interval", { args: "precision", maxPrecision: 6 }),
     bytea: bin(),
@@ -327,7 +331,7 @@ const TYPES = {
     text: text(65535, "chars"),
     mediumtext: fixed("string", 16777215, "chars"),
     longtext: fixed("string", 4294967295, "chars"),
-    binary: bin(255, undefined, { defaultLength: 1 }),
+    binary: bin(255, ["char byte"], { defaultLength: 1 }),
     varbinary: bin(65535),
     tinyblob: fixed("binary", 255, "bytes"),
     blob: bin(65535),
@@ -386,7 +390,10 @@ const TYPES = {
     smallint: int(...INT16),
     int: int(...INT32, ["integer"]),
     bigint: int(...INT64),
-    decimal: dec(38, 38, 0, ["numeric", "dec"], { defaultPrecision: 18, defaultScale: 0 }),
+    decimal: dec(38, 38, 0, ["dec"], { defaultPrecision: 18, defaultScale: 0 }),
+    // Functionally identical to decimal, but a type of its own in sys.types
+    // (measured: a numeric column is stored as numeric), so not an alias.
+    numeric: dec(38, 38, 0, undefined, { defaultPrecision: 18, defaultScale: 0 }),
     // The whole definition of these two is a fixed range, and neither end fits
     // a double — so the bounds are text and the comparison is on the digits.
     money: {
@@ -484,7 +491,14 @@ const TYPES = {
       maxAbs: 1e126,
       magnitudeExclusive: true,
     }),
-    float: { category: "number", args: "precision", maxPrecision: 126, precisionIn: "binary" },
+    // REAL is FLOAT(63) and DOUBLE PRECISION FLOAT(126): stored as FLOAT (measured).
+    float: {
+      category: "number",
+      args: "precision",
+      maxPrecision: 126,
+      precisionIn: "binary",
+      aliases: ["real", "double precision"],
+    },
     binary_float: { ...plain("number"), maxAbs: 3.40282e38 },
     binary_double: { ...plain("number"), maxAbs: 1.79769313486231e308 },
     // INTEGER, INT and SMALLINT are all NUMBER(38) here — 38 digits wide, not
@@ -613,7 +627,7 @@ TYPES.cockroachdb = {
   // narrower thing it is on PostgreSQL. Left deliberately unbounded.
   real: { ...plain("number", ["float4"]), special: NUMERIC_SPECIALS },
   date: { ...plain("date"), minDate: CRDB_EPOCH_START },
-  timestamp: stamp(6, undefined, { minDate: CRDB_EPOCH_START }),
+  timestamp: stamp(6, ["timestamp without time zone"], { minDate: CRDB_EPOCH_START }),
   "timestamp with time zone": stamp(6, ["timestamptz"], { minDate: CRDB_EPOCH_START }),
   interval: literal(CRDB_INTERVAL, "an interval", { args: "precision", maxPrecision: 6 }),
   // CockroachDB documents no maximum for either, and the contract suite
@@ -717,7 +731,41 @@ TYPES.mariadb = {
   inet6: { category: "other", args: "none", check: "ipv6", since: "10.5" },
   // 11.7. Up to 16383 single-precision numbers.
   vector: vec(16383, { maxAbs: FLOAT32_MAX, since: "11.7" }),
+  // 12.3. XML text, no length and (so far) no validation.
+  xmltype: { category: "string", args: "none", since: "12.3" },
 };
+
+// MariaDB's synonyms, each one measured: declared with the synonym, the column
+// is stored as the type it is filed under (tests/integration/type-inventory.js).
+for (const [type, synonyms] of Object.entries({
+  tinyint: ["int1"],
+  smallint: ["int2"],
+  mediumint: ["int3", "middleint"],
+  int: ["int4"],
+  bigint: ["int8"],
+  float: ["float4"],
+  double: ["float8"],
+  char: ["character", "national char", "national character", "nchar"],
+  varchar: [
+    "char varying",
+    "varcharacter",
+    "national varchar",
+    "national char varying",
+    "national character varying",
+    "national varcharacter",
+    "nchar varchar",
+    "nchar varcharacter",
+    "nchar varying",
+  ],
+  mediumtext: ["long varchar", "long char varying", "long character varying", "long varcharacter"],
+  mediumblob: ["long varbinary"],
+  year: ["sql_tsi_year"],
+})) {
+  const entry = TYPES.mariadb[type];
+  TYPES.mariadb[type] = { ...entry, aliases: [...(entry.aliases || []), ...synonyms] };
+}
+// MySQL's GEOMCOLLECTION spelling is refused by MariaDB (measured).
+TYPES.mariadb.geometrycollection = { ...TYPES.mariadb.geometrycollection, aliases: [] };
 
 /** Every type a database offers, keyed by its canonical name. */
 function typesFor(database) {

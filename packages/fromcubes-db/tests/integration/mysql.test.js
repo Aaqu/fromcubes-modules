@@ -9,6 +9,8 @@ let container = null;
 let config = null;
 
 runContract({
+  // The HELP tables that list the types are readable by root only.
+  inventoryLogin: { user: "root", password: "root" },
   dialect: "mysql",
   reportsInsertId: true,
   // Years 0..999 are taken although the manual's range starts at 1000.
