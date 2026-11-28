@@ -5,9 +5,9 @@
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
 Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, Microsoft SQL
-Server, Oracle and SQLite** behind one connection node and one query node. Tested against
-PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server
-2025 and Oracle 26ai.
+Server, Oracle, SQLite, Firebird and ClickHouse** behind one connection node and one query node.
+Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB
+8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0 and ClickHouse 26.11.
 
 Each database is its own entry in the picker, with its own name, port and saved value — even
 where two of them currently run on the same engine and the same driver:
@@ -24,6 +24,7 @@ where two of them currently run on the same engine and the same driver:
 | Oracle               | `oracle`      | `oracle`     | `oracledb`, Thin mode          |
 | SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
 | Firebird             | `firebird`    | `firebird`   | `node-firebird`, pure JS, 3050 |
+| ClickHouse           | `clickhouse`  | `clickhouse` | `@clickhouse/client`, HTTP, 8123 |
 
 "Today" is the point: MariaDB is not MySQL and CockroachDB is not PostgreSQL, they merely
 behave alike for now. Keeping them apart means the day one needs its own driver, settings or
@@ -152,8 +153,9 @@ digit budgets, date ranges (`datetime` on SQL Server starts in 1753, MySQL's `TI
 2038 — and a fraction the column rounds away is checked as rounded), and the shapes of `uuid`,
 `inet`, `macaddr`, `bit`, ranges and SQL Server's `time`.
 
-**Vectors** are a column type on six of the nine: `vector(3)` on CockroachDB, MySQL 9, TiDB 8.4+
-and MariaDB 11.7+, `vector(3, float32)` on SQL Server 2025 and Oracle 23ai+
+**Vectors** are a column type on seven of the eleven: `vector(3)` on CockroachDB, MySQL 9, TiDB 8.4+
+and MariaDB 11.7+, `vector(3, float32)` on SQL Server 2025 and Oracle 23ai+, `QBit(Float32, 3)` on
+ClickHouse 25.10+
 (the second argument is the storage format, checked against what that product has). The value is
 an array of numbers, a typed array or its JSON text; a declared length must match exactly.
 
@@ -366,15 +368,15 @@ SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` —
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
 
-All nine products run the same contract suite: binding and injection, spread lists, nulls and
+All eleven products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
-running server — 54 on PostgreSQL and YugabyteDB, 43 on MariaDB, 39 on MySQL, 38 on CockroachDB,
-36 on SQL Server, 31 on TiDB, 28 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
+running server — 62 on ClickHouse, 54 on PostgreSQL and YugabyteDB, 43 on MariaDB, 39 on MySQL,
+38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 28 on Oracle, 23 on Firebird, 11 on SQLite — so the picker cannot offer a type the database does not
 have — then binds a value of each type through its declaration, reads it back and compares, sends
-every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
+every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables, `RDB$TYPES`, `system.data_type_families`): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and
-`tests/nodes/startup.test.js` starts a 92-node flow with seven unreachable servers to prove that
+`tests/nodes/startup.test.js` starts a 144-node flow with eleven unreachable servers to prove that
 start-up never waits for a database.
 
 GitHub Actions runs them on every push and pull request touching the package, one job per

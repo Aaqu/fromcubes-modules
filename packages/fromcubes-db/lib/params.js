@@ -233,7 +233,7 @@ function coerceOne(name, value, type) {
  * @returns {{name: string, length?: number, precision?: number, scale?: number,
  *            charSemantics?: 'char'|'byte', unsigned: boolean, isMax: boolean}}
  */
-function parseTypeSpec(spec) {
+function readTypeSpec(spec) {
   const raw = String(spec).trim();
   const open = raw.indexOf("(");
 
@@ -241,7 +241,7 @@ function parseTypeSpec(spec) {
   let args = "";
   let tail = "";
   if (open !== -1) {
-    const close = raw.indexOf(")", open);
+    const close = matchingBracket(raw, open);
     if (close === -1) throw new ParameterError(`Type "${raw}" is missing its closing bracket`);
     head = raw.slice(0, open);
     args = raw.slice(open + 1, close).trim();
@@ -264,13 +264,25 @@ function parseTypeSpec(spec) {
     return parsed;
   }
 
+  // What is inside the brackets, as written. A type whose argument is itself a
+  // type or a list — ClickHouse's Array(Int32), Enum8('a' = 1),
+  // DateTime64(3, 'UTC') — takes it as it is (`args: "type"`); for any other
+  // type the reason it is not a size is reported by checkDeclaration.
+  parsed.inner = args;
+
   const parts = args.split(",").map((part) => part.trim());
-  if (parts.length > 2) throw new ParameterError(`Type "${raw}" takes at most two arguments`);
+  if (parts.length > 2) {
+    parsed.problem = `Type "${raw}" takes at most two arguments`;
+    return parsed;
+  }
 
   // Oracle writes the length semantics inside the brackets: VARCHAR2(50 CHAR),
   // and leaves a vector's dimension open with a star: VECTOR(*, FLOAT32).
   const first = /^(?:(-?\d+)(?:\s+(char|byte))?|\*)$/i.exec(parts[0]);
-  if (!first) throw new ParameterError(`Type "${raw}" has a length that is not a number`);
+  if (!first) {
+    parsed.problem = `Type "${raw}" has a length that is not a number`;
+    return parsed;
+  }
   if (first[1] !== undefined) {
     parsed.length = Number(first[1]);
     parsed.precision = parsed.length;
@@ -281,10 +293,35 @@ function parseTypeSpec(spec) {
     // A word in second place is a storage format — VECTOR(3, FLOAT32) — not a
     // scale. Whether the type takes one is checkDeclaration's question.
     if (/^[a-z][a-z0-9_]*$/i.test(parts[1])) parsed.format = parts[1].toLowerCase();
-    else if (!/^-?\d+$/.test(parts[1])) throw new ParameterError(`Type "${raw}" has a scale that is not a number`);
-    else parsed.scale = Number(parts[1]);
+    else if (!/^-?\d+$/.test(parts[1])) {
+      parsed.problem = `Type "${raw}" has a scale that is not a number`;
+      return parsed;
+    } else parsed.scale = Number(parts[1]);
   }
   return parsed;
+}
+
+/** Reads a declaration such as `varchar(50)`; throws on one that is not a size where a size belongs. */
+function parseTypeSpec(spec) {
+  const parsed = readTypeSpec(spec);
+  if (parsed.problem) throw new ParameterError(parsed.problem);
+  return parsed;
+}
+
+/** Index of the bracket closing the one at `open`, skipping nested ones and quoted text; -1 if none. */
+function matchingBracket(text, open) {
+  let depth = 0;
+  let quote = null;
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === "\\") i++;
+      else if (ch === quote) quote = null;
+    } else if (ch === "'" || ch === '"' || ch === "`") quote = ch;
+    else if (ch === "(") depth++;
+    else if (ch === ")" && --depth === 0) return i;
+  }
+  return -1;
 }
 
 /** How long the value is, in whatever unit the type counts. */
@@ -314,6 +351,10 @@ const UNIT_NAMES = { bytes: "bytes", utf16units: "byte-pairs", chars: "character
  */
 function checkDeclaration(name, type, declared) {
   const { spec } = type;
+
+  // A type or a list in the brackets is the server's to read, not a size.
+  if (spec.args === "type") return;
+  if (declared.problem) throw new ParameterError(declared.problem);
 
   if (declared.format !== undefined && !(spec.formats || []).includes(declared.format)) {
     throw new ParameterError(
@@ -870,7 +911,7 @@ function coerceParam(name, value, type, database) {
 
 /** Types whose value is itself an array: json, MySQL's SET, a vector. */
 function isWholeArray(spec) {
-  return spec.category === "json" || spec.category === "vector" || Boolean(spec.joinsArrays);
+  return spec.category === "json" || spec.category === "vector" || Boolean(spec.joinsArrays || spec.wholeValue);
 }
 
 /**
@@ -902,9 +943,16 @@ function bindParam(name, value, type, database) {
 }
 
 function findNative(spec, database) {
-  const declared = parseTypeSpec(spec);
+  // Lenient here: whether the brackets must hold a size is the type's question.
+  const declared = readTypeSpec(spec);
   const type = resolveType(database, declared.name);
-  return type ? { type, declared } : undefined;
+  if (!type) return undefined;
+  // Nullable(Int32) and LowCardinality(String) hold what the inner type holds.
+  if (type.spec.wraps && declared.inner) return findNative(declared.inner, database) || { type, declared };
+  // A type or a list in the brackets — Decimal32(4) is a scale, not a precision
+  // — says nothing this check reads as a size.
+  if (type.spec.args === "type") return { type, declared: { name: declared.name, unsigned: false, isMax: false } };
+  return { type, declared };
 }
 
 function coerceScalar(name, value, spec, native, database) {

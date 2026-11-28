@@ -19,6 +19,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | Oracle | `dba_types` without an owner (DBA) |
 | TiDB | none — no HELP tables (`mysql.help_category` does not exist); its reference is the list |
 | Firebird | `RDB$TYPES` for `RDB$FIELD_TYPE` — storage types by internal name (`TEXT`, `VARYING`, `INT64` …), mapped to SQL names |
+| ClickHouse | `system.data_type_families`, aliases included (`alias_to`); stored type from `system.columns` |
 | SQLite | none — any name is accepted and mapped to an affinity |
 
 Every listed name must be catalogued or left out with a written reason
@@ -52,12 +53,13 @@ LTS line.
 | SQL Server | `mcr.microsoft.com/mssql/server:2025-latest` | 2025 |
 | Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
 | Firebird | `firebirdsql/firebird:5.0.3` | 5.0 (4.0 still maintained) |
+| ClickHouse | `clickhouse/clickhouse-server:26.11` | 26.11 (26.8, 26.3 and 25.8 are LTS) |
 | SQLite | `node:sqlite` in Node 24 | — |
 
 Older lines still supported and widely run are a job each in
 `.github/workflows/db-integration.yml`: PostgreSQL 15, CockroachDB 25.4, MySQL
 8.4 LTS and 9.7 LTS, MariaDB 10.11, 11.4, 11.8 and 12.3 LTS, SQL Server 2022,
-Firebird 4.0. A type
+Firebird 4.0, ClickHouse 26.8, 26.3 and 25.8 LTS. A type
 or limit a version does not have carries `since` / `maxDateBefore` in the
 catalogue, and the suite reads the server's version and skips it there:
 
@@ -68,6 +70,7 @@ catalogue, and the suite reads the server's version and skips it there:
 | MariaDB `TIMESTAMP` to 2106 | 11.5 (2038 before — measured on 10.11 and 11.4) |
 | SQL Server `json`, `vector` | 2025 (17.x) |
 | Oracle `JSON` / `BOOLEAN` / `VECTOR` | 21c / 23ai / 23ai |
+| ClickHouse `QBit` / `Geometry` / `Time`, `Time64` / `MultiPoint` | 25.10 / 25.11 / 25.12 (on by default; experimental before) / 26.8 — each measured on every release between |
 
 The picker lists the newest catalogue and marks these (`vector(n) — 9.0+`); an
 older server refuses the type itself.
@@ -83,6 +86,7 @@ older server refuses the type itself.
 | SQL Server | <https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql> | yes — every system type in 7 categories | no — one page per type; synonyms in `data-type-synonyms-transact-sql` |
 | Oracle | <https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Data-Types.html> | **yes — Table 2-1, codes and limits in one place** | **yes** |
 | SQLite | <https://www.sqlite.org/datatype3.html> | yes — 5 storage classes, 5 affinities | n/a — the engine ignores limits |
+| ClickHouse | <https://clickhouse.com/docs/sql-reference/data-types> | no — an index; `system.data_type_families` is the list | no — one page per type |
 
 Three things follow from that table, and they shape the catalogue:
 
@@ -294,6 +298,48 @@ time parameter through a local-time JS Date with milliseconds only, and reads
 `DATE`/`TIMESTAMP` back the same way; `lib/adapters/firebird.js` encodes and
 decodes them itself on this package's connections (UTC, four fractional digits,
 the zone as a displacement), and reads `TIME` as text.
+
+## ClickHouse
+
+Sources: [ClickHouse Data Types](https://clickhouse.com/docs/sql-reference/data-types),
+one page per type, and `system.data_type_families` for the aliases. Names are
+case-sensitive on the server (`Int32`; `int32` is refused), so the catalogue
+keeps the server's spelling and matches a declaration in any case.
+
+| Type | Limit |
+| --- | --- |
+| `Int8` … `Int256`, `UInt8` … `UInt256` | their bit width; the MySQL spellings (`TINYINT`, `INT`, `BIGINT` …) are aliases, `… UNSIGNED` the UInt |
+| `Float32`, `Float64`, `BFloat16` | IEEE single / double, bfloat16 |
+| `Decimal(p,s)` (`dec`, `numeric`, `fixed`) | p 1 … 76; `Decimal32(s)` … `Decimal256(s)` fix p at 9 / 18 / 38 / 76 |
+| `Bool` | — |
+| `String` (`text`, `varchar`, `blob`, 30 SQL spellings) | bytes, no limit; a length after an alias is ignored |
+| `FixedString(n)` (`binary`) | n bytes, zero-padded |
+| `UUID`, `IPv4`, `IPv6` | — |
+| `Date`, `Date32` | 1970-01-01 … 2149-06-06 / 1900-01-01 … 2299-12-31 |
+| `DateTime` (`timestamp`), `DateTime64(p)` | whole seconds 1970 … 2106-02-07 06:28:15 / p 0 … 9, 1900 … 2299; past milliseconds a value stays text |
+| `Time`, `Time64(p)` | −999:59:59 … 999:59:59 |
+| `Enum8`, `Enum16`, `Enum`, `JSON`, `Array`, `Tuple`, `Map`, `Variant`, `QBit` | a declaration names what is inside: `Array(Int32)`, `Enum8('a' = 1)` |
+| `Nullable(T)`, `LowCardinality(T)` | checked as T |
+| `IntervalSecond` … `IntervalYear` | a count of that unit, Int64 |
+| `Point`, `Ring`, `LineString`, `MultiPoint`, `MultiLineString`, `Polygon`, `MultiPolygon`, `Geometry` | their text form, `(1,2)`, `[(0,0),(1,1)]` |
+
+Every parameter travels as `{pN:Nullable(String)}` and the server converts the
+text to the column's type, so the SQL depends on the text alone. The adapter
+fixes the session defaults that would lose data (`lib/adapters/clickhouse.js`):
+NULL into a column that is not `Nullable` is refused, not stored as 0;
+64-bit integers and decimals come back as text, DateTime as UTC.
+
+Measured, and pinned by the contract suite rather than skipped: a number past
+its type wraps (`Int8` 128 is stored as −128) and a `Date`/`DateTime` past its
+range is clamped to the end — silently; the declared type's range check is what
+refuses them. `Date32` and `DateTime64` store 1899 and 2300 though the manual
+says 1900 … 2299. There is no `UNIQUE` (a second equal row lands), no binary
+parameter (bytes that are not UTF-8 are refused — send hex and write
+`unhex(:name)`), no row count for `UPDATE`/`DELETE` (`rowCount` is `null`), and
+`DELETE` needs a `WHERE`. Left out, each measured: `Dynamic` (a parameter in
+`VALUES` is stored as its own placeholder text), `AggregateFunction`,
+`SimpleAggregateFunction` (declare the type inside), `Nested` (flattened into
+arrays), `Nothing` and the deprecated `Object`.
 
 ## SQL Server
 

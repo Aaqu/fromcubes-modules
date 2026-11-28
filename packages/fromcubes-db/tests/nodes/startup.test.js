@@ -52,6 +52,7 @@ function connections() {
     { id: "tidb", dialect: "tidb", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
     { id: "yb", dialect: "yugabytedb", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
     { id: "fb", dialect: "firebird", host: "127.0.0.1", port: DEAD_PORT, database: "/nope.fdb" },
+    { id: "ch", dialect: "clickhouse", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
   ].map((connection) => ({ type: "fromcubes-db-connection", ...connection }));
 }
 
@@ -100,9 +101,9 @@ describe("starting Node-RED with a flow full of database nodes", () => {
 
   afterEach(() => helper.unload());
 
-  it("starts with 131 nodes and ten unreachable servers, without waiting for any of them", async () => {
+  it("starts with 144 nodes and eleven unreachable servers, without waiting for any of them", async () => {
     const flow = bigFlow();
-    expect(flow).toHaveLength(131); // 10 connections + 120 queries + the helper
+    expect(flow).toHaveLength(144); // 11 connections + 132 queries + the helper
 
     const rejections = [];
     const onRejection = (err) => rejections.push(err);
@@ -122,7 +123,7 @@ describe("starting Node-RED with a flow full of database nodes", () => {
     expect(helper.getNode("q-6-11")).toBeTruthy();
 
     // Nothing has been dialled: every pool is still idle.
-    for (const id of ["pg", "my", "ora", "lite", "fb"]) {
+    for (const id of ["pg", "my", "ora", "lite", "fb", "ch"]) {
       expect(helper.getNode(id).pool.state).toBe("idle");
     }
   });
@@ -155,13 +156,13 @@ describe("starting Node-RED with a flow full of database nodes", () => {
 
     for (let i = 0; i < 10; i++) {
       await helper.load(NODES, bigFlow(6));
-      pools.push(...["pg", "my", "ms", "lite", "fb"].map((id) => helper.getNode(id).pool));
+      pools.push(...["pg", "my", "ms", "lite", "fb", "ch"].map((id) => helper.getNode(id).pool));
       await helper.unload();
     }
 
     // Every pool from every deploy is closed — a restart that leaks one would
     // hold its connections until the process dies.
-    expect(pools).toHaveLength(50);
+    expect(pools).toHaveLength(60);
     expect(pools.every((pool) => pool.state === "closed")).toBe(true);
     expect(pools.every((pool) => pool._listeners.size === 0)).toBe(true);
   });

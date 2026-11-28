@@ -87,6 +87,7 @@ const FIELDS = {
     { key: "sqliteBusyTimeoutMs", label: "Busy timeout", type: "text", default: 5000 },
   ],
   firebird: [{ key: "fbRole", label: "Role", type: "text", default: "", placeholder: "none" }],
+  clickhouse: [{ key: "chTls", label: "HTTPS", type: "checkbox", default: false }],
   oracle: [
     {
       key: "oraMode",
@@ -246,7 +247,12 @@ function firebird(config) {
   return role ? { role } : {};
 }
 
-const BUILDERS = { postgres, mysql, mssql, oracle, sqlite, firebird };
+/** HTTP interface; HTTPS when asked (port 8443 by convention). */
+function clickhouse(config) {
+  return config.chTls ? { tls: true } : {};
+}
+
+const BUILDERS = { postgres, mysql, mssql, oracle, sqlite, firebird, clickhouse };
 
 /**
  * Turns the dialect-specific dialog fields into driver configuration.

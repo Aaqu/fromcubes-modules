@@ -168,6 +168,9 @@
         // Firebird
         fbRole: { value: "" },
 
+        // ClickHouse
+        chTls: { value: false },
+
         // shared by PostgreSQL and SQL Server
         appName: { value: "" },
 
@@ -488,6 +491,26 @@
       <span class="form-tips" style="display: inline-block; max-width: 70%">
         Database is the path or alias on the server, e.g. <code>/var/lib/firebird/data/sensors.fdb</code> or an alias
         from <code>databases.conf</code>. Firebird 4.0 or later.
+      </span>
+    </div>
+  </div>
+
+  <!-- ClickHouse -->
+  <div data-dialect="clickhouse" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-chTls">HTTPS</label>
+      <input
+        type="checkbox"
+        id="node-config-input-chTls"
+        style="display: inline-block; width: auto; vertical-align: top"
+      />
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        HTTP interface (8123, or 8443 with HTTPS). No transactions, no UNIQUE or FOREIGN KEY constraints; UPDATE and
+        DELETE report no row count.
       </span>
     </div>
   </div>

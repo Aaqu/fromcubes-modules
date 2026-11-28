@@ -18,7 +18,7 @@ const { byDatabase } = require("./dialect");
  * @typedef {Object} ColumnType
  * @property {string} category    which JS value the parameter has to be —
  *                                string|integer|number|boolean|date|binary|json|other
- * @property {'none'|'length'|'precision'} args  what the parentheses hold
+ * @property {'none'|'length'|'precision'|'type'} args  what the parentheses hold ('type': a type or list the server reads, ClickHouse's Array(Int32))
  * @property {number} [maxLength] largest n the database accepts in `type(n)`
  * @property {'chars'|'bytes'|'utf16units'} [lengthIn]  what n counts
  * @property {boolean} [allowsMax] `type(max)` is legal (SQL Server only)
@@ -862,6 +862,141 @@ TYPES.firebird = {
   "blob sub_type text": text(undefined, undefined, ["blob sub_type 1"]),
 };
 
+// ClickHouse 26.11 reference, "Data types" (see docs/column-types.md). Names are
+// case-sensitive on the server (Int32, not int32); the catalogue keeps the
+// server's spelling and is looked up case-insensitively like every other one.
+// The MySQL-style aliases are system.data_type_families' own `alias_to`.
+const CH_DATE_END = "2149-06-06T00:00:00.000Z";
+const CH_TIME = /^-?\d{1,3}:[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?$/;
+const chType = (category, extra) => ({ category, args: "type", ...extra });
+TYPES.clickhouse = {
+  // Int8 … Int64 also carry the unsigned range: `TINYINT UNSIGNED` is UInt8.
+  Int8: uint(-128n, 127n, 255n, ["byte", "int1", "tinyint"]),
+  Int16: uint(-32768n, 32767n, 65535n, ["smallint"]),
+  Int32: uint(-2147483648n, 2147483647n, 4294967295n, ["int", "integer", "mediumint"]),
+  Int64: uint(-9223372036854775808n, 9223372036854775807n, 18446744073709551615n, ["bigint", "signed"]),
+  Int128: int(-(2n ** 127n), 2n ** 127n - 1n),
+  Int256: int(-(2n ** 255n), 2n ** 255n - 1n),
+  UInt8: int(0n, 255n),
+  UInt16: int(0n, 65535n, ["year"]),
+  UInt32: int(0n, 4294967295n),
+  UInt64: int(0n, 18446744073709551615n, ["unsigned", "bit", "set"]),
+  UInt128: int(0n, 2n ** 128n - 1n),
+  UInt256: int(0n, 2n ** 256n - 1n),
+  Float32: { ...plain("number", ["float", "real", "single"]), maxAbs: FLOAT32_MAX },
+  Float64: { ...plain("number", ["double", "double precision"]), maxAbs: 1.7976931348623157e308 },
+  BFloat16: { ...plain("number"), maxAbs: 3.3895313892515355e38 },
+  // Decimal(P, S): P 1 … 76. Decimal32(S) … Decimal256(S) fix P and take S.
+  Decimal: dec(76, 76, 0, ["dec", "fixed", "numeric"], { defaultPrecision: 10, defaultScale: 0 }),
+  Decimal32: chType("number", { exact: true, defaultPrecision: 9 }),
+  Decimal64: chType("number", { exact: true, defaultPrecision: 18 }),
+  Decimal128: chType("number", { exact: true, defaultPrecision: 38 }),
+  Decimal256: chType("number", { exact: true, defaultPrecision: 76 }),
+  Bool: plain("boolean", ["bool", "boolean"]),
+  // Bytes of any length. The SQL aliases take a length and ignore it, as here.
+  String: {
+    ...text(undefined, undefined, [
+      "text",
+      "tinytext",
+      "mediumtext",
+      "longtext",
+      "char",
+      "character",
+      "varchar",
+      "varchar2",
+      "nvarchar",
+      "nchar",
+      "national char",
+      "national character",
+      "char varying",
+      "character varying",
+      "national char varying",
+      "national character varying",
+      "nchar varying",
+      "char large object",
+      "character large object",
+      "national character large object",
+      "nchar large object",
+      "clob",
+      "blob",
+      "tinyblob",
+      "mediumblob",
+      "longblob",
+      "bytea",
+      "varbinary",
+      "binary varying",
+      "binary large object",
+    ]),
+    displayWidth: true,
+  },
+  FixedString: text(undefined, "bytes", ["binary"], { args: "length", minLength: 1 }),
+  UUID: {
+    category: "string",
+    args: "none",
+    pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    patternName: "a UUID",
+  },
+  IPv4: plain("other", ["inet4"]),
+  IPv6: plain("other", ["inet6"]),
+  Date: { ...plain("date"), minDate: "1970-01-01T00:00:00.000Z", maxDate: CH_DATE_END },
+  Date32: { ...plain("date"), minDate: "1900-01-01T00:00:00.000Z", maxDate: "2299-12-31T00:00:00.000Z" },
+  // DateTime([zone]): whole seconds, 1970 … 2106. The zone changes display only.
+  DateTime: chType("date", {
+    aliases: ["timestamp", "datetime32"],
+    minDate: "1970-01-01T00:00:00.000Z",
+    maxDate: "2106-02-07T06:28:15.000Z",
+  }),
+  // DateTime64(p[, zone]): p 0 … 9, so text keeps what a Date would cut.
+  DateTime64: chType("date", {
+    minDate: "1900-01-01T00:00:00.000Z",
+    maxDate: "2299-12-31T23:59:59.999Z",
+    keepsText: true,
+  }),
+  // Time, Time64: on by default since 25.12 (experimental before, behind
+  // enable_time_time64_type).
+  Time: { ...literal(CH_TIME, "a time such as 10:20:30 (−999:59:59 … 999:59:59)"), since: "25.12" },
+  Time64: literal(CH_TIME, "a time such as 10:20:30.123", { args: "type", since: "25.12" }),
+  Enum8: chType("string"),
+  Enum16: chType("string"),
+  Enum: chType("string", { aliases: ["enum"] }),
+  JSON: { ...chType("json"), aliases: ["json"] },
+  Array: chType("other", { wholeValue: true }),
+  Tuple: chType("other", { wholeValue: true, tuple: true }),
+  Map: chType("other"),
+  Variant: chType("other"),
+  // Hold what the type inside holds; a declaration is checked as that type.
+  Nullable: chType("other", { wraps: true }),
+  LowCardinality: chType("other", { wraps: true }),
+  // QBit(element, n): a vector stored bit-sliced for vector search.
+  QBit: chType("vector", { since: "25.10" }),
+  Point: plain("other"),
+  Ring: plain("other"),
+  LineString: plain("other"),
+  MultiPoint: { ...plain("other"), since: "26.8" },
+  MultiLineString: plain("other"),
+  Polygon: plain("other"),
+  MultiPolygon: plain("other"),
+  // Spelled Geometry or GEOMETRY; `geometry` is refused (case-sensitive alias).
+  Geometry: { ...plain("other"), since: "25.11" },
+};
+// IntervalDay … IntervalYear: a count of that unit, stored as an Int64
+// (measured: '3' into IntervalDay is 3 days).
+for (const unit of [
+  "Nanosecond",
+  "Microsecond",
+  "Millisecond",
+  "Second",
+  "Minute",
+  "Hour",
+  "Day",
+  "Week",
+  "Month",
+  "Quarter",
+  "Year",
+]) {
+  TYPES.clickhouse[`Interval${unit}`] = int(-9223372036854775808n, 9223372036854775807n);
+}
+
 /** Every type a database offers, keyed by its canonical name. */
 function typesFor(database) {
   const types = byDatabase(TYPES, database);
@@ -881,7 +1016,8 @@ function lookupFor(database) {
   lookup = new Map();
   const types = typesFor(database);
   for (const [name, spec] of Object.entries(types)) {
-    lookup.set(name, name);
+    // Lower case: ClickHouse's names are mixed case, every other catalogue's are not.
+    lookup.set(name.toLowerCase(), name);
     for (const alias of spec.aliases || []) if (!lookup.has(alias)) lookup.set(alias, name);
   }
   lookups.set(database, lookup);

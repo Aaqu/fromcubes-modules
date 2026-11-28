@@ -132,6 +132,19 @@ parameter is never touched. The patch throws at pool creation if the
 driver's internals moved — a node-firebird upgrade must rerun the Firebird
 suite (5.0 and 4.0).
 
+**ClickHouse binds every value as text.** Each placeholder compiles to
+`{pN:Nullable(String)}` — text fixed by the SQL alone, never by a value — and
+the server converts the text to the column's type. `SESSION_SETTINGS` in
+`lib/adapters/clickhouse.js` closes the defaults that would lose data (NULL into
+a non-Nullable column stored as 0, 64-bit integers as JSON numbers, DateTime in
+the column's zone, async inserts); each has a reason there, keep them. Bytes go
+in the URL as UTF-8, so a Buffer that is not UTF-8 is refused, not mangled.
+`rowCount` is `null` for anything but INSERT: the server reports 0 for
+UPDATE/DELETE whatever they changed. Out-of-range numbers wrap and dates clamp
+on the server, silently — the declared type's range check is the only guard.
+Type names are case-sensitive there; the catalogue keeps `Int32` and is looked
+up in lower case (`lookupFor`).
+
 **Oracle has no year zero; a Date does.** 4712 BC is astronomical -4711; the
 Thin driver hands back Oracle's signed year as the JS year, so reads add one for
 BC. Outside years 1..9999 a Date goes as SYYYY text — the driver would encode

@@ -21,7 +21,7 @@ on:
       - "vitest.config.mjs"
       - "package-lock.json"
   schedule:
-    - cron: '0 3 * * *'
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -52,6 +52,7 @@ jobs:
           - suite: mssql
           - suite: oracle
           - suite: firebird
+          - suite: clickhouse
           - suite: sqlite
           - suite: load
           - suite: flow
@@ -68,6 +69,9 @@ jobs:
           - { suite: tidb, line: "8.1 LTS", image: "FCDB_IMAGE_TIDB=pingcap/tidb:v8.1.2" }
           # 4.0 is published for amd64 only; on an arm64 runner Docker emulates it.
           - { suite: firebird, line: "4.0", image: "FCDB_IMAGE_FIREBIRD=firebirdsql/firebird:4.0.7" }
+          - { suite: clickhouse, line: "26.8 LTS", image: "FCDB_IMAGE_CLICKHOUSE=clickhouse/clickhouse-server:26.8" }
+          - { suite: clickhouse, line: "26.3 LTS", image: "FCDB_IMAGE_CLICKHOUSE=clickhouse/clickhouse-server:26.3" }
+          - { suite: clickhouse, line: "25.8 LTS", image: "FCDB_IMAGE_CLICKHOUSE=clickhouse/clickhouse-server:25.8" }
     name: ${{ matrix.suite }}${{ matrix.line && format(' {0}', matrix.line) || '' }}
     steps:
       - uses: actions/checkout@v7

@@ -21,7 +21,7 @@ describe("the catalogue is well formed", () => {
       for (const [name, spec] of Object.entries(types)) {
         const where = `${database}.${name}`;
         expect(CATEGORIES, where).toContain(spec.category);
-        expect(["none", "length", "precision"], where).toContain(spec.args);
+        expect(["none", "length", "precision", "type"], where).toContain(spec.args);
         // A length limit that does not say what it counts is the bug this
         // whole table exists to prevent.
         if (spec.args === "length") expect(spec.lengthIn, where).toBeDefined();

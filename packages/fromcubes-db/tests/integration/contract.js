@@ -12,7 +12,12 @@ const DECLARATION_OF = {
   mysql: { enum: true, set: true },
   mariadb: { enum: true, set: true },
   tidb: { enum: true, set: true },
+  // ENUM needs its values to be a column at all.
+  clickhouse: { Enum: true },
 };
+
+// The unsigned spelling of a type, where it is not `<type> unsigned`.
+const UNSIGNED_OF = { clickhouse: { Int8: "UInt8", Int16: "UInt16", Int32: "UInt32", Int64: "UInt64" } };
 
 /** How each product reports its version; the first dotted number is used. */
 const VERSION_SQL = {
@@ -26,6 +31,7 @@ const VERSION_SQL = {
   mssql: "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar(32)) AS v",
   oracle: "SELECT version_full AS v FROM product_component_version",
   firebird: "SELECT rdb$get_context('SYSTEM', 'ENGINE_VERSION') AS v FROM rdb$database",
+  clickhouse: "SELECT version() AS v",
 };
 const { bindParam } = require("../../lib/params.js");
 import { SAMPLES } from "./type-samples.js";
@@ -101,7 +107,9 @@ export function runContract(spec) {
     });
 
     const insert = "INSERT INTO users (name, full_name, age) VALUES (:name, :full, :age)";
-    const clear = "DELETE FROM users";
+    // ClickHouse's DELETE needs a WHERE (a syntax error without one).
+    const everything = spec.deleteNeedsWhere ? " WHERE 1 = 1" : "";
+    const clear = `DELETE FROM users${everything}`;
 
     it("round-trips a row", async () => {
       await pool.query(clear, {});
@@ -201,10 +209,15 @@ export function runContract(spec) {
         age: 2,
         old: 1,
       });
-      expect(updated.rowCount).toBe(2);
+      // ClickHouse reports no count for UPDATE/DELETE: null, never a guess.
+      expect(updated.rowCount).toBe(spec.noChangeCount ? null : 2);
 
       const deleted = await pool.query("DELETE FROM users WHERE age = :age", { age: 2 });
-      expect(deleted.rowCount).toBe(2);
+      expect(deleted.rowCount).toBe(spec.noChangeCount ? null : 2);
+      if (spec.noChangeCount) {
+        const { rows } = await pool.query("SELECT name FROM users", {});
+        expect(rows).toHaveLength(0);
+      }
     });
 
     it("reports a generated key only for a statement that inserts", async () => {
@@ -228,14 +241,14 @@ export function runContract(spec) {
         age: 2,
         name: "keyed",
       });
-      expect(updated.rowCount).toBe(1);
+      expect(updated.rowCount).toBe(spec.noChangeCount ? null : 1);
       expect(updated.insertId).toBeUndefined();
 
       const selected = await pool.query("SELECT name FROM users", {});
       expect(selected.insertId).toBeUndefined();
 
       const deleted = await pool.query("DELETE FROM users WHERE name = :name", { name: "keyed" });
-      expect(deleted.rowCount).toBe(1);
+      expect(deleted.rowCount).toBe(spec.noChangeCount ? null : 1);
       expect(deleted.insertId).toBeUndefined();
     });
 
@@ -243,9 +256,15 @@ export function runContract(spec) {
       await pool.query(clear, {});
       await pool.query(insert, { name: "once", full: "once", age: 1 });
 
-      await expect(pool.query(insert, { name: "once", full: "once", age: 2 })).rejects.toBeInstanceOf(
-        UniqueViolationError,
-      );
+      const again = pool.query(insert, { name: "once", full: "once", age: 2 });
+      if (spec.noUniqueConstraints) {
+        // ClickHouse has no UNIQUE: the second row lands. Pinned, so it stays known.
+        await again;
+        const { rows } = await pool.query("SELECT name FROM users WHERE name = :name", { name: "once" });
+        expect(rows).toHaveLength(2);
+        return;
+      }
+      await expect(again).rejects.toBeInstanceOf(UniqueViolationError);
     });
 
     it("serves concurrent queries from a bounded pool", async () => {
@@ -323,10 +342,11 @@ export function runContract(spec) {
     describe("value types", () => {
       const insertMisc = `INSERT INTO misc (label, t_val, n_val, dec_val, ts_val, bin_val, b_val)
         VALUES (:label, :t, :n, :dec, :ts, :bin, :b)`;
-      const clearMisc = "DELETE FROM misc";
+      const clearMisc = `DELETE FROM misc${everything}`;
       const when = new Date("2026-08-04T10:00:00.000Z");
       const bytes = Buffer.from([0, 1, 2, 127, 128, 254, 255, 65]);
-      const defaults = { t: "x", n: 1, dec: 1, ts: when, bin: bytes, b: false };
+      // ClickHouse takes parameters as UTF-8 text only (spec.noBinary).
+      const defaults = { t: "x", n: 1, dec: 1, ts: when, bin: spec.noBinary ? Buffer.from("bin") : bytes, b: false };
 
       /** Drivers report a timestamp as a Date; node:sqlite as the ISO text it stored. */
       function epochOf(value) {
@@ -357,7 +377,7 @@ export function runContract(spec) {
         expect(epochOf(col(read.rows[0], "ts_val"))).toBe(when.getTime());
       });
 
-      it("round-trips binary data byte for byte", async () => {
+      it.skipIf(spec.noBinary)("round-trips binary data byte for byte", async () => {
         await pool.query(clearMisc, {});
         await pool.query(insertMisc, { ...defaults, label: "bin" });
 
@@ -484,6 +504,24 @@ export function runContract(spec) {
         mariadb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         tidb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         firebird: { decfloat: "decfloat(34)" },
+        clickhouse: {
+          Decimal32: "Decimal32(2)",
+          Decimal64: "Decimal64(2)",
+          Decimal128: "Decimal128(2)",
+          Decimal256: "Decimal256(2)",
+          DateTime64: "DateTime64(3)",
+          Time64: "Time64(3)",
+          Enum8: "Enum8('a' = 1, 'b' = 2)",
+          Enum16: "Enum16('a' = 1, 'b' = 2)",
+          Enum: "Enum('a' = 1, 'b' = 2)",
+          Array: "Array(Int32)",
+          Tuple: "Tuple(Int32, String)",
+          Map: "Map(String, Int32)",
+          Variant: "Variant(Int32, String)",
+          Nullable: "Nullable(Int32)",
+          LowCardinality: "LowCardinality(String)",
+          QBit: "QBit(Float32, 8)",
+        },
       };
 
       function declarationFor(name) {
@@ -604,6 +642,8 @@ export function runContract(spec) {
         },
         sqlite: { big: "integer", decimal: null, vector: null, binary: "blob" },
         firebird: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "varbinary(10)" },
+        // No binary type: String holds bytes, but parameters are UTF-8 text (noBinary).
+        clickhouse: { big: "Int64", decimal: "Decimal(38,10)", vector: null, binary: null },
       }[product];
       // Where the driver gives no way to read the value as it is stored. Pinned,
       // so a driver that starts allowing it is noticed.
@@ -645,7 +685,7 @@ export function runContract(spec) {
         else expect(got).toEqual([1, 2.5, -3]);
       });
 
-      it("hands binary data over as a Buffer", async () => {
+      it.skipIf(!COLUMNS.binary)("hands binary data over as a Buffer", async () => {
         const got = await roundTrip(COLUMNS.binary, Buffer.from([0, 1, 255]));
         expect(Buffer.isBuffer(got)).toBe(true);
         expect(got.toString("hex")).toBe("0001ff");
@@ -681,6 +721,7 @@ export function runContract(spec) {
         oracle: "TO_CHAR(c)",
         sqlite: "CAST(c AS TEXT)",
         firebird: "CAST(c AS VARCHAR(50))",
+        clickhouse: "toString(c)",
       };
 
       /** The catalogue's own limits, sent to the server: it must agree with them. */
@@ -694,7 +735,7 @@ export function runContract(spec) {
           for (const v of type.alsoAllowed || []) out.push({ value: String(v), bound: true });
           if (type.unsignedMax !== undefined) {
             for (const v of [type.unsignedMin, type.unsignedMax]) {
-              const decl = `${name} unsigned`;
+              const decl = (UNSIGNED_OF[product] || {})[name] || `${name} unsigned`;
               out.push({ value: String(v), decl, read: INT_TEXT[product], back: String(v), bound: true });
             }
           }
@@ -786,13 +827,21 @@ export function runContract(spec) {
               await insert;
               return;
             }
-            if ((spec.wrapsOutOfRange || []).includes(name)) {
+            // A name wraps on both sides; `name:side` on that side only.
+            const wraps = spec.wrapsOutOfRange || [];
+            if (wraps.includes(name) || wraps.includes(`${name}:${side}`)) {
               // The server stores *something else* without a word: the
               // declared type's range check is the only thing standing between
               // a flow and a corrupted row. Pinned so a fix upstream is noticed.
               await insert;
-              const read = await pool.query(`SELECT ${INT_TEXT[product]} AS r FROM ${tp}`, {});
-              expect(col(read.rows[0], "r")).not.toBe(String(value));
+              if (value instanceof Date) {
+                // A date clamped to the column's end: a different instant.
+                const read = await pool.query(`SELECT c AS r FROM ${tp}`, {});
+                expect(new Date(col(read.rows[0], "r")).getTime()).not.toBe(value.getTime());
+              } else {
+                const read = await pool.query(`SELECT ${INT_TEXT[product]} AS r FROM ${tp}`, {});
+                expect(col(read.rows[0], "r")).not.toBe(String(value));
+              }
             } else {
               await expect(insert).rejects.toThrow();
             }

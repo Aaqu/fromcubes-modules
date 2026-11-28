@@ -4,7 +4,7 @@
  * Engines: the SQL behaviours this package actually implements — lexis,
  * placeholder binding, driver, settings builder.
  */
-const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird"];
+const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird", "clickhouse"];
 
 /**
  * Products: what the user picks in the dialog. Each one is its own choice with
@@ -38,6 +38,7 @@ const PRODUCTS = {
   oracle: { engine: "oracle", label: "Oracle", defaultPort: 1521 },
   sqlite: { engine: "sqlite", label: "SQLite" },
   firebird: { engine: "firebird", label: "Firebird", defaultPort: 3050 },
+  clickhouse: { engine: "clickhouse", label: "ClickHouse", defaultPort: 8123 },
 };
 
 const PRODUCT_IDS = Object.keys(PRODUCTS);
@@ -159,6 +160,19 @@ const LEXIS = {
     nestedBlockComments: false,
     doubleColonCast: false,
     identifierQuote: ['"', '"'],
+  },
+  // ClickHouse: "double" or `backtick` identifiers, 'strings' with backslash
+  // escapes, `--` and `#` line comments, nesting block comments (measured:
+  // `/* a /* b */ c */` is one comment), $$heredoc$$ strings and `::` casts.
+  clickhouse: {
+    bracketQuotedIdentifiers: false,
+    backtickQuotedIdentifiers: true,
+    dollarQuotedStrings: true,
+    backslashEscapes: true,
+    hashLineComments: true,
+    nestedBlockComments: true,
+    doubleColonCast: true,
+    identifierQuote: ["`", "`"],
   },
 };
 

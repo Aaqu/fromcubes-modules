@@ -15,6 +15,7 @@ const BINDING = {
   mssql: "named",
   oracle: "named",
   firebird: "positional",
+  clickhouse: "named",
 };
 
 /** Whether one bound value can be referenced by several placeholders. */
@@ -25,6 +26,7 @@ const REUSABLE = {
   mssql: true,
   oracle: true,
   firebird: false, // `?` is strictly positional
+  clickhouse: true,
 };
 
 /** How a bound value is spelled: index for positional, key for named. */
@@ -35,6 +37,10 @@ const PLACEHOLDER = {
   mssql: (key) => `@${key}`,
   oracle: (key) => `:${key}`,
   firebird: () => "?",
+  // One fixed type for every value, so the text depends on the SQL alone: the
+  // server converts the string to the column's type. Never the declared type —
+  // that is a check, not SQL.
+  clickhouse: (key) => `{${key}:Nullable(String)}`,
 };
 
 /**

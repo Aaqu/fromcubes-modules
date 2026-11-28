@@ -78,6 +78,18 @@ describe("parseSql", () => {
     expect(names("SELECT :1 FROM t")).toEqual([]);
   });
 
+  it.each(["mysql", "oracle", "sqlite", "firebird"])(
+    "closes a block comment at its first */ where comments do not nest (%s)",
+    (dialect) => {
+      // `/* a /* b */` is one whole comment there; it used to be read as unterminated.
+      expect(names("SELECT /* a /* b */ :x", dialect)).toEqual(["x"]);
+    },
+  );
+
+  it.each(["postgres", "mssql", "clickhouse"])("nests block comments where the server does (%s)", (dialect) => {
+    expect(names("SELECT /* a /* :hidden */ still comment */ :x", dialect)).toEqual(["x"]);
+  });
+
   it("rejects unterminated literals and comments", () => {
     expect(() => parseSql("SELECT 'oops", "postgres")).toThrow(SqlSyntaxError);
     expect(() => parseSql("SELECT /* oops", "postgres")).toThrow(SqlSyntaxError);

@@ -68,7 +68,12 @@ module.exports = function (RED) {
           node.status({
             fill: "green",
             shape: "dot",
-            text: `${result.rowCount} row${result.rowCount === 1 ? "" : "s"}`,
+            // null: the database does not say how many rows a statement
+            // changed (ClickHouse UPDATE/DELETE) — "done", not a made-up number.
+            text:
+              result.rowCount === null || result.rowCount === undefined
+                ? "done"
+                : `${result.rowCount} row${result.rowCount === 1 ? "" : "s"}`,
           });
           if (done) done();
         })

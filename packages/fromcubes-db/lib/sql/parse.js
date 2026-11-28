@@ -64,7 +64,9 @@ function parseSql(sql, dialect) {
       const start = i;
       let depth = 0;
       while (i < sql.length) {
-        if (sql[i] === "/" && sql[i + 1] === "*") {
+        // A second `/*` opens a level only where comments nest; elsewhere it
+        // is text inside the comment, and the first `*/` closes it.
+        if (sql[i] === "/" && sql[i + 1] === "*" && (depth === 0 || lex.nestedBlockComments)) {
           depth++;
           i += 2;
         } else if (sql[i] === "*" && sql[i + 1] === "/") {

@@ -49,6 +49,8 @@ export const INVENTORY_SQL = {
   // The storage types of RDB$FIELDS.RDB$FIELD_TYPE, by their internal names
   // (TEXT, VARYING, INT64 …); FB_INTERNAL below spells them as SQL does.
   firebird: "SELECT TRIM(RDB$TYPE_NAME) AS name FROM RDB$TYPES WHERE RDB$FIELD_NAME = 'RDB$FIELD_TYPE'",
+  // Every type family, aliases included (alias_to): the server's whole list.
+  clickhouse: "SELECT name FROM system.data_type_families",
 };
 
 /** The type a column `c` of table `:t` was stored as, by the server's dictionary. */
@@ -71,6 +73,9 @@ export const STORED_TYPE_SQL = {
   // Storage type, plus what tells apart types sharing one: the sub-type
   // (NUMERIC 1 / DECIMAL 2, BLOB 0 binary / 1 text) and the character set
   // (CHAR vs NCHAR vs BINARY are all TEXT).
+  // Aliased `stored`, not `name`: in ClickHouse an alias is visible in WHERE and would shadow the column.
+  clickhouse:
+    "SELECT type AS stored FROM system.columns WHERE database = currentDatabase() AND table = :t AND name = 'c'",
   firebird: `SELECT TRIM(t.RDB$TYPE_NAME)
       || CASE WHEN f.RDB$FIELD_TYPE IN (7, 8, 16, 26, 261) AND COALESCE(f.RDB$FIELD_SUB_TYPE, 0) <> 0
               THEN ' SUB_TYPE ' || f.RDB$FIELD_SUB_TYPE ELSE '' END
@@ -112,6 +117,9 @@ export function normalizeListed(product, raw) {
     if (/[,]|data types|overview|faq|accuracy|storage requirements/.test(name)) return null;
   }
   if (product === "firebird" && FB_INTERNAL[name]) return FB_INTERNAL[name];
+  // `BIGINT UNSIGNED` is listed as a family of its own; the declaration parser
+  // reads it as BIGINT with the unsigned modifier, and so does the catalogue.
+  if (product === "clickhouse") name = name.replace(/ (?:un)?signed$/, "");
   return name;
 }
 
@@ -168,6 +176,17 @@ for (const reg of [
  * its reason; "not a column type" ones were measured (the suite tries them).
  */
 export const LEFT_OUT = {
+  clickhouse: {
+    // Each measured on 26.11 as a column of its own.
+    aggregatefunction: "holds the state of an aggregation, written by -State functions, not a value from a flow",
+    simpleaggregatefunction:
+      "SimpleAggregateFunction(f, T) holds T: declare the parameter as T — a declaration cannot name the function",
+    nested: "flattened into one Array column per field (n.a, n.b) when the table is created: bind those",
+    object: "Object('json'), the deprecated first JSON type — listed by older servers, refused as a column; use JSON",
+    nothing: "refused as a column: 'cannot be used in tables' (the type of a bare NULL)",
+    dynamic:
+      "a {name:Type} parameter in VALUES is stored as its own text, '{p1:Nullable(String)}' — no value can be bound",
+  },
   firebird: {
     quad: "storage of a BLOB or ARRAY id — not declarable as a column (the manual's 'QUAD' is internal)",
     cstring: "null-terminated text for external functions (UDF) only, not a column type",

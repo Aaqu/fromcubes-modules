@@ -15,6 +15,7 @@ const LOADERS = {
   oracle: () => require("./oracle"),
   sqlite: () => require("./sqlite"),
   firebird: () => require("./firebird"),
+  clickhouse: () => require("./clickhouse"),
 };
 
 const cache = new Map();

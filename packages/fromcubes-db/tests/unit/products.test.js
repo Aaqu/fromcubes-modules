@@ -43,6 +43,7 @@ describe("products and engines", () => {
       "oracle",
       "sqlite",
       "firebird",
+      "clickhouse",
     ]);
   });
 
