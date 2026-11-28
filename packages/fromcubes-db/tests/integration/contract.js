@@ -4,7 +4,17 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { ManagedPool } = require("../../lib/pool.js");
 const { DbError, UniqueViolationError, PoolClosedError } = require("../../lib/errors.js");
-const { typesFor } = require("../../lib/sql/types.js");
+const { typesFor, availableIn, maxDateIn } = require("../../lib/sql/types.js");
+
+/** How each product reports its version; the first dotted number is used. */
+const VERSION_SQL = {
+  postgres: "SHOW server_version",
+  cockroachdb: "SELECT version() AS v",
+  mysql: "SELECT VERSION() AS v",
+  mariadb: "SELECT VERSION() AS v",
+  mssql: "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar(32)) AS v",
+  oracle: "SELECT version_full AS v FROM product_component_version",
+};
 const { bindParam } = require("../../lib/params.js");
 import { SAMPLES } from "./type-samples.js";
 
@@ -45,6 +55,10 @@ export function runContract(spec) {
   describe(`contract: ${spec.name || spec.dialect}`, () => {
     /** @type {InstanceType<typeof ManagedPool>} */
     let pool;
+    /** The server's version, so a type newer than it is skipped, not failed. */
+    let serverVersion = null;
+    const product = spec.name || spec.dialect;
+    const has = (type) => availableIn(type, serverVersion);
 
     beforeAll(async () => {
       const config = await spec.start();
@@ -53,6 +67,18 @@ export function runContract(spec) {
       await pool.query(spec.createTable, {});
       await pool.query(spec.dropTypes, {}).catch(() => {});
       await pool.query(spec.createTypes, {});
+      if (VERSION_SQL[product]) {
+        const { rows } = await pool.query(VERSION_SQL[product], {});
+        const text = String(Object.values(rows[0])[0]);
+        // CockroachDB also names the PostgreSQL version it emulates; its own follows a "v".
+        const m = (product === "cockroachdb" ? /v(\d+\.\d+)/ : /(\d+\.\d+)/).exec(text);
+        serverVersion = m ? m[1] : null;
+      }
+    });
+
+    it("reports the server version it is checked against", () => {
+      if (VERSION_SQL[product]) expect(serverVersion).toMatch(/^\d+\.\d+$/);
+      console.info(`${product} ${serverVersion || "(no version)"}`);
     });
 
     afterAll(async () => {
@@ -390,9 +416,9 @@ export function runContract(spec) {
 
       const names = Object.keys(types).filter((name) => !skipped.includes(name));
 
-      it(`names ${names.length} types the server accepts`, async () => {
+      it(`names the ${names.length} catalogued types the server accepts, or those its version has`, async () => {
         const rejected = [];
-        for (const name of names) {
+        for (const name of names.filter((n) => has(types[n]))) {
           const table = `types_probe_${name.replace(/[^a-z0-9]/g, "_")}`;
           await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
           try {
@@ -472,7 +498,6 @@ export function runContract(spec) {
     });
 
     describe("a value read back without loss", () => {
-      const product = spec.name || spec.dialect;
       const BIG = "9223372036854775807";
       const DECIMAL = "1234567890123456789012345678.0123456789";
       /** Per product: the column to use, or null where the product has none. */
@@ -523,7 +548,8 @@ export function runContract(spec) {
         else expect(String(got)).toBe(DECIMAL);
       });
 
-      it.skipIf(!COLUMNS.vector)("hands a vector over as an array of numbers", async () => {
+      it.skipIf(!COLUMNS.vector)("hands a vector over as an array of numbers", async (ctx) => {
+        if (!has(typesFor(product).vector)) return ctx.skip();
         const got = await roundTrip(COLUMNS.vector, [1, 2.5, -3]);
         if (LOSSY.includes("vector")) expect(Array.isArray(got)).toBe(false);
         else expect(got).toEqual([1, 2.5, -3]);
@@ -655,7 +681,8 @@ export function runContract(spec) {
       let tables = 0;
       const table = () => `tp${++tables}`;
       if (beyond.length) {
-        it.each(beyond)("%s", async (_title, name, type, { value, side }) => {
+        it.for(beyond)("%s", async ([, name, type, { value, side }], ctx) => {
+          if (!has(type)) return ctx.skip();
           const tp = table();
           await pool.query(`CREATE TABLE ${tp} (c ${columnFor(name, type, {})})${spec.tableOptions || ""}`, {});
           try {
@@ -682,7 +709,14 @@ export function runContract(spec) {
         });
       }
 
-      it.each(cases)("%s", async (_title, name, type, sample) => {
+      it.for(cases)("%s", async ([, name, type, sample], ctx) => {
+        if (!has(type)) return ctx.skip();
+        // A limit this server's version does not have yet (MariaDB's TIMESTAMP
+        // ended in 2038 before 11.5).
+        if (sample.bound && sample.value instanceof Date && type.maxDate) {
+          const ceiling = maxDateIn(type, serverVersion);
+          if (sample.value.getTime() > Date.parse(ceiling)) return ctx.skip();
+        }
         const column = columnFor(name, type, sample);
         const declared = sample.as || column;
         const tp = table();

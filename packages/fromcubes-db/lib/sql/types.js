@@ -375,7 +375,7 @@ const TYPES = {
     multipolygon: plain("other"),
     geometrycollection: plain("other", ["geomcollection"]),
     // MySQL 9.0. Up to 16383 single-precision numbers.
-    vector: vec(16383, { maxAbs: FLOAT32_MAX }),
+    vector: vec(16383, { maxAbs: FLOAT32_MAX, since: "9.0" }),
   },
 
   mssql: {
@@ -455,14 +455,15 @@ const TYPES = {
       patternName: "a uniqueidentifier",
     },
     xml: text(),
-    json: plain("json"),
+    // SQL Server 2025 (17.x) added the native json and vector types.
+    json: { ...plain("json"), since: "17.0", sinceName: "2025" },
     sql_variant: plain("other"),
     rowversion: plain("other", ["timestamp"]),
     hierarchyid: plain("other"),
     geography: plain("other"),
     geometry: plain("other"),
     // SQL Server 2025: VECTOR(n) of float32 (float16 in preview), n up to 1998.
-    vector: vec(1998, { formats: ["float32", "float16"], maxAbs: FLOAT32_MAX }),
+    vector: vec(1998, { formats: ["float32", "float16"], maxAbs: FLOAT32_MAX, since: "17.0", sinceName: "2025" }),
   },
 
   oracle: {
@@ -534,12 +535,12 @@ const TYPES = {
       pattern: /^\*?[A-Za-z0-9+/]{1,4000}$/,
       patternName: "a base-64 rowid",
     },
-    json: plain("json"),
-    boolean: plain("boolean"),
+    json: { ...plain("json"), since: "21.0", sinceName: "21c" },
+    boolean: { ...plain("boolean"), since: "23.0", sinceName: "23ai" },
     xmltype: text(),
     // 23ai and later: VECTOR(n, format), n up to 65535, format INT8, FLOAT32,
     // FLOAT64 or BINARY — `*` or no argument leaves either open.
-    vector: vec(65535, { formats: ["int8", "float32", "float64", "binary"] }),
+    vector: vec(65535, { formats: ["int8", "float32", "float64", "binary"], since: "23.4", sinceName: "23ai" }),
   },
 
   sqlite: {
@@ -699,6 +700,8 @@ TYPES.mariadb = {
   timestamp: stamp(6, undefined, {
     minDate: "1970-01-01T00:00:01.000Z",
     maxDate: "2106-02-07T06:28:15.999Z",
+    // Before 11.5 the old ceiling holds (measured on 10.11 and 11.4).
+    maxDateBefore: { 11.5: "2038-01-19T03:14:07.999Z" },
   }),
   // Hyphens are optional and may fall after any pair of digits, so the shape is
   // 32 hex digits once they are stripped — never a count of characters.
@@ -708,11 +711,12 @@ TYPES.mariadb = {
     normalise: "hyphens",
     pattern: UUID_HEX,
     patternName: "a uuid",
+    since: "10.7",
   },
-  inet4: { category: "other", args: "none", check: "ipv4" },
-  inet6: { category: "other", args: "none", check: "ipv6" },
+  inet4: { category: "other", args: "none", check: "ipv4", since: "10.10" },
+  inet6: { category: "other", args: "none", check: "ipv6", since: "10.5" },
   // 11.7. Up to 16383 single-precision numbers.
-  vector: vec(16383, { maxAbs: FLOAT32_MAX }),
+  vector: vec(16383, { maxAbs: FLOAT32_MAX, since: "11.7" }),
 };
 
 /** Every type a database offers, keyed by its canonical name. */
@@ -753,4 +757,36 @@ function resolveType(database, name) {
   return canonical === undefined ? undefined : { name: canonical, spec: typesFor(database)[canonical] };
 }
 
-module.exports = { TYPES, CATEGORIES, typesFor, resolveType };
+/** -1, 0 or 1 for two dotted versions, compared as numbers: 10.10 is past 10.9. */
+function compareVersions(a, b) {
+  const x = String(a).split(".").map(Number);
+  const y = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] || 0) - (y[i] || 0);
+    if (d !== 0) return d < 0 ? -1 : 1;
+  }
+  return 0;
+}
+
+/** Whether a server of this version has the type at all. */
+function availableIn(spec, version) {
+  return !spec.since || !version || compareVersions(version, spec.since) >= 0;
+}
+
+/** The latest date the type holds on a server of this version. */
+function maxDateIn(spec, version) {
+  for (const [before, maxDate] of Object.entries(spec.maxDateBefore || {})) {
+    if (version && compareVersions(version, before) < 0) return maxDate;
+  }
+  return spec.maxDate;
+}
+
+module.exports = {
+  compareVersions,
+  availableIn,
+  maxDateIn,
+  TYPES,
+  CATEGORIES,
+  typesFor,
+  resolveType,
+};

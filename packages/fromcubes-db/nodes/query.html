@@ -255,6 +255,7 @@
               }
               let suffix = t.args === "none" ? "" : t.args === "precision" ? "(p,s)" : "(n)";
               if (t.formats && t.formats.length) suffix = "(n, format)";
+              if (t.since) suffix += " — " + t.since + "+";
               groups[t.category].append($("<option/>", { value: t.name }).text(t.name + suffix));
             });
 

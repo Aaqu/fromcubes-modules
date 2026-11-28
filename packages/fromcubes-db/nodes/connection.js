@@ -42,6 +42,9 @@ module.exports = function (RED) {
           allowsMax: types[name].allowsMax === true,
           // A vector's storage format, the second argument: vector(3, float32).
           formats: types[name].formats || [],
+          // The first server version that has it: the picker says so, since
+          // it lists the newest catalogue whatever the server runs.
+          since: types[name].sinceName || types[name].since || null,
         })),
     );
   });

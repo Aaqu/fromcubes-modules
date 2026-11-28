@@ -24,6 +24,23 @@ LTS line.
 | Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
 | SQLite | `node:sqlite` in Node 24 | — |
 
+Older lines still supported and widely run are a job each in
+`.github/workflows/db-integration.yml`: PostgreSQL 15, CockroachDB 25.4, MySQL
+8.4 LTS and 9.7 LTS, MariaDB 10.11, 11.4, 11.8 and 12.3 LTS, SQL Server 2022. A type
+or limit a version does not have carries `since` / `maxDateBefore` in the
+catalogue, and the suite reads the server's version and skips it there:
+
+| Type | Since |
+| --- | --- |
+| MySQL `VECTOR` | 9.0 |
+| MariaDB `VECTOR` / `UUID` / `INET4` / `INET6` | 11.7 / 10.7 / 10.10 / 10.5 |
+| MariaDB `TIMESTAMP` to 2106 | 11.5 (2038 before — measured on 10.11 and 11.4) |
+| SQL Server `json`, `vector` | 2025 (17.x) |
+| Oracle `JSON` / `BOOLEAN` / `VECTOR` | 21c / 23ai / 23ai |
+
+The picker lists the newest catalogue and marks these (`vector(n) — 9.0+`); an
+older server refuses the type itself.
+
 ## Sources
 
 | Product | Official type documentation | Complete list? | Limits on that page? |

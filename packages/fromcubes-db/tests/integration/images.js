@@ -4,8 +4,9 @@
  * and nowhere else — and record the bump in docs/column-types.md, since that
  * is the version the type catalogue was checked against.
  *
- * Any of them can be pointed elsewhere for one run, e.g. the LTS line:
- *   FCDB_IMAGE_MYSQL=mysql:9.7 npm run test:integration
+ * Any of them can be pointed elsewhere for one run, e.g. an LTS line:
+ *   FCDB_IMAGE_MYSQL=mysql:8.4 npm run test:integration
+ * which is how .github/workflows/db-integration.yml runs the older lines.
  *
  * Checked 2026-11-28:
  *   PostgreSQL 19.0 · CockroachDB 26.4 · MySQL 26.10 (innovation; 9.7 is LTS)

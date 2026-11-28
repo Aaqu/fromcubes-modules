@@ -108,3 +108,28 @@ describe("resolveType", () => {
     expect(resolveType("postgres", 42)).toBeUndefined();
   });
 });
+
+describe("types and limits newer than some servers", () => {
+  const { compareVersions, availableIn, maxDateIn, typesFor } = require("../../lib/sql/types.js");
+
+  it("compares versions as numbers, part by part", () => {
+    expect(compareVersions("10.10", "10.9")).toBe(1);
+    expect(compareVersions("9.0", "9")).toBe(0);
+    expect(compareVersions("8.4", "9.0")).toBe(-1);
+  });
+
+  it("knows which server first has a type", () => {
+    expect(availableIn(typesFor("mysql").vector, "8.4")).toBe(false);
+    expect(availableIn(typesFor("mysql").vector, "9.7")).toBe(true);
+    expect(availableIn(typesFor("mssql").json, "16.0")).toBe(false);
+    expect(availableIn(typesFor("mariadb").vector, "11.7")).toBe(true);
+    // No version known — the newest catalogue applies.
+    expect(availableIn(typesFor("mariadb").vector, null)).toBe(true);
+  });
+
+  it("knows MariaDB's TIMESTAMP ended in 2038 before 11.5", () => {
+    const ts = typesFor("mariadb").timestamp;
+    expect(maxDateIn(ts, "11.4")).toBe("2038-01-19T03:14:07.999Z");
+    expect(maxDateIn(ts, "11.8")).toBe("2106-02-07T06:28:15.999Z");
+  });
+});

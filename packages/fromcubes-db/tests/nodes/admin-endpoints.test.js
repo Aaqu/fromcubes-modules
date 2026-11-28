@@ -65,7 +65,9 @@ describe("the admin endpoints the edit dialog reads", () => {
       args: "length",
       allowsMax: true,
       formats: [],
+      since: null,
     });
+    expect(byName.json.since).toBe("2025");
     // A vector's second argument, so the field can hint at it.
     expect(byName.vector.formats).toEqual(["float32", "float16"]);
     expect(byName.datetime2.args).toBe("precision");

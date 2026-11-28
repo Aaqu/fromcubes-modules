@@ -342,7 +342,10 @@ npm run lint && npm run format:check
 ```
 
 Integration tests start one container per database (images in `tests/integration/images.js`;
-`FCDB_IMAGE_MYSQL=mysql:9.7` and the like swap one, e.g. for an LTS line) — SQLite needs none, it runs against a temp
+`FCDB_IMAGE_MYSQL=mysql:8.4` and the like swap one). CI runs the newest line of each product and
+the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7, MariaDB
+10.11, 11.4, 11.8 and 12.3, SQL Server 2022 — where types a version lacks (MySQL `VECTOR` before 9.0,
+SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite needs none, it runs against a temp
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
 

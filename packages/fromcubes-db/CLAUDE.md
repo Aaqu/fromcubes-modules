@@ -185,7 +185,14 @@ projects (no Docker); `npm run test:integration` is the `db-integration`
 project (testcontainers, Docker must be running). One database:
 `npx vitest run --project db-integration packages/fromcubes-db/tests/integration/mysql.test.js`.
 Images are pinned in `tests/integration/images.js` (newest line of each product,
-checked 2026-11-28); `FCDB_IMAGE_<PRODUCT>` overrides one, e.g. an LTS.
+checked 2026-11-28); `FCDB_IMAGE_<PRODUCT>` overrides one. `db-integration.yml`
+also runs the older supported lines (PG 15, CRDB 25.4, MySQL 8.4/9.7, MariaDB
+10.11/11.4/11.8/12.3, SQL Server 2022). A type a version lacks carries `since`
+(`sinceName` for the picker: "2025" rather than "17.0") and a moved limit
+`maxDateBefore`; the contract reads the server version (`VERSION_SQL`) and
+skips there with `ctx.skip()` — which needs `it.for`, since `it.each` passes no
+context. A new type from a recent release needs its `since`, or the older jobs
+go red.
 SQLite needs no container. All seven databases run the same contract suite in
 `tests/integration/contract.js`.
 

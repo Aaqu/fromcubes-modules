@@ -38,17 +38,30 @@ jobs:
       # the runner's memory has to survive.
       fail-fast: false
       max-parallel: 2
+      # The newest line of each product (tests/integration/images.js), plus
+      # the older lines still supported and widely run, where the catalogue
+      # skips what that version has not got (`since` in lib/sql/types.js).
       matrix:
-        suite:
-          - postgres
-          - cockroach
-          - mysql
-          - mariadb
-          - mssql
-          - oracle
-          - sqlite
-          - load
-          - flow
+        include:
+          - suite: postgres
+          - suite: cockroach
+          - suite: mysql
+          - suite: mariadb
+          - suite: mssql
+          - suite: oracle
+          - suite: sqlite
+          - suite: load
+          - suite: flow
+          - { suite: postgres, line: "15", image: "FCDB_IMAGE_POSTGRES=postgres:15-alpine" }
+          - { suite: cockroach, line: "25.4", image: "FCDB_IMAGE_COCKROACHDB=cockroachdb/cockroach:latest-v25.4" }
+          - { suite: mysql, line: "8.4 LTS", image: "FCDB_IMAGE_MYSQL=mysql:8.4" }
+          - { suite: mysql, line: "9.7 LTS", image: "FCDB_IMAGE_MYSQL=mysql:9.7" }
+          - { suite: mariadb, line: "10.11 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:10.11" }
+          - { suite: mariadb, line: "11.4 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:11.4" }
+          - { suite: mariadb, line: "11.8 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:11.8" }
+          - { suite: mariadb, line: "12.3 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:12.3" }
+          - { suite: mssql, line: "2022", image: "FCDB_IMAGE_MSSQL=mcr.microsoft.com/mssql/server:2022-latest" }
+    name: ${{ matrix.suite }}${{ matrix.line && format(' {0}', matrix.line) || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -56,7 +69,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx vitest run --project db-integration packages/fromcubes-db/tests/integration/${{ matrix.suite }}.test.js
+      - run: env ${{ matrix.image }} npx vitest run --project db-integration packages/fromcubes-db/tests/integration/${{ matrix.suite }}.test.js
       # Ryuk is left enabled on purpose. A cloud runner is destroyed after the
       # job and needs no reaper; this machine lives on, so a container a killed
       # job leaked has to be cleaned up by something.
