@@ -72,6 +72,9 @@ async function createPool(config) {
     multipleStatements: false,
     // Dates travel as UTC, like on every other product (see ./time.js) …
     timezone: "Z",
+    // A BIGINT past 2^53 as text instead of a double that is a different
+    // number; DECIMAL is text already.
+    supportBigNumbers: true,
     ...config.options,
   });
 

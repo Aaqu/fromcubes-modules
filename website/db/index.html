@@ -783,6 +783,20 @@ WHERE id = <span class="bind">:id</span></code></pre>
           the <code>msg.</code> already spelled out in front of it.
         </p>
       </div>
+
+      <h3>Values read back</h3>
+      <p>
+        Rows keep the driver's shape unless that loses data. An exact number is a JS number when the double
+        <em>is</em> that number and text otherwise — <code>BIGINT</code> 42 is <code>42</code>,
+        9223372036854775807 is <code>"9223372036854775807"</code>, where MySQL, MariaDB and Oracle used to round it
+        silently. Vectors are arrays of numbers, binary is a <code>Buffer</code> everywhere, an Oracle CLOB is text, and
+        SQLite reads an <code>INTEGER</code> past 2<sup>53</sup> and parses columns declared <code>JSON</code>.
+      </p>
+      <p>
+        Two the drivers cannot be made to read exactly: SQL Server's <code>decimal</code> and <code>money</code> arrive
+        as doubles (cast to <code>varchar</code> in the SQL for every digit) and its <code>json</code>/<code>vector</code>
+        as text; MariaDB's <code>vector</code> as its bytes (<code>VEC_ToText(c)</code>).
+      </p>
     </section>
 
     <section id="queries">

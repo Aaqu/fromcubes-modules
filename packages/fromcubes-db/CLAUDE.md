@@ -146,6 +146,15 @@ plain path for library use; only the node goes through the name. The dialog's
 picker reads `GET fromcubes-db/sqlite/databases`; keep its name regex in step
 with `NAME` in `lib/sqlite-files.js`.
 
+**Values read back are lossless and alike** (`lib/adapters/read.js`):
+`exactNumber` makes an exact number a JS number only when the double is that
+number, else text — pg's INT8 parser, mysql2 `supportBigNumbers`, Oracle NUMBER
+fetched as STRING, SQLite `setReadBigInts`, SQL Server's BIGINT columns. Vectors
+become arrays, binary Buffers, Oracle CLOB/BLOB text/Buffer. Known unfixable,
+pinned in the contract's "read back without loss" (`LOSSY`): SQL Server decimal
+(tedious computes a double) and json/vector (arrive as varchar), MariaDB vector
+(plain binary on the wire). Values only — column names stay untouched.
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.

@@ -12,6 +12,7 @@ const {
 
 const { Bound } = require("../bound");
 const { prepareDatabase } = require("../sqlite-files");
+const { exactNumber } = require("./read");
 
 const DIALECT = "sqlite";
 
@@ -98,8 +99,42 @@ function toSqliteValue(value) {
   return value;
 }
 
+/** Columns declared JSON: text in SQLite, an object on every other product. */
+function jsonColumns(statement) {
+  const names = new Set();
+  for (const column of statement.columns()) {
+    if (column.type && /^json/i.test(column.type.trim())) names.add(column.name);
+  }
+  return names;
+}
+
+/**
+ * A row the way the other products hand one over: an ordinary object (node:sqlite
+ * gives null-prototype ones, and row.hasOwnProperty() should not break), exact
+ * integers, Buffers rather than Uint8Arrays, and JSON columns parsed.
+ */
+function fromSqliteRow(row, json) {
+  const out = {};
+  for (const [key, value] of Object.entries(row)) {
+    let v = value;
+    if (typeof v === "bigint") v = exactNumber(v);
+    else if (v instanceof Uint8Array) v = Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+    else if (typeof v === "string" && json.has(key)) {
+      try {
+        v = JSON.parse(v);
+      } catch {
+        // Not JSON after all: SQLite never checked. Hand on the text.
+      }
+    }
+    out[key] = v;
+  }
+  return out;
+}
+
 async function execute(db, compiled) {
   const statement = db.prepare(compiled.text);
+  // An INTEGER past 2^53 otherwise throws and the whole row is unreadable.
+  statement.setReadBigInts(true);
   const values = compiled.values.map(toSqliteValue);
 
   // Whether a statement returns rows is a property of the SQL, never of the
@@ -110,7 +145,8 @@ async function execute(db, compiled) {
     // node:sqlite hands back null-prototype objects. Every other driver returns
     // ordinary ones, and a function node calling row.hasOwnProperty() should not
     // break just because the flow points at SQLite.
-    const rows = statement.all(...values).map((row) => ({ ...row }));
+    const json = jsonColumns(statement);
+    const rows = statement.all(...values).map((row) => fromSqliteRow(row, json));
     return { rows, rowCount: rows.length };
   }
 
@@ -121,7 +157,7 @@ async function execute(db, compiled) {
     // lastInsertRowid keeps whatever this connection inserted last, so after an
     // UPDATE it is a stale id from an earlier statement. Only an INSERT gets to
     // report one — a property of the SQL text, never of the values.
-    insertId: INSERTS.test(compiled.text) ? result.lastInsertRowid : undefined,
+    insertId: INSERTS.test(compiled.text) ? exactNumber(result.lastInsertRowid) : undefined,
   };
 }
 

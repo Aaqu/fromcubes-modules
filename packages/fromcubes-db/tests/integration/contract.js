@@ -471,6 +471,75 @@ export function runContract(spec) {
       }
     });
 
+    describe("a value read back without loss", () => {
+      const product = spec.name || spec.dialect;
+      const BIG = "9223372036854775807";
+      const DECIMAL = "1234567890123456789012345678.0123456789";
+      /** Per product: the column to use, or null where the product has none. */
+      const COLUMNS = {
+        postgres: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
+        cockroachdb: { big: "int8", decimal: "decimal(38,10)", vector: "vector(3)", binary: "bytes" },
+        mysql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
+        mariadb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
+        mssql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
+        oracle: {
+          big: "number(19)",
+          decimal: "number(38,10)",
+          vector: "vector(3, float32)",
+          binary: "raw(10)",
+          clob: "clob",
+        },
+        sqlite: { big: "integer", decimal: null, vector: null, binary: "blob" },
+      }[product];
+      // Where the driver gives no way to read the value as it is stored. Pinned,
+      // so a driver that starts allowing it is noticed.
+      const LOSSY =
+        {
+          mssql: ["decimal", "vector"], // tedious computes a double; json/vector arrive as varchar
+          mariadb: ["vector"], // the protocol reports VECTOR as plain binary
+        }[product] || [];
+
+      let n = 0;
+      async function roundTrip(decl, value) {
+        const tp = `rb${++n}`;
+        await pool.query(`CREATE TABLE ${tp} (c ${decl})`, {});
+        try {
+          await pool.query(`INSERT INTO ${tp} (c) VALUES (:v)`, { v: bindParam("v", value, decl, product) });
+          const read = await pool.query(`SELECT c AS v FROM ${tp}`, {});
+          return col(read.rows[0], "v");
+        } finally {
+          await pool.query(`DROP TABLE ${tp}`, {}).catch(() => {});
+        }
+      }
+
+      it("keeps a BIGINT past 2^53 exactly, and a small one a number", async () => {
+        expect(String(await roundTrip(COLUMNS.big, BIG))).toBe(BIG);
+        expect(await roundTrip(COLUMNS.big, "42")).toBe(42);
+      });
+
+      it.skipIf(!COLUMNS.decimal)("keeps a 38-digit decimal exactly", async () => {
+        const got = await roundTrip(COLUMNS.decimal, DECIMAL);
+        if (LOSSY.includes("decimal")) expect(String(got)).not.toBe(DECIMAL);
+        else expect(String(got)).toBe(DECIMAL);
+      });
+
+      it.skipIf(!COLUMNS.vector)("hands a vector over as an array of numbers", async () => {
+        const got = await roundTrip(COLUMNS.vector, [1, 2.5, -3]);
+        if (LOSSY.includes("vector")) expect(Array.isArray(got)).toBe(false);
+        else expect(got).toEqual([1, 2.5, -3]);
+      });
+
+      it("hands binary data over as a Buffer", async () => {
+        const got = await roundTrip(COLUMNS.binary, Buffer.from([0, 1, 255]));
+        expect(Buffer.isBuffer(got)).toBe(true);
+        expect(got.toString("hex")).toBe("0001ff");
+      });
+
+      it.skipIf(!COLUMNS.clob)("hands a CLOB over as text, not a stream object", async () => {
+        expect(await roundTrip(COLUMNS.clob, "żółw")).toBe("żółw");
+      });
+    });
+
     describe("a value bound with a declared type", () => {
       // What the query node does with a parameter row whose type is set:
       // coerceParam against the connection's product, then the driver. The

@@ -188,6 +188,29 @@ Placeholders inside string literals, comments and quoted identifiers are left al
 | affected row count | number                            |
 | one message per row| one message per row, each a clone |
 
+### Values read back
+
+Rows keep the driver's shape except where that shape loses data — then the same value comes back
+the same way from every database:
+
+- **Exact numbers** are a JS number when the double *is* that number, and text otherwise:
+  `BIGINT` 42 is `42`, 9223372036854775807 is `"9223372036854775807"`. MySQL, MariaDB and Oracle
+  used to round those silently (…993 arrived as …992); PostgreSQL's `BIGINT` used to be text
+  even for 42. `NUMERIC`/`DECIMAL` stay text on PostgreSQL, CockroachDB, MySQL and MariaDB; Oracle's
+  `NUMBER` follows the same rule as integers.
+- **Vectors** are arrays of numbers (CockroachDB, MySQL, Oracle).
+- **Binary** is a `Buffer` everywhere, SQLite included; **CLOB** is text, not a stream object.
+- **SQLite** reads an `INTEGER` past 2⁵³ (which used to fail the whole row) and parses columns
+  declared `JSON`.
+
+Two the drivers give no way to fix — cast in the SQL when it matters:
+
+| Database   | Column                  | Arrives as                         | For the exact value              |
+| ---------- | ----------------------- | ---------------------------------- | -------------------------------- |
+| SQL Server | `decimal`, `money`      | a double — 38 digits become 17     | `CAST(c AS varchar(50))`         |
+| SQL Server | `json`, `vector`        | text                               | `JSON.parse` in the flow         |
+| MariaDB    | `vector`                | its float32 bytes                  | `VEC_ToText(c)`                  |
+
 ### Column names
 
 Rows come through exactly as the driver reported them — the package does not rewrite column

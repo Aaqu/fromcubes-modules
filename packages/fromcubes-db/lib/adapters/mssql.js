@@ -12,6 +12,7 @@ const {
 
 const { Bound } = require("../bound");
 const { utcWallClock, hasOffset } = require("./time");
+const { exactNumber } = require("./read");
 
 const DIALECT = "mssql";
 
@@ -126,6 +127,14 @@ async function execute(pool, compiled) {
 
   const result = await request.query(compiled.text);
   const rows = result.recordset || [];
+  // tedious hands every BIGINT over as text, even 42. Read it the way every
+  // other product does: a number when that is exactly the value, else text.
+  const bigints = Object.values((result.recordset && result.recordset.columns) || {})
+    .filter((column) => column.type === sql.BigInt)
+    .map((column) => column.name);
+  if (bigints.length) {
+    for (const row of rows) for (const name of bigints) row[name] = exactNumber(row[name]);
+  }
   const affected = Array.isArray(result.rowsAffected) ? result.rowsAffected.reduce((a, b) => a + b, 0) : 0;
 
   return { rows, rowCount: rows.length > 0 ? rows.length : affected };

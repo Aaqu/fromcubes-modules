@@ -12,13 +12,13 @@ on:
     paths:
       - "packages/fromcubes-db/**"
       - ".github/workflows/db-integration.yml"
-      - "vitest.config.js"
+      - "vitest.config.mjs"
       - "package-lock.json"
   pull_request:
     paths:
       - "packages/fromcubes-db/**"
       - ".github/workflows/db-integration.yml"
-      - "vitest.config.js"
+      - "vitest.config.mjs"
       - "package-lock.json"
   schedule:
     - cron: '0 3 * * *'

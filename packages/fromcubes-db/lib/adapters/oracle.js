@@ -12,6 +12,7 @@ const {
 
 const { Bound } = require("../bound");
 const { utcWallClock, hasOffset } = require("./time");
+const { exactNumber, vectorArray } = require("./read");
 
 const DIALECT = "oracle";
 
@@ -175,7 +176,26 @@ function keepOffset(text) {
  */
 function utcFetch(oracledb) {
   const asUtc = new Set([oracledb.DB_TYPE_DATE, oracledb.DB_TYPE_TIMESTAMP, oracledb.DB_TYPE_TIMESTAMP_LTZ]);
-  return (metadata) => (asUtc.has(metadata.dbType) ? { converter: localFieldsAsUtc } : undefined);
+  return (metadata) => {
+    if (asUtc.has(metadata.dbType)) return { converter: localFieldsAsUtc };
+    switch (metadata.dbType) {
+      // NUMBER is fetched as text and becomes a number only when the double is
+      // exactly it: oracledb's own conversion turned 9007199254740993 into
+      // …992 and 38-digit values into their first 17 digits.
+      case oracledb.DB_TYPE_NUMBER:
+        return { type: oracledb.STRING, converter: exactNumber };
+      // A LOB arrives as a Lob stream object otherwise — nothing a flow can
+      // use, and the debug sidebar chokes on it.
+      case oracledb.DB_TYPE_CLOB:
+      case oracledb.DB_TYPE_NCLOB:
+        return { type: oracledb.STRING };
+      case oracledb.DB_TYPE_BLOB:
+        return { type: oracledb.BUFFER };
+      case oracledb.DB_TYPE_VECTOR:
+        return { converter: vectorArray };
+    }
+    return undefined;
+  };
 }
 
 function localFieldsAsUtc(d) {

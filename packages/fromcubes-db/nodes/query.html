@@ -598,6 +598,11 @@
     <dt>rowCount <span class="property-type">number</span></dt>
     <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE.</dd>
   </dl>
+  <p>
+    Exact numbers are JS numbers only when that is exactly the value — a <code>BIGINT</code> past 2<sup>53</sup> arrives
+    as text, never rounded. Vectors are arrays, binary is a Buffer. SQL Server's <code>decimal</code> and
+    <code>money</code> arrive as doubles: cast them to <code>varchar</code> in the SQL when every digit counts.
+  </p>
 
   <h3>On the canvas</h3>
   <p>

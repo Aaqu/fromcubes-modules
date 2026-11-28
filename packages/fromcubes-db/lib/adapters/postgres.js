@@ -12,6 +12,7 @@ const {
 
 const { Bound } = require("../bound");
 const { instant, utcWallClock, fromUtcText, pad } = require("./time");
+const { exactNumber, vectorArray } = require("./read");
 
 const DIALECT = "postgres";
 
@@ -88,13 +89,24 @@ function pgTimestamp(value) {
 
 const TIMESTAMP_OID = 1114;
 const DATE_OID = 1082;
+const INT8_OID = 20;
+// CockroachDB's built-in VECTOR has a fixed oid; pgvector's is per-database.
+const CRDB_VECTOR_OID = 90006;
 
+/**
+ * Read-side parsers for this pool. Timestamps without a zone and dates are
+ * UTC wall clocks; BIGINT is a number when the double is exactly that number
+ * and text otherwise (pg's default is always text, so `SELECT count(*)` was a
+ * string); a CockroachDB vector is an array of numbers.
+ */
 function utcTypes(types) {
   return {
     getTypeParser(oid, format) {
       if (format !== "binary") {
         if (oid === TIMESTAMP_OID) return (text) => fromUtcText(text, { bcSuffix: true });
         if (oid === DATE_OID) return (text) => fromUtcText(text, { bcSuffix: true });
+        if (oid === INT8_OID) return exactNumber;
+        if (oid === CRDB_VECTOR_OID) return vectorArray;
       }
       return types.getTypeParser(oid, format);
     },
