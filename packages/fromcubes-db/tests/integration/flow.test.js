@@ -1,37 +1,38 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createRequire } from 'node:module';
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createRequire } from "node:module";
+import { imageFor } from "./images.js";
 
 const require = createRequire(import.meta.url);
-const { GenericContainer, Wait } = require('testcontainers');
-const helper = require('node-red-node-test-helper');
-const connectionNode = require('../../nodes/connection.js');
-const queryNode = require('../../nodes/query.js');
-const { ManagedPool } = require('../../lib/pool.js');
+const { GenericContainer, Wait } = require("testcontainers");
+const helper = require("node-red-node-test-helper");
+const connectionNode = require("../../nodes/connection.js");
+const queryNode = require("../../nodes/query.js");
+const { ManagedPool } = require("../../lib/pool.js");
 
-helper.init(require.resolve('node-red'));
+helper.init(require.resolve("node-red"));
 
 /**
  * A deployed Node-RED flow against a real server, which is the only place the
  * dialog fields, the settings builder, the adapter and the pool are all in the
- * same sentence. test/nodes covers the same shapes against a fake driver; what
+ * same sentence. tests/nodes covers the same shapes against a fake driver; what
  * only a server can answer is how many connections a restart leaves behind.
  *
  * Counted through pg_stat_activity, never through our own counters.
  */
 const NODES = [connectionNode, queryNode];
-const APP = 'fromcubes-flow-test';
+const APP = "fromcubes-flow-test";
 const POOL_MAX = 4;
 const QUERY_NODES = 40;
 
-describe('a deployed flow against a real PostgreSQL', () => {
+describe("a deployed flow against a real PostgreSQL", () => {
   let container;
   let config;
   /** A second, independent connection used only to watch the server. */
   let observer;
 
   beforeAll(async () => {
-    container = await new GenericContainer('postgres:17-alpine')
-      .withEnvironment({ POSTGRES_USER: 'test', POSTGRES_PASSWORD: 'test', POSTGRES_DB: 'test' })
+    container = await new GenericContainer(imageFor("postgres"))
+      .withEnvironment({ POSTGRES_USER: "test", POSTGRES_PASSWORD: "test", POSTGRES_DB: "test" })
       .withExposedPorts(5432)
       .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
       .start();
@@ -39,18 +40,18 @@ describe('a deployed flow against a real PostgreSQL', () => {
     config = {
       host: container.getHost(),
       port: container.getMappedPort(5432),
-      database: 'test',
-      user: 'test',
-      password: 'test',
+      database: "test",
+      user: "test",
+      password: "test",
     };
 
     observer = new ManagedPool({
-      dialect: 'postgres',
+      dialect: "postgres",
       ...config,
       poolMax: 2,
-      options: { application_name: 'fromcubes-flow-observer' },
+      options: { application_name: "fromcubes-flow-observer" },
     });
-    await observer.query('CREATE TABLE users (id SERIAL PRIMARY KEY, name TEXT, age INT)', {});
+    await observer.query("CREATE TABLE users (id SERIAL PRIMARY KEY, name TEXT, age INT)", {});
 
     await helper.startServer();
   }, 300_000);
@@ -64,7 +65,7 @@ describe('a deployed flow against a real PostgreSQL', () => {
   /** How many connections the deployed flow currently holds, server-side. */
   async function serverConnections() {
     const { rows } = await observer.query(
-      'SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = :app',
+      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = :app",
       { app: APP },
     );
     return rows[0].n;
@@ -74,23 +75,23 @@ describe('a deployed flow against a real PostgreSQL', () => {
   function flow(count = QUERY_NODES) {
     const queries = Array.from({ length: count }, (_, i) => ({
       id: `q${i}`,
-      type: 'fromcubes-db-query',
-      connection: 'c1',
-      sql: 'INSERT INTO users (name, age) VALUES (:name, :age)',
+      type: "fromcubes-db-query",
+      connection: "c1",
+      sql: "INSERT INTO users (name, age) VALUES (:name, :age)",
       params: [
-        { name: 'name', type: 'msg', value: 'payload' },
-        { name: 'age', type: 'num', value: String(i) },
+        { name: "name", type: "msg", value: "payload" },
+        { name: "age", type: "num", value: String(i) },
       ],
-      output: 'count',
-      target: 'payload',
-      wires: [['out']],
+      output: "count",
+      target: "payload",
+      wires: [["out"]],
     }));
 
     return [
       {
-        id: 'c1',
-        type: 'fromcubes-db-connection',
-        dialect: 'postgres',
+        id: "c1",
+        type: "fromcubes-db-connection",
+        dialect: "postgres",
         host: config.host,
         port: config.port,
         database: config.database,
@@ -98,13 +99,13 @@ describe('a deployed flow against a real PostgreSQL', () => {
         poolMax: POOL_MAX,
       },
       ...queries,
-      { id: 'out', type: 'helper' },
+      { id: "out", type: "helper" },
     ];
   }
 
   function load(count) {
     return helper.load(NODES, flow(count), {
-      c1: { user: 'test', password: 'test' },
+      c1: { user: "test", password: "test" },
     });
   }
 
@@ -118,14 +119,14 @@ describe('a deployed flow against a real PostgreSQL', () => {
         } catch (err) {
           return reject(err);
         }
-        if (Date.now() - started > timeoutMs) return reject(new Error('condition not met in time'));
+        if (Date.now() - started > timeoutMs) return reject(new Error("condition not met in time"));
         setTimeout(tick, 10);
       };
       tick();
     });
   }
 
-  it('starts with forty query nodes and dials nothing until one runs', async () => {
+  it("starts with forty query nodes and dials nothing until one runs", async () => {
     const started = Date.now();
     await load();
     const elapsed = Date.now() - started;
@@ -136,10 +137,10 @@ describe('a deployed flow against a real PostgreSQL', () => {
     await helper.unload();
   });
 
-  it('serves every node from one bounded pool', async () => {
+  it("serves every node from one bounded pool", async () => {
     await load();
     let delivered = 0;
-    helper.getNode('out').on('input', () => {
+    helper.getNode("out").on("input", () => {
       delivered++;
     });
 
@@ -160,13 +161,13 @@ describe('a deployed flow against a real PostgreSQL', () => {
     await waitFor(async () => (await serverConnections()) === 0);
   });
 
-  it('survives five restarts without accumulating connections', async () => {
+  it("survives five restarts without accumulating connections", async () => {
     for (let round = 0; round < 5; round++) {
       await load(20);
-      const out = helper.getNode('out');
+      const out = helper.getNode("out");
 
       let delivered = 0;
-      out.on('input', () => {
+      out.on("input", () => {
         delivered++;
       });
       for (let i = 0; i < 20; i++) helper.getNode(`q${i}`).receive({ payload: `round${round}` });
@@ -178,16 +179,16 @@ describe('a deployed flow against a real PostgreSQL', () => {
       await waitFor(async () => (await serverConnections()) === 0);
     }
 
-    const { rows } = await observer.query('SELECT count(*)::int AS n FROM users', {});
+    const { rows } = await observer.query("SELECT count(*)::int AS n FROM users", {});
     expect(rows[0].n).toBeGreaterThanOrEqual(100);
   });
 
-  it('restarts mid-storm and still hands every connection back', async () => {
+  it("restarts mid-storm and still hands every connection back", async () => {
     await load();
-    const out = helper.getNode('out');
+    const out = helper.getNode("out");
 
     let delivered = 0;
-    out.on('input', () => {
+    out.on("input", () => {
       delivered++;
     });
     const errors = [];

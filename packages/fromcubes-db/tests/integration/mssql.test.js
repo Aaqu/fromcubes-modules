@@ -1,26 +1,27 @@
-import { createRequire } from 'node:module';
-import { runContract } from './contract.js';
-import { waitForQuery } from './wait-for-query.js';
+import { createRequire } from "node:module";
+import { runContract } from "./contract.js";
+import { waitForQuery } from "./wait-for-query.js";
+import { imageFor } from "./images.js";
 
 const require = createRequire(import.meta.url);
-const { GenericContainer, Wait } = require('testcontainers');
+const { GenericContainer, Wait } = require("testcontainers");
 
 let container = null;
 let config = null;
 
-const PASSWORD = 'Str0ng!Passw0rd';
+const PASSWORD = "Str0ng!Passw0rd";
 
 // The SQL Server image is amd64 only. On Apple Silicon it runs under emulation,
 // which works but is slow — hence the generous timeouts.
 runContract({
-  dialect: 'mssql',
+  dialect: "mssql",
   async start() {
     if (config) return config;
-    container = await new GenericContainer('mcr.microsoft.com/mssql/server:2022-latest')
+    container = await new GenericContainer(imageFor("mssql"))
       .withEnvironment({
-        ACCEPT_EULA: 'Y',
+        ACCEPT_EULA: "Y",
         MSSQL_SA_PASSWORD: PASSWORD,
-        MSSQL_PID: 'Developer',
+        MSSQL_PID: "Developer",
       })
       .withExposedPorts(1433)
       .withWaitStrategy(Wait.forLogMessage(/SQL Server is now ready for client connections/))
@@ -30,15 +31,15 @@ runContract({
     config = {
       host: container.getHost(),
       port: container.getMappedPort(1433),
-      database: 'master',
-      user: 'sa',
+      database: "master",
+      user: "sa",
       password: PASSWORD,
       poolMax: 5,
       // A container certificate is self-signed by definition.
       options: { options: { encrypt: true, trustServerCertificate: true } },
     };
     // The log line lands before the server truly accepts logins.
-    await waitForQuery('mssql', config);
+    await waitForQuery("mssql", config);
     return config;
   },
   async stop() {

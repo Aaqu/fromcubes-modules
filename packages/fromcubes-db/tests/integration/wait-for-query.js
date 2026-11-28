@@ -1,7 +1,7 @@
-import { createRequire } from 'node:module';
+import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { ManagedPool } = require('../../lib/pool.js');
+const { ManagedPool } = require("../../lib/pool.js");
 
 /**
  * Polls until the server actually answers a query.
@@ -17,7 +17,7 @@ export async function waitForQuery(dialect, config, { attempts = 40, delayMs = 1
   for (let i = 0; i < attempts; i++) {
     const pool = new ManagedPool({ ...config, dialect, retryMinMs: 1, retryMaxMs: 1 });
     try {
-      await pool.query('SELECT 1', {});
+      await pool.query("SELECT 1", {});
       await pool.close();
       return config;
     } catch (err) {
@@ -27,7 +27,5 @@ export async function waitForQuery(dialect, config, { attempts = 40, delayMs = 1
     }
   }
 
-  throw new Error(
-    `${dialect} did not accept a query after ${attempts} attempts: ${lastError && lastError.message}`,
-  );
+  throw new Error(`${dialect} did not accept a query after ${attempts} attempts: ${lastError && lastError.message}`);
 }

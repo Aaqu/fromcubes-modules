@@ -1,18 +1,19 @@
-import { createRequire } from 'node:module';
-import { runContract } from './contract.js';
+import { createRequire } from "node:module";
+import { runContract } from "./contract.js";
+import { imageFor } from "./images.js";
 
 const require = createRequire(import.meta.url);
-const { GenericContainer, Wait } = require('testcontainers');
+const { GenericContainer, Wait } = require("testcontainers");
 
 let container = null;
 let config = null;
 
 runContract({
-  dialect: 'postgres',
+  dialect: "postgres",
   async start() {
     if (config) return config;
-    container = await new GenericContainer('postgres:17-alpine')
-      .withEnvironment({ POSTGRES_USER: 'test', POSTGRES_PASSWORD: 'test', POSTGRES_DB: 'test' })
+    container = await new GenericContainer(imageFor("postgres"))
+      .withEnvironment({ POSTGRES_USER: "test", POSTGRES_PASSWORD: "test", POSTGRES_DB: "test" })
       .withExposedPorts(5432)
       .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
       .start();
@@ -20,9 +21,9 @@ runContract({
     config = {
       host: container.getHost(),
       port: container.getMappedPort(5432),
-      database: 'test',
-      user: 'test',
-      password: 'test',
+      database: "test",
+      user: "test",
+      password: "test",
       poolMax: 5,
     };
     return config;
@@ -38,7 +39,7 @@ runContract({
       full_name VARCHAR(200),
       age INT
     )`,
-  dropTable: 'DROP TABLE IF EXISTS users',
+  dropTable: "DROP TABLE IF EXISTS users",
   createTypes: `CREATE TABLE misc (
       label VARCHAR(50) PRIMARY KEY,
       t_val TEXT,
@@ -48,5 +49,5 @@ runContract({
       bin_val BYTEA,
       b_val BOOLEAN
     )`,
-  dropTypes: 'DROP TABLE IF EXISTS misc',
+  dropTypes: "DROP TABLE IF EXISTS misc",
 });

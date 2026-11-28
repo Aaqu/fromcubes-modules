@@ -1,7 +1,7 @@
-'use strict';
+"use strict";
 
-const { ParameterError } = require('./errors');
-const { byDatabase } = require('./sql/dialect');
+const { ParameterError } = require("./errors");
+const { byDatabase } = require("./sql/dialect");
 
 /**
  * Per-dialect connection settings.
@@ -20,125 +20,125 @@ const { byDatabase } = require('./sql/dialect');
 const FIELDS = {
   postgres: [
     {
-      key: 'pgSsl',
-      label: 'SSL',
-      type: 'select',
-      default: 'disable',
+      key: "pgSsl",
+      label: "SSL",
+      type: "select",
+      default: "disable",
       options: [
-        ['disable', 'off'],
-        ['require', 'require (no certificate check)'],
-        ['verify-ca', 'verify CA'],
-        ['verify-full', 'verify CA and hostname'],
+        ["disable", "off"],
+        ["require", "require (no certificate check)"],
+        ["verify-ca", "verify CA"],
+        ["verify-full", "verify CA and hostname"],
       ],
     },
-    { key: 'pgCa', label: 'CA certificate', type: 'text', default: '', dependsOn: 'pgSsl' },
-    { key: 'pgSchema', label: 'Schema', type: 'text', default: '', placeholder: 'public' },
+    { key: "pgCa", label: "CA certificate", type: "text", default: "", dependsOn: "pgSsl" },
+    { key: "pgSchema", label: "Schema", type: "text", default: "", placeholder: "public" },
     {
-      key: 'appName',
-      label: 'Application name',
-      type: 'text',
-      default: '',
-      placeholder: 'node-red',
+      key: "appName",
+      label: "Application name",
+      type: "text",
+      default: "",
+      placeholder: "node-red",
     },
   ],
   mysql: [
-    { key: 'mySsl', label: 'SSL', type: 'checkbox', default: false },
+    { key: "mySsl", label: "SSL", type: "checkbox", default: false },
     {
-      key: 'mySslVerify',
-      label: 'Verify certificate',
-      type: 'checkbox',
+      key: "mySslVerify",
+      label: "Verify certificate",
+      type: "checkbox",
       default: true,
-      dependsOn: 'mySsl',
+      dependsOn: "mySsl",
     },
-    { key: 'myCharset', label: 'Charset', type: 'text', default: '', placeholder: 'utf8mb4' },
-    { key: 'myTimezone', label: 'Timezone', type: 'text', default: '', placeholder: 'local or Z' },
+    { key: "myCharset", label: "Charset", type: "text", default: "", placeholder: "utf8mb4" },
+    { key: "myTimezone", label: "Timezone", type: "text", default: "", placeholder: "Z (UTC)" },
   ],
   mssql: [
-    { key: 'msEncrypt', label: 'Encrypt', type: 'checkbox', default: true },
-    { key: 'msTrustCert', label: 'Trust server certificate', type: 'checkbox', default: false },
+    { key: "msEncrypt", label: "Encrypt", type: "checkbox", default: true },
+    { key: "msTrustCert", label: "Trust server certificate", type: "checkbox", default: false },
     {
-      key: 'msInstance',
-      label: 'Instance name',
-      type: 'text',
-      default: '',
-      placeholder: 'SQLEXPRESS',
+      key: "msInstance",
+      label: "Instance name",
+      type: "text",
+      default: "",
+      placeholder: "SQLEXPRESS",
     },
-    { key: 'msDomain', label: 'Domain (NTLM)', type: 'text', default: '' },
+    { key: "msDomain", label: "Domain (NTLM)", type: "text", default: "" },
     {
-      key: 'appName',
-      label: 'Application name',
-      type: 'text',
-      default: '',
-      placeholder: 'node-red',
+      key: "appName",
+      label: "Application name",
+      type: "text",
+      default: "",
+      placeholder: "node-red",
     },
   ],
   sqlite: [
     {
-      key: 'sqliteFile',
-      label: 'Database file',
-      type: 'text',
-      default: '',
-      placeholder: '/data/app.db or :memory:',
+      key: "sqliteFile",
+      label: "Database file",
+      type: "text",
+      default: "",
+      placeholder: "/data/app.db or :memory:",
     },
-    { key: 'sqliteReadOnly', label: 'Read only', type: 'checkbox', default: false },
-    { key: 'sqliteWal', label: 'WAL journal', type: 'checkbox', default: true },
-    { key: 'sqliteForeignKeys', label: 'Enforce foreign keys', type: 'checkbox', default: true },
-    { key: 'sqliteBusyTimeoutMs', label: 'Busy timeout', type: 'text', default: 5000 },
+    { key: "sqliteReadOnly", label: "Read only", type: "checkbox", default: false },
+    { key: "sqliteWal", label: "WAL journal", type: "checkbox", default: true },
+    { key: "sqliteForeignKeys", label: "Enforce foreign keys", type: "checkbox", default: true },
+    { key: "sqliteBusyTimeoutMs", label: "Busy timeout", type: "text", default: 5000 },
   ],
   oracle: [
     {
-      key: 'oraMode',
-      label: 'Connect using',
-      type: 'select',
-      default: 'easy',
+      key: "oraMode",
+      label: "Connect using",
+      type: "select",
+      default: "easy",
       options: [
-        ['easy', 'host, port and service name'],
-        ['descriptor', 'full connect string / TNS alias'],
+        ["easy", "host, port and service name"],
+        ["descriptor", "full connect string / TNS alias"],
       ],
     },
     {
-      key: 'oraConnectString',
-      label: 'Connect string',
-      type: 'text',
-      default: '',
-      placeholder: 'host:1521/FREEPDB1',
-      dependsOn: 'oraMode',
+      key: "oraConnectString",
+      label: "Connect string",
+      type: "text",
+      default: "",
+      placeholder: "host:1521/FREEPDB1",
+      dependsOn: "oraMode",
     },
     {
-      key: 'oraIdentifier',
-      label: 'Identifier is',
-      type: 'select',
-      default: 'service',
+      key: "oraIdentifier",
+      label: "Identifier is",
+      type: "select",
+      default: "service",
       options: [
-        ['service', 'service name'],
-        ['sid', 'SID'],
+        ["service", "service name"],
+        ["sid", "SID"],
       ],
     },
   ],
 };
 
-const APP_NAME = 'fromcubes-portal-db';
+const APP_NAME = "fromcubes-db";
 
 function truthy(value) {
-  return value === true || value === 'true';
+  return value === true || value === "true";
 }
 
 function text(value) {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === "string" ? value.trim() : "";
 }
 
 function postgres(config) {
   const driver = {};
   const options = {};
 
-  const mode = config.pgSsl || 'disable';
-  if (mode !== 'disable') {
+  const mode = config.pgSsl || "disable";
+  if (mode !== "disable") {
     const ca = text(config.pgCa);
     options.ssl = {
-      rejectUnauthorized: mode !== 'require',
+      rejectUnauthorized: mode !== "require",
       // verify-full is the default once a CA is checked; pg only skips the
       // hostname check when explicitly told to.
-      ...(mode === 'verify-ca' ? { checkServerIdentity: () => undefined } : {}),
+      ...(mode === "verify-ca" ? { checkServerIdentity: () => undefined } : {}),
       ...(ca ? { ca } : {}),
     };
   }
@@ -187,11 +187,11 @@ function mssql(config) {
 }
 
 function oracle(config) {
-  if (config.oraMode === 'descriptor') {
+  if (config.oraMode === "descriptor") {
     const connectString = text(config.oraConnectString);
     if (!connectString) {
-      throw new ParameterError('Oracle connect string is required in descriptor mode', {
-        dialect: 'oracle',
+      throw new ParameterError("Oracle connect string is required in descriptor mode", {
+        dialect: "oracle",
       });
     }
     return { connectString };
@@ -201,20 +201,20 @@ function oracle(config) {
   const port = config.port || 1521;
   const identifier = text(config.database);
   if (!host || !identifier) {
-    throw new ParameterError('Oracle needs a host and a service name (or SID)', {
-      dialect: 'oracle',
+    throw new ParameterError("Oracle needs a host and a service name (or SID)", {
+      dialect: "oracle",
     });
   }
 
   // Easy Connect uses "/" for a service name and ":" for a SID.
-  const separator = config.oraIdentifier === 'sid' ? ':' : '/';
+  const separator = config.oraIdentifier === "sid" ? ":" : "/";
   return { connectString: `${host}:${port}${separator}${identifier}` };
 }
 
 function sqlite(config) {
   const file = text(config.sqliteFile) || text(config.database);
   if (!file) {
-    throw new ParameterError('SQLite needs a database file (or :memory:)', { dialect: 'sqlite' });
+    throw new ParameterError("SQLite needs a database file (or :memory:)", { dialect: "sqlite" });
   }
 
   const busy = Number(config.sqliteBusyTimeoutMs);
@@ -223,8 +223,8 @@ function sqlite(config) {
     file,
     readOnly: truthy(config.sqliteReadOnly),
     // The checkboxes default to on, so only an explicit false turns them off.
-    wal: config.sqliteWal !== false && config.sqliteWal !== 'false',
-    foreignKeys: config.sqliteForeignKeys !== false && config.sqliteForeignKeys !== 'false',
+    wal: config.sqliteWal !== false && config.sqliteWal !== "false",
+    foreignKeys: config.sqliteForeignKeys !== false && config.sqliteForeignKeys !== "false",
     busyTimeoutMs: Number.isFinite(busy) && busy >= 0 ? busy : 5000,
     options: {},
   };
@@ -257,7 +257,7 @@ function driverConfigFor(dialect, config, advanced) {
 }
 
 function isPlainObject(value) {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 /**

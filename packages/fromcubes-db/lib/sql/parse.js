@@ -1,7 +1,7 @@
-'use strict';
+"use strict";
 
-const { SqlSyntaxError } = require('../errors');
-const { lexisFor } = require('./dialect');
+const { SqlSyntaxError } = require("../errors");
+const { lexisFor } = require("./dialect");
 
 const IDENT_START = /[A-Za-z_]/;
 const IDENT_PART = /[A-Za-z0-9_$]/;
@@ -27,8 +27,8 @@ const IDENT_PART = /[A-Za-z0-9_$]/;
  * @returns {ParsedSql}
  */
 function parseSql(sql, dialect) {
-  if (typeof sql !== 'string') {
-    throw new SqlSyntaxError('SQL must be a string', { dialect });
+  if (typeof sql !== "string") {
+    throw new SqlSyntaxError("SQL must be a string", { dialect });
   }
 
   const lex = lexisFor(dialect);
@@ -37,13 +37,13 @@ function parseSql(sql, dialect) {
   const names = [];
   const spreadNames = new Set();
 
-  let text = '';
+  let text = "";
   let i = 0;
 
   const flush = () => {
-    if (text !== '') {
-      tokens.push({ kind: 'text', text });
-      text = '';
+    if (text !== "") {
+      tokens.push({ kind: "text", text });
+      text = "";
     }
   };
 
@@ -52,22 +52,22 @@ function parseSql(sql, dialect) {
     const next = sql[i + 1];
 
     // --- comments -------------------------------------------------------
-    if ((ch === '-' && next === '-') || (lex.hashLineComments && ch === '#')) {
-      const end = sql.indexOf('\n', i);
+    if ((ch === "-" && next === "-") || (lex.hashLineComments && ch === "#")) {
+      const end = sql.indexOf("\n", i);
       const stop = end === -1 ? sql.length : end;
       text += sql.slice(i, stop);
       i = stop;
       continue;
     }
 
-    if (ch === '/' && next === '*') {
+    if (ch === "/" && next === "*") {
       const start = i;
       let depth = 0;
       while (i < sql.length) {
-        if (sql[i] === '/' && sql[i + 1] === '*') {
+        if (sql[i] === "/" && sql[i + 1] === "*") {
           depth++;
           i += 2;
-        } else if (sql[i] === '*' && sql[i + 1] === '/') {
+        } else if (sql[i] === "*" && sql[i + 1] === "/") {
           depth--;
           i += 2;
           if (depth === 0) break;
@@ -76,7 +76,7 @@ function parseSql(sql, dialect) {
           i++;
         }
       }
-      if (depth > 0) throw new SqlSyntaxError('Unterminated block comment in SQL', { dialect });
+      if (depth > 0) throw new SqlSyntaxError("Unterminated block comment in SQL", { dialect });
       text += sql.slice(start, i);
       continue;
     }
@@ -87,7 +87,7 @@ function parseSql(sql, dialect) {
       i++;
       let closed = false;
       while (i < sql.length) {
-        if (lex.backslashEscapes && sql[i] === '\\') {
+        if (lex.backslashEscapes && sql[i] === "\\") {
           i += 2;
           continue;
         }
@@ -102,12 +102,12 @@ function parseSql(sql, dialect) {
         }
         i++;
       }
-      if (!closed) throw new SqlSyntaxError('Unterminated string literal in SQL', { dialect });
+      if (!closed) throw new SqlSyntaxError("Unterminated string literal in SQL", { dialect });
       text += sql.slice(start, i);
       continue;
     }
 
-    if (lex.dollarQuotedStrings && ch === '$') {
+    if (lex.dollarQuotedStrings && ch === "$") {
       const tag = matchDollarTag(sql, i);
       if (tag !== null) {
         const close = sql.indexOf(tag, i + tag.length);
@@ -124,26 +124,22 @@ function parseSql(sql, dialect) {
     }
 
     // --- quoted identifiers ---------------------------------------------
-    if (
-      ch === '"' ||
-      (lex.backtickQuotedIdentifiers && ch === '`') ||
-      (lex.bracketQuotedIdentifiers && ch === '[')
-    ) {
-      const end = consumeDelimited(sql, i, ch === '[' ? ']' : ch, dialect);
+    if (ch === '"' || (lex.backtickQuotedIdentifiers && ch === "`") || (lex.bracketQuotedIdentifiers && ch === "[")) {
+      const end = consumeDelimited(sql, i, ch === "[" ? "]" : ch, dialect);
       text += sql.slice(i, end);
       i = end;
       continue;
     }
 
     // --- placeholders ----------------------------------------------------
-    if (ch === ':') {
-      if (lex.doubleColonCast && next === ':') {
-        text += '::';
+    if (ch === ":") {
+      if (lex.doubleColonCast && next === ":") {
+        text += "::";
         i += 2;
         continue;
       }
 
-      const spread = sql.startsWith('...', i + 1);
+      const spread = sql.startsWith("...", i + 1);
       const nameStart = i + 1 + (spread ? 3 : 0);
       const first = sql[nameStart];
 
@@ -153,7 +149,7 @@ function parseSql(sql, dialect) {
         const name = sql.slice(nameStart, end);
 
         flush();
-        tokens.push({ kind: 'param', name, spread });
+        tokens.push({ kind: "param", name, spread });
         if (!names.includes(name)) names.push(name);
         if (spread) spreadNames.add(name);
         i = end;
@@ -182,7 +178,7 @@ function parseSql(sql, dialect) {
 function matchDollarTag(sql, from) {
   let i = from + 1;
   while (i < sql.length && /[A-Za-z0-9_]/.test(sql[i])) i++;
-  return sql[i] === '$' ? sql.slice(from, i + 1) : null;
+  return sql[i] === "$" ? sql.slice(from, i + 1) : null;
 }
 
 /** Index just past the closing delimiter. A doubled close character escapes it. */
@@ -198,7 +194,7 @@ function consumeDelimited(sql, from, close, dialect) {
     }
     i++;
   }
-  throw new SqlSyntaxError('Unterminated quoted identifier in SQL', { dialect });
+  throw new SqlSyntaxError("Unterminated quoted identifier in SQL", { dialect });
 }
 
 module.exports = { parseSql };

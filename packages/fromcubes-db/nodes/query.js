@@ -1,7 +1,7 @@
-'use strict';
+"use strict";
 
-const { STATES } = require('../lib/pool');
-const { coerceParam } = require('../lib/params');
+const { STATES } = require("../lib/pool");
+const { bindParam } = require("../lib/params");
 
 module.exports = function (RED) {
   /**
@@ -13,16 +13,16 @@ module.exports = function (RED) {
     RED.nodes.createNode(this, config);
     const node = this;
 
-    node.sql = config.sql || '';
+    node.sql = config.sql || "";
     node.params = Array.isArray(config.params) ? config.params : [];
-    node.output = config.output || 'rows';
-    node.target = config.target || 'payload';
+    node.output = config.output || "rows";
+    node.target = config.target || "payload";
     node.timeoutMs = config.timeoutMs;
 
     const connection = RED.nodes.getNode(config.connection);
-    if (!connection || typeof connection.acquire !== 'function') {
-      node.status({ fill: 'red', shape: 'ring', text: 'no connection configured' });
-      node.error('No database connection configured');
+    if (!connection || typeof connection.acquire !== "function") {
+      node.status({ fill: "red", shape: "ring", text: "no connection configured" });
+      node.error("No database connection configured");
       return;
     }
 
@@ -36,21 +36,21 @@ module.exports = function (RED) {
     // two: hollow is idle, filled is activity.
     const showIdleStatus = (state, detail) => {
       if (busy > 0) return;
-      if (state === STATES.READY) node.status({ fill: 'green', shape: 'ring', text: 'connected' });
+      if (state === STATES.READY) node.status({ fill: "green", shape: "ring", text: "connected" });
       else if (state === STATES.FAILED) {
-        node.status({ fill: 'red', shape: 'ring', text: detail ? detail.message : 'disconnected' });
+        node.status({ fill: "red", shape: "ring", text: detail ? detail.message : "disconnected" });
       } else if (state === STATES.CLOSED) node.status({});
-      else node.status({ fill: 'grey', shape: 'ring', text: state });
+      else node.status({ fill: "grey", shape: "ring", text: state });
     };
     // Keeping the unsubscribe handle is what stops listeners from piling up on
     // the shared pool across redeploys.
     const unsubscribe = pool.onStatus(showIdleStatus);
 
-    if (node.sql.trim() === '') {
-      node.status({ fill: 'red', shape: 'ring', text: 'no SQL configured' });
+    if (node.sql.trim() === "") {
+      node.status({ fill: "red", shape: "ring", text: "no SQL configured" });
     }
 
-    node.on('input', function (msg, send, done) {
+    node.on("input", function (msg, send, done) {
       send =
         send ||
         function (...args) {
@@ -59,21 +59,21 @@ module.exports = function (RED) {
       const fail = done || ((err) => node.error(err, msg));
 
       busy++;
-      node.status({ fill: 'blue', shape: 'dot', text: 'querying' });
+      node.status({ fill: "blue", shape: "dot", text: "querying" });
 
       resolveParams(node.params, msg)
         .then((values) => pool.query(node.sql, values, { timeoutMs: toNumber(node.timeoutMs) }))
         .then((result) => {
           deliver(result, msg, send);
           node.status({
-            fill: 'green',
-            shape: 'dot',
-            text: `${result.rowCount} row${result.rowCount === 1 ? '' : 's'}`,
+            fill: "green",
+            shape: "dot",
+            text: `${result.rowCount} row${result.rowCount === 1 ? "" : "s"}`,
           });
           if (done) done();
         })
         .catch((err) => {
-          node.status({ fill: 'red', shape: 'ring', text: err.message });
+          node.status({ fill: "red", shape: "ring", text: err.message });
           fail(err);
         })
         .finally(() => {
@@ -81,8 +81,8 @@ module.exports = function (RED) {
         });
     });
 
-    node.on('close', function (removed, done) {
-      const finish = typeof done === 'function' ? done : removed;
+    node.on("close", function (removed, done) {
+      const finish = typeof done === "function" ? done : removed;
       unsubscribe();
       node.status({});
       // Releasing drops the pool's reference count; the last node out closes it.
@@ -93,7 +93,7 @@ module.exports = function (RED) {
     });
 
     function deliver(result, msg, send) {
-      if (node.output === 'msgPerRow') {
+      if (node.output === "msgPerRow") {
         // One message per row, each a clone, so downstream mutation of one row
         // cannot corrupt the others.
         for (const row of result.rows) {
@@ -107,8 +107,8 @@ module.exports = function (RED) {
       }
 
       let value;
-      if (node.output === 'single') value = result.rows.length > 0 ? result.rows[0] : null;
-      else if (node.output === 'count') value = result.rowCount;
+      if (node.output === "single") value = result.rows.length > 0 ? result.rows[0] : null;
+      else if (node.output === "count") value = result.rowCount;
       else value = result.rows;
 
       RED.util.setMessageProperty(msg, node.target, value, true);
@@ -130,32 +130,26 @@ module.exports = function (RED) {
         params.map(
           (param) =>
             new Promise((resolve, reject) => {
-              const name = String(param.name || '').trim();
-              if (name === '') {
-                reject(new Error('A parameter is missing its name'));
+              const name = String(param.name || "").trim();
+              if (name === "") {
+                reject(new Error("A parameter is missing its name"));
                 return;
               }
-              RED.util.evaluateNodeProperty(
-                param.value,
-                param.type || 'str',
-                node,
-                msg,
-                (err, value) => {
-                  if (err) {
-                    reject(new Error(`Parameter :${name} — ${err.message}`));
-                    return;
-                  }
-                  // param.as is the declared SQL-side type, if the user set one.
-                  // The product comes from the connection, so `varchar(50)`
-                  // means 50 characters on PostgreSQL and 50 bytes on SQL
-                  // Server, as each of them defines it.
-                  try {
-                    resolve([name, coerceParam(name, value, declaredType(param), connection.dialect)]);
-                  } catch (coerceErr) {
-                    reject(coerceErr);
-                  }
-                },
-              );
+              RED.util.evaluateNodeProperty(param.value, param.type || "str", node, msg, (err, value) => {
+                if (err) {
+                  reject(new Error(`Parameter :${name} — ${err.message}`));
+                  return;
+                }
+                // param.as is the declared SQL-side type, if the user set one.
+                // The product comes from the connection, so `varchar(50)`
+                // means 50 characters on PostgreSQL and 50 bytes on SQL
+                // Server, as each of them defines it.
+                try {
+                  resolve([name, bindParam(name, value, declaredType(param), connection.dialect)]);
+                } catch (coerceErr) {
+                  reject(coerceErr);
+                }
+              });
             }),
         ),
       ).then((entries) => Object.fromEntries(entries));
@@ -168,16 +162,16 @@ module.exports = function (RED) {
    */
   function declaredType(param) {
     const as = param.as;
-    if (!as || as === 'auto') return as;
-    const args = param.asArgs === undefined ? '' : String(param.asArgs).trim();
-    return args === '' ? as : `${as}(${args})`;
+    if (!as || as === "auto") return as;
+    const args = param.asArgs === undefined ? "" : String(param.asArgs).trim();
+    return args === "" ? as : `${as}(${args})`;
   }
 
   function toNumber(value) {
-    if (value === undefined || value === null || value === '') return undefined;
+    if (value === undefined || value === null || value === "") return undefined;
     const n = Number(value);
     return Number.isFinite(n) ? n : undefined;
   }
 
-  RED.nodes.registerType('fromcubes-db-query', FromcubesDbQueryNode);
+  RED.nodes.registerType("fromcubes-db-query", FromcubesDbQueryNode);
 };

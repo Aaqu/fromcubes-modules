@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 const {
   ConnectionError,
@@ -8,14 +8,16 @@ const {
   ForeignKeyViolationError,
   NotNullViolationError,
   CheckViolationError,
-} = require('../errors');
+} = require("../errors");
 
-const DIALECT = 'sqlite';
+const { Bound } = require("../bound");
+
+const DIALECT = "sqlite";
 
 // Built on node:sqlite, part of Node itself since 22.5. That keeps the package
 // free of a native build step, which is what makes it installable through the
 // Node-RED palette manager on a Raspberry Pi.
-const MIN_NODE = '22.5.0';
+const MIN_NODE = "22.5.0";
 
 // node:sqlite always reports code "ERR_SQLITE_ERROR"; the extended result code
 // in `errcode` is what tells the failures apart.
@@ -39,12 +41,12 @@ const INSERTS = /^\s*(?:INSERT|REPLACE)\b/i;
 
 function requireSqlite() {
   try {
-    return require('node:sqlite');
+    return require("node:sqlite");
   } catch (err) {
-    throw new ConnectionError(
-      `SQLite needs Node ${MIN_NODE} or newer (running ${process.version})`,
-      { dialect: DIALECT, cause: err },
-    );
+    throw new ConnectionError(`SQLite needs Node ${MIN_NODE} or newer (running ${process.version})`, {
+      dialect: DIALECT,
+      cause: err,
+    });
   }
 }
 
@@ -53,7 +55,7 @@ async function createPool(config) {
 
   const file = config.file || config.database;
   if (!file) {
-    throw new ConnectionError('SQLite needs a database file (or :memory:)', { dialect: DIALECT });
+    throw new ConnectionError("SQLite needs a database file (or :memory:)", { dialect: DIALECT });
   }
 
   const db = new DatabaseSync(file, {
@@ -64,10 +66,10 @@ async function createPool(config) {
   // WAL lets readers work while a writer holds the file, which is what a flow
   // with several query nodes actually does.
   if (config.readOnly !== true && config.wal !== false) {
-    db.exec('PRAGMA journal_mode = WAL');
+    db.exec("PRAGMA journal_mode = WAL");
   }
   if (config.foreignKeys !== false) {
-    db.exec('PRAGMA foreign_keys = ON');
+    db.exec("PRAGMA foreign_keys = ON");
   }
   // Without this a second writer fails instantly with SQLITE_BUSY.
   const busyMs = Number(config.busyTimeoutMs);
@@ -82,10 +84,13 @@ async function createPool(config) {
  * stores them as, rather than failing at the driver.
  */
 function toSqliteValue(value) {
-  if (typeof value === 'boolean') return value ? 1 : 0;
+  // A declared type changes nothing here: SQLite stores by affinity, and the
+  // forms below are the ones its own JSON and date functions read.
+  if (value instanceof Bound) return toSqliteValue(value.value);
+  if (typeof value === "boolean") return value ? 1 : 0;
   if (value instanceof Date) return value.toISOString();
   if (Buffer.isBuffer(value)) return new Uint8Array(value);
-  if (value !== null && typeof value === 'object') return JSON.stringify(value);
+  if (value !== null && typeof value === "object") return JSON.stringify(value);
   return value;
 }
 
@@ -121,7 +126,7 @@ async function closePool(db) {
 }
 
 function translateError(err) {
-  if (!err || typeof err !== 'object') {
+  if (!err || typeof err !== "object") {
     return new QueryError(String(err), { dialect: DIALECT });
   }
   const options = { dialect: DIALECT, driverCode: err.errcode ?? err.code, cause: err };

@@ -1,7 +1,12 @@
-# @aaqu/fromcubes-portal-db
+# @aaqu/fromcubes-db
 
-Node-RED nodes for **PostgreSQL, MySQL/MariaDB, Microsoft SQL Server, Oracle and SQLite** behind
-one connection node and one query node.
+[![npm version](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-db.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-db)
+[![license](https://img.shields.io/npm/l/%40aaqu%2Ffromcubes-db.svg)](./LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
+
+Node-RED nodes for **PostgreSQL, CockroachDB, MySQL, MariaDB, Microsoft SQL Server, Oracle and
+SQLite** behind one connection node and one query node. Tested against PostgreSQL 19, CockroachDB
+26.4, MySQL 26.10, MariaDB 13.1, SQL Server 2025 and Oracle 26ai.
 
 Each database is its own entry in the picker, with its own name, port and saved value — even
 where two of them currently run on the same engine and the same driver:
@@ -32,15 +37,15 @@ Two things this package is strict about:
 2. **Connections do not leak.** One pool per connection node, shared by every query node that
    uses it, drained and closed on redeploy.
 
-**[User guide](https://claude.ai/code/artifact/50885e2b-6ab6-40cc-93be-e4d69342a23b)** — install, first query, recipes, troubleshooting and what the package deliberately will not do. Source: `docs/index.html`.
+**[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — install, first query, recipes, troubleshooting and what the package deliberately will not do. Source: `website/db/index.html` in the monorepo.
 
 ## Install
 
-Palette manager → install `@aaqu/fromcubes-portal-db`, or:
+Palette manager → install `@aaqu/fromcubes-db`, or:
 
 ```bash
 cd ~/.node-red
-npm install @aaqu/fromcubes-portal-db
+npm install @aaqu/fromcubes-db
 ```
 
 All drivers ship with the package, so nothing else needs installing. Oracle runs in Thin mode —
@@ -139,7 +144,25 @@ Each product's own limits apply, which is the point of picking one:
 
 Beyond length, the check covers what each type actually holds: integer ranges, `decimal(p,s)`
 digit budgets, date ranges (`datetime` on SQL Server starts in 1753, MySQL's `TIMESTAMP` stops in
-2038), and the shapes of `uuid`, `inet`, `macaddr` and `bit`.
+2038 — and a fraction the column rounds away is checked as rounded), and the shapes of `uuid`,
+`inet`, `macaddr`, `bit`, ranges and SQL Server's `time`.
+
+**Vectors** are a column type on five of the seven: `vector(3)` on CockroachDB, MySQL 9
+and MariaDB 11.7+, `vector(3, float32)` on SQL Server 2025 and Oracle 23ai+
+(the second argument is the storage format, checked against what that product has). The value is
+an array of numbers, a typed array or its JSON text; a declared length must match exactly.
+
+**The declared type also picks the bind type.** Left to themselves the drivers guess from the JS
+value, and several guesses corrupt data rather than fail: SQL Server's driver sends every Date as
+the legacy `DATETIME`, `pg` turns a json array into a PostgreSQL array, and `oracledb` reads any
+object as a bind definition (`{val, dir, type}`) — so on Oracle an object always goes as JSON,
+typed or not. The declaration still never reaches the SQL text.
+
+**Dates are UTC everywhere.** A Date is an instant; a column without a time zone receives its UTC
+wall clock and is read back the same way, whatever zone Node-RED runs in. Text without a zone
+(`"2026-11-28 10:20"`) means that wall clock in UTC. MySQL and Oracle sessions are set to UTC
+(Oracle with ISO `NLS_*` formats); a timestamp with more digits than a Date holds, or an offset a
+Date would lose (`timestamptz`, `datetimeoffset`), travels as text so nothing is cut.
 
 **Numbers a double cannot hold are kept exactly.** `bigint` is 19 digits, Oracle's `NUMBER` 38,
 PostgreSQL's `numeric` a thousand — and `Number('9223372036854775807')` quietly returns
@@ -261,7 +284,7 @@ The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQ
 The core is a plain module:
 
 ```js
-const { ManagedPool } = require('@aaqu/fromcubes-portal-db');
+const { ManagedPool } = require('@aaqu/fromcubes-db');
 
 const pool = new ManagedPool({
   dialect: 'postgres',
@@ -277,38 +300,41 @@ await pool.close();
 
 ## Development
 
+From the monorepo root ([fromcubes-modules](https://github.com/Aaqu/fromcubes-modules)):
+
 ```bash
-npm test              # parser, compiler, pool — no Docker needed
-npm run test:nodes    # the nodes, through node-red-node-test-helper
+npm test                   # every package: parser, compiler, pool, and the nodes through node-red-node-test-helper
 npm run test:integration   # real databases in Docker (testcontainers)
-npm run lint
+npm run lint && npm run format:check
 ```
 
-Integration tests start one container per database — SQLite needs none, it runs against a temp
+Integration tests start one container per database (images in `tests/integration/images.js`;
+`FCDB_IMAGE_MYSQL=mysql:9.7` and the like swap one, e.g. for an LTS line) — SQLite needs none, it runs against a temp
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
 
 All seven products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
-running server — 41 on PostgreSQL, 37 on MariaDB, 34 on MySQL, 33 on SQL Server, 30 on
-CockroachDB, 27 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
-have. On top of that, `flow.test.js` deploys real Node-RED nodes against a
+running server — 56 on PostgreSQL, 42 on MariaDB, 39 on MySQL, 38 on CockroachDB, 35 on SQL
+Server, 28 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
+have — then binds a value of each type through its declaration, reads it back and compares, sends
+every catalogued limit (which must land) and the value just past it (which must be refused). On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and
-`test/nodes/startup.test.js` starts a 92-node flow with seven unreachable servers to prove that
+`tests/nodes/startup.test.js` starts a 92-node flow with seven unreachable servers to prove that
 start-up never waits for a database.
 
-GitHub Actions runs the first three on every push and pull request, one job per database
-(`.github/workflows/`).
+GitHub Actions runs them on every push and pull request touching the package, one job per
+database (`.github/workflows/db-integration.yml`).
 
 ```bash
-npx vitest run --project integration test/integration/sqlite.test.js   # one dialect
+npx vitest run --project db-integration packages/fromcubes-db/tests/integration/sqlite.test.js   # one dialect
 ```
 
 To try it in a real editor:
 
 ```bash
-cd ~/.node-red && npm install /path/to/fromcubes-db && node-red
+cd ~/.node-red && npm install /path/to/fromcubes-modules/packages/fromcubes-db && node-red
 ```
 
 ## License

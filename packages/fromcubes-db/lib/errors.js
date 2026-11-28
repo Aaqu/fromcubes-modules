@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /**
  * One error hierarchy for every driver, so a flow can react to "duplicate key"

@@ -1,10 +1,10 @@
-'use strict';
+"use strict";
 
 /**
  * Engines: the SQL behaviours this package actually implements — lexis,
  * placeholder binding, driver, settings builder.
  */
-const DIALECTS = ['postgres', 'mssql', 'oracle', 'mysql', 'sqlite'];
+const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite"];
 
 /**
  * Products: what the user picks in the dialog. Each one is its own choice with
@@ -28,23 +28,23 @@ const DIALECTS = ['postgres', 'mssql', 'oracle', 'mysql', 'sqlite'];
 
 /** @type {Record<string, Product>} */
 const PRODUCTS = {
-  postgres: { engine: 'postgres', label: 'PostgreSQL', defaultPort: 5432 },
-  cockroachdb: { engine: 'postgres', label: 'CockroachDB', defaultPort: 26257 },
-  mysql: { engine: 'mysql', label: 'MySQL', defaultPort: 3306 },
-  mariadb: { engine: 'mysql', label: 'MariaDB', defaultPort: 3306 },
-  mssql: { engine: 'mssql', label: 'SQL Server', defaultPort: 1433 },
-  oracle: { engine: 'oracle', label: 'Oracle', defaultPort: 1521 },
-  sqlite: { engine: 'sqlite', label: 'SQLite' },
+  postgres: { engine: "postgres", label: "PostgreSQL", defaultPort: 5432 },
+  cockroachdb: { engine: "postgres", label: "CockroachDB", defaultPort: 26257 },
+  mysql: { engine: "mysql", label: "MySQL", defaultPort: 3306 },
+  mariadb: { engine: "mysql", label: "MariaDB", defaultPort: 3306 },
+  mssql: { engine: "mssql", label: "SQL Server", defaultPort: 1433 },
+  oracle: { engine: "oracle", label: "Oracle", defaultPort: 1521 },
+  sqlite: { engine: "sqlite", label: "SQLite" },
 };
 
 const PRODUCT_IDS = Object.keys(PRODUCTS);
 
 function isProduct(value) {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(PRODUCTS, value);
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(PRODUCTS, value);
 }
 
 function isDialect(value) {
-  return typeof value === 'string' && DIALECTS.includes(value);
+  return typeof value === "string" && DIALECTS.includes(value);
 }
 
 /**
@@ -82,7 +82,8 @@ function byDatabase(table, value) {
  * @property {boolean} backslashEscapes          `\'` inside string literals
  * @property {boolean} hashLineComments          `#` starts a comment
  * @property {boolean} nestedBlockComments       block comments nest
- * @property {boolean} doubleColonCast           `::` is a cast, never a placeholder
+ * @property {boolean} doubleColonCast           `::` is an operator (a cast, a T-SQL
+ *                                               static call), never a placeholder
  * @property {[string, string]} identifierQuote
  */
 
@@ -105,8 +106,11 @@ const LEXIS = {
     backslashEscapes: false,
     hashLineComments: false,
     nestedBlockComments: true,
-    doubleColonCast: false,
-    identifierQuote: ['[', ']'],
+    // Not a cast here, but `::` is just as much an operator: a static method
+    // call (geography::STGeomFromText) or a scope (GRANT ... ON SCHEMA::dbo).
+    // Read as a placeholder it became a parameter named STGeomFromText.
+    doubleColonCast: true,
+    identifierQuote: ["[", "]"],
   },
   oracle: {
     bracketQuotedIdentifiers: false,
@@ -126,7 +130,7 @@ const LEXIS = {
     hashLineComments: true,
     nestedBlockComments: false,
     doubleColonCast: false,
-    identifierQuote: ['`', '`'],
+    identifierQuote: ["`", "`"],
   },
   sqlite: {
     // SQLite accepts [brackets] and `backticks` as identifier quotes for

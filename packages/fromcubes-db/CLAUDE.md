@@ -1,8 +1,17 @@
-# @aaqu/fromcubes-portal-db
+# @aaqu/fromcubes-db
 
 Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
-CockroachDB. Published to npm under the scoped name `@aaqu/fromcubes-portal-db`
+CockroachDB. Published to npm under the scoped name `@aaqu/fromcubes-db`
 (`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
+
+Lives in the `fromcubes-modules` monorepo (`packages/fromcubes-db`; history
+imported from the old standalone `fromcubes-portal-db` repo). It is a
+**standalone** package: it does not require, peer-depend on or get required by
+`@aaqu/fromcubes-react` — `tests/addon-boundary.test.js` at the repo root
+enforces that. Released by the root `publish.yml` like the others (tag
+`fromcubes-db@x.y.z`). Code style is the repo's root Prettier/ESLint config
+(double quotes, width 120); `npm run lint` / `format:check` cover this package.
+In the palette the query node sits in the `fromcubes` category, teal `#5eead4`.
 
 The **node type names** are `fromcubes-db-connection` and `fromcubes-db-query`.
 They are independent of the package name and must not change — renaming them
@@ -16,7 +25,7 @@ SQL comes from the query node's edit dialog and nowhere else. Values arrive as
 There must never be a code path that puts a value into SQL text — no "SQL from
 `msg`" option, no string concatenation, no `sql + value`. `lib/sql/compile.js`
 emits either literal text from the parsed statement or a placeholder, and the
-tests in `test/unit/injection.test.js` compare the emitted SQL byte for byte
+tests in `tests/unit/injection.test.js` compare the emitted SQL byte for byte
 against a benign baseline for every dialect. Any change that could break that
 belongs in those tests first.
 
@@ -30,7 +39,9 @@ what the user typed. Never branch on a value.
 lib/sql/parse.js     :name / :...name, dialect-aware lexis
 lib/sql/compile.js   -> $1 / @p1 / :p1 / ?
 lib/sql/types.js     column types per database, with their limits
-lib/params.js        optional per-parameter type checking
+lib/params.js        optional per-parameter type checking; bindParam wraps a
+                     checked value in a Bound (lib/bound.js) for the adapter
+lib/adapters/time.js UTC wall clock in, UTC wall clock out — shared by adapters
 lib/pool.js          ManagedPool: refcount, drain, backoff, timeouts,
                      admission control (poolMax slots + queueMax waiters)
 lib/settings.js      per-dialect dialog fields -> driver config
@@ -38,7 +49,9 @@ lib/adapters/        one per driver
 nodes/               connection + query, each .js with its .html
 nodes/icons/         Node-RED looks for icons beside the node files,
                      NOT at the package root
-docs/index.html      the user guide (see below)
+docs/column-types.md where every limit in lib/sql/types.js comes from
+tests/               unit/ (offline), nodes/ (Node-RED), integration/ (Docker)
+(repo root) website/db/index.html   the user guide (see below)
 ```
 
 ## Invariants that are easy to break
@@ -80,9 +93,49 @@ digits are counted on the text — including text written with an exponent. The
 approximate types (`real`, `double precision`, `float`) are doubles by
 definition and are the only ones that may go through one.
 
+**A declared type picks the bind type, still never SQL.** `bindParam` hands the
+adapter a `Bound` (value + catalogue entry + parsed declaration), and each
+adapter maps it to its driver: `toPg`, `toMysql`, `mssqlInput`, `toOracle`
+(`tests/unit/binding.test.js` pins each). The drivers' own inference corrupts
+data: tedious sends every Date as legacy DATETIME, pg turns a json array into an
+array literal, mysql2 cannot put an object into JSON. Unwrap a `Bound` before it
+reaches a driver — every adapter does, SQLite included.
+
+**oracledb reads any plain object as a bind definition** (`{val, dir, type}`).
+`toOracle` wraps every object as `{ val, type: DB_TYPE_JSON }`, declared or not.
+Never pass a value from a message to oracledb unwrapped — a payload with a `dir`
+key would otherwise be obeyed.
+
+**Dates are UTC on every product.** A Date's UTC wall clock is what a column
+without a zone receives (`lib/adapters/time.js`), and on the way back DATE and
+TIMESTAMP are read as UTC: a per-pool `types` parser on pg (never pg's global
+one — other pg users share the process), `fetchTypeHandler` on Oracle. The
+sessions are UTC too: MySQL `SET time_zone` (following the Timezone field;
+`local` leaves it alone), Oracle `ALTER SESSION` with ISO `NLS_*` formats in a
+`sessionCallback` that chains the user's own. Naive text (`2026-11-28 10:20`)
+is UTC (`parseUtc`). Text keeps what a Date would lose: more than three
+fractional digits (`keepsText`, default for precision > 3) or an offset
+(`keepsOffset`). Run the integration suite with `TZ=America/New_York` after
+touching any of this — the Docker host's zone hides a missing conversion.
+
+**Oracle has no year zero; a Date does.** 4712 BC is astronomical -4711; the
+Thin driver hands back Oracle's signed year as the JS year, so reads add one for
+BC. Outside years 1..9999 a Date goes as SYYYY text — the driver would encode
+year 10000 without complaint. PostgreSQL's real floor is Julian day zero,
+4714-11-24 BC (ISO -4713), not the manual's 4713 BC.
+
 Limits come from `docs/column-types.md`, and the
 contract suite creates a column of every catalogued type on a real server —
 which is what stops the picker from offering a type the database has not got.
+It also binds a sample of each type (`tests/integration/type-samples.js`) and
+reads it back, sends every catalogued limit (must land) and the value just past
+it (must be refused). A server that takes more than its manual promises is
+pinned in the suite's `acceptsBeyond`; one that wraps instead of refusing
+(CockroachDB INT2/INT4) in `wrapsOutOfRange`. Every catalogued type needs a
+sample — the suite fails on a type without one. Each case gets a fresh table
+name: MySQL's prepared statements keep the parameter type of the column they
+were first prepared against, so reusing one name across types gives false
+failures.
 
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
@@ -109,11 +162,16 @@ and `lib/errors.js`.
 
 ## Testing
 
-`npm test` (offline) · `npm run test:nodes` · `npm run test:integration`.
-Integration uses testcontainers; SQLite needs no container. All seven databases
-run the same contract suite in `test/integration/contract.js`.
+All from the repo root: `npm test` runs the `unit` and `db-nodes` vitest
+projects (no Docker); `npm run test:integration` is the `db-integration`
+project (testcontainers, Docker must be running). One database:
+`npx vitest run --project db-integration packages/fromcubes-db/tests/integration/mysql.test.js`.
+Images are pinned in `tests/integration/images.js` (newest line of each product,
+checked 2026-11-28); `FCDB_IMAGE_<PRODUCT>` overrides one, e.g. an LTS.
+SQLite needs no container. All seven databases run the same contract suite in
+`tests/integration/contract.js`.
 
-`test/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
+`tests/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
 not against our own counters: connection cap under 200 concurrent queries, queue
 shedding, a query timing out while queued, closing mid-storm, repeated cycles.
 Assert against the server wherever the claim is about the server.
@@ -126,21 +184,22 @@ looking in the wrong place.
 `node-red` block. That is the only combination anything is run against; do not
 add a lower one to a matrix without running it.
 
-`test/integration/flow.test.js` is the contract's counterpart for the nodes:
+`tests/integration/flow.test.js` is the contract's counterpart for the nodes:
 real `nodes/*.js` deployed through `node-red-node-test-helper` against a real
 PostgreSQL, with `pg_stat_activity` again as the witness. It is where "a restart
 gives the connections back" is proved, because our own counters cannot prove it.
 
-`test/nodes/startup.test.js` deploys 92 nodes across all seven products with
-nothing listening, and `test/nodes/real-sqlite.test.js` runs the same nodes
+`tests/nodes/startup.test.js` deploys 92 nodes across all seven products with
+nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
-`npm run test:nodes` on every push, where a fake-adapter-only suite would have
-let a broken settings-to-driver seam through.
+`npm test` on every push, where a fake-adapter-only suite would have let a
+broken settings-to-driver seam through.
 
-CI is `.github/workflows/`: `ci.yml` (lint, unit, nodes) on GitHub's runners and
-`integration.yml` (one job per database, plus `load` and `flow`) on a
-**self-hosted** runner, both on every push and pull request. A suite nobody runs
-before merging is not a claim.
+CI is the repo root's `.github/workflows/`: `ci.yml` (lint, format, every
+package's tests) on GitHub's runners and `db-integration.yml` (one job per
+database, plus `load` and `flow`) on a **self-hosted** runner, on every push
+and pull request that touches this package. A suite nobody runs before merging
+is not a claim.
 
 The self-hosted box is a 6-core / 16 GB machine, hence `max-parallel: 2` —
 SQL Server wants 3 GB and Oracle 2 GB, and those two landing together is the
@@ -175,7 +234,7 @@ in `nodes/connection.html`.
 Node-RED does not reload node modules on redeploy — restart it after changing
 anything under `nodes/` or `lib/`, and hard-refresh the editor for dialog
 changes. A container's log line is not readiness; wait for a real query
-(`test/integration/wait-for-query.js`).
+(`tests/integration/wait-for-query.js`).
 
 ## Documentation page — keep it current
 
@@ -184,21 +243,12 @@ each product documents its types, whether that page is complete, and every
 limit collected from it. Change a number in the catalogue and change the row it
 came from, or the next person has no way to tell which one is stale.
 
-The user guide is `docs/index.html`: one self-contained file, served from GitHub
-Pages (Settings → Pages → Deploy from branch → main → /docs). The
+The user guide is `website/db/index.html` at the repo root, served by the
+monorepo's GitHub Pages workflow (`pages.yml`, any change under `website/`) at
+https://aaqu.github.io/fromcubes-modules/db/. It wears the main site's dark
+palette and header — keep it looking like `website/index.html`. The
 `<meta charset="utf-8">` must stay in the first kilobyte — without it the em
-dashes break when the file is opened from disk or served without a charset
-header.
-
-`docs/.nojekyll` is precautionary, not required: deploying from a branch runs
-the directory through Jekyll, which silently drops anything whose name starts
-with `_`. Nothing in `docs/` starts with `_` today, so the file changes nothing
-right now — it is there so that adding, say, `_assets/` later fails visibly
-rather than by quietly serving nothing.
-
-A preview of the same file is published at:
-
-**https://claude.ai/code/artifact/50885e2b-6ab6-40cc-93be-e4d69342a23b**
+dashes break when the file is opened from disk.
 
 It is written by hand, **not generated from the source**, so nothing warns you
 when it goes stale. Update it in the same change as the code whenever any of
@@ -210,11 +260,6 @@ these move:
 - the error hierarchy changes
 - test counts or the databases covered change
 - the package name, licence or third-party attributions change
-
-To republish to the same URL, pass that URL to the Artifact tool as `url` with
-the edited file — without it a new URL is minted and the link above goes stale.
-If publishing reports a conflict, another session published first: fetch that
-version, merge it into `docs/index.html`, then publish. Do not overwrite it.
 
 Keep the README, `nodes/*.html` help panes and this page saying the same thing;
 they are three copies of the same claims.

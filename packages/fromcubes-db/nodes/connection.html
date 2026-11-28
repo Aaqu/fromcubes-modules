@@ -31,7 +31,7 @@
       }
     }
 
-    const loaded = $.getJSON('fromcubes-db/products')
+    const loaded = $.getJSON("fromcubes-db/products")
       .then(absorb)
       .catch(function () {
         /* No list means the picker falls back to whatever the node already has;
@@ -40,16 +40,16 @@
 
     /** Fills the picker, keeping whatever the node is set to. */
     function fillPicker(selected) {
-      const select = $('#node-config-input-dialect');
+      const select = $("#node-config-input-dialect");
       if (PRODUCTS.length === 0) {
         // Never leave the user with an empty picker: keep what they saved.
-        if (selected && select.find('option').length === 0) {
-          select.append($('<option/>').val(selected).text(selected));
+        if (selected && select.find("option").length === 0) {
+          select.append($("<option/>").val(selected).text(selected));
         }
       } else {
         select.empty();
         for (const p of PRODUCTS) {
-          select.append($('<option/>').val(p.id).text(p.label));
+          select.append($("<option/>").val(p.id).text(p.label));
         }
       }
       if (selected) select.val(selected);
@@ -60,31 +60,31 @@
      * service in one string — neither shows the host/port/database fields.
      */
     function usesHostFields(node) {
-      if (node.dialect === 'sqlite') return false;
-      return !(node.dialect === 'oracle' && node.oraMode === 'descriptor');
+      if (node.dialect === "sqlite") return false;
+      return !(node.dialect === "oracle" && node.oraMode === "descriptor");
     }
 
-    RED.nodes.registerType('fromcubes-db-connection', {
-      category: 'config',
+    RED.nodes.registerType("fromcubes-db-connection", {
+      category: "config",
       // Filled from the runtime's product list. The query node reads it through
       // RED.nodes.getType to write the database name above its nodes, rather
       // than holding a second copy that could drift.
       dialectLabels: DIALECT_LABELS,
       defaults: {
-        name: { value: '' },
-        dialect: { value: 'postgres', required: true },
+        name: { value: "" },
+        dialect: { value: "postgres", required: true },
         showDialect: { value: true },
         host: {
-          value: 'localhost',
+          value: "localhost",
           validate: function (v) {
-            return !usesHostFields(this) || (v || '').trim() !== '';
+            return !usesHostFields(this) || (v || "").trim() !== "";
           },
         },
         port: { value: 5432, validate: RED.validators.number(true) },
         database: {
-          value: '',
+          value: "",
           validate: function (v) {
-            return !usesHostFields(this) || (v || '').trim() !== '';
+            return !usesHostFields(this) || (v || "").trim() !== "";
           },
         },
 
@@ -93,18 +93,18 @@
         // environment variable, for an image built before the device it runs on
         // has a password. The name is a normal property — only the secret is a
         // credential, and a variable name is not a secret.
-        userSource: { value: 'cred' },
+        userSource: { value: "cred" },
         userEnv: {
-          value: '',
+          value: "",
           validate: function (v) {
-            return this.userSource !== 'env' || (v || '').trim() !== '';
+            return this.userSource !== "env" || (v || "").trim() !== "";
           },
         },
-        passwordSource: { value: 'cred' },
+        passwordSource: { value: "cred" },
         passwordEnv: {
-          value: '',
+          value: "",
           validate: function (v) {
-            return this.passwordSource !== 'env' || (v || '').trim() !== '';
+            return this.passwordSource !== "env" || (v || "").trim() !== "";
           },
         },
 
@@ -118,27 +118,27 @@
         undefinedAsNull: { value: false },
 
         // PostgreSQL
-        pgSsl: { value: 'disable' },
-        pgCa: { value: '' },
-        pgSchema: { value: '' },
+        pgSsl: { value: "disable" },
+        pgCa: { value: "" },
+        pgSchema: { value: "" },
 
         // MySQL / MariaDB
         mySsl: { value: false },
         mySslVerify: { value: true },
-        myCharset: { value: '' },
-        myTimezone: { value: '' },
+        myCharset: { value: "" },
+        myTimezone: { value: "" },
 
         // SQL Server
         msEncrypt: { value: true },
         msTrustCert: { value: false },
-        msInstance: { value: '' },
-        msDomain: { value: '' },
+        msInstance: { value: "" },
+        msDomain: { value: "" },
 
         // SQLite
         sqliteFile: {
-          value: '',
+          value: "",
           validate: function (v) {
-            return this.dialect !== 'sqlite' || (v || '').trim() !== '';
+            return this.dialect !== "sqlite" || (v || "").trim() !== "";
           },
         },
         sqliteReadOnly: { value: false },
@@ -147,22 +147,22 @@
         sqliteBusyTimeoutMs: { value: 5000, validate: RED.validators.number(true) },
 
         // Oracle
-        oraMode: { value: 'easy' },
+        oraMode: { value: "easy" },
         oraConnectString: {
-          value: '',
+          value: "",
           validate: function (v) {
-            return this.dialect !== 'oracle' || this.oraMode !== 'descriptor' || (v || '').trim() !== '';
+            return this.dialect !== "oracle" || this.oraMode !== "descriptor" || (v || "").trim() !== "";
           },
         },
-        oraIdentifier: { value: 'service' },
+        oraIdentifier: { value: "service" },
 
         // shared by PostgreSQL and SQL Server
-        appName: { value: '' },
+        appName: { value: "" },
 
         options: {
-          value: '',
+          value: "",
           validate: function (v) {
-            if (!v || v.trim() === '') return true;
+            if (!v || v.trim() === "") return true;
             try {
               JSON.parse(v);
               return true;
@@ -173,17 +173,17 @@
         },
       },
       credentials: {
-        user: { type: 'text' },
-        password: { type: 'password' },
+        user: { type: "text" },
+        password: { type: "password" },
       },
       label: function () {
         if (this.name) return this.name;
-        if (this.dialect === 'sqlite') return 'sqlite:' + (this.sqliteFile || '?');
-        if (this.dialect === 'oracle' && this.oraMode === 'descriptor') {
-          return 'oracle://' + (this.oraConnectString || '?');
+        if (this.dialect === "sqlite") return "sqlite:" + (this.sqliteFile || "?");
+        if (this.dialect === "oracle" && this.oraMode === "descriptor") {
+          return "oracle://" + (this.oraConnectString || "?");
         }
-        const db = this.database ? '/' + this.database : '';
-        return (this.dialect || 'db') + '://' + (this.host || '?') + db;
+        const db = this.database ? "/" + this.database : "";
+        return (this.dialect || "db") + "://" + (this.host || "?") + db;
       },
       oneditprepare: function () {
         const node = this;
@@ -191,52 +191,52 @@
         fillPicker(node.dialect);
         // The list may still be in flight on the first dialog after a reload.
         loaded.then(function () {
-          fillPicker($('#node-config-input-dialect').val() || node.dialect);
+          fillPicker($("#node-config-input-dialect").val() || node.dialect);
           refresh();
         });
 
         function refresh() {
-          const dialect = $('#node-config-input-dialect').val();
+          const dialect = $("#node-config-input-dialect").val();
           const engine = engineOf(dialect);
 
           // Only the selected engine's block is shown, so the dialog lists what
           // this database actually accepts and nothing else. Products sharing an
           // engine share its fields until one of them declares its own.
-          $('[data-dialect]').each(function () {
-            $(this).toggle($(this).attr('data-dialect') === engine);
+          $("[data-dialect]").each(function () {
+            $(this).toggle($(this).attr("data-dialect") === engine);
           });
 
-          const file = engine === 'sqlite';
-          const descriptor = engine === 'oracle' && $('#node-config-input-oraMode').val() === 'descriptor';
-          $('#fromcubes-db-host-fields').toggle(!descriptor && !file);
-          $('#fromcubes-db-descriptor-fields').toggle(descriptor);
+          const file = engine === "sqlite";
+          const descriptor = engine === "oracle" && $("#node-config-input-oraMode").val() === "descriptor";
+          $("#fromcubes-db-host-fields").toggle(!descriptor && !file);
+          $("#fromcubes-db-descriptor-fields").toggle(descriptor);
           // A local file has no login.
-          $('#fromcubes-db-credentials').toggle(!file);
+          $("#fromcubes-db-credentials").toggle(!file);
           // Each of the two logins shows either its value or the name of the
           // environment variable it is read from, never both.
-          const userEnv = $('#node-config-input-userSource').val() === 'env';
-          const passwordEnv = $('#node-config-input-passwordSource').val() === 'env';
-          $('#fromcubes-db-user-value').toggle(!userEnv);
-          $('#fromcubes-db-user-env').toggle(userEnv);
-          $('#fromcubes-db-password-value').toggle(!passwordEnv);
-          $('#fromcubes-db-password-env').toggle(passwordEnv);
-          $('#fromcubes-db-env-tip').toggle(userEnv || passwordEnv);
-          $('#fromcubes-db-my-verify').toggle($('#node-config-input-mySsl').is(':checked'));
+          const userEnv = $("#node-config-input-userSource").val() === "env";
+          const passwordEnv = $("#node-config-input-passwordSource").val() === "env";
+          $("#fromcubes-db-user-value").toggle(!userEnv);
+          $("#fromcubes-db-user-env").toggle(userEnv);
+          $("#fromcubes-db-password-value").toggle(!passwordEnv);
+          $("#fromcubes-db-password-env").toggle(passwordEnv);
+          $("#fromcubes-db-env-tip").toggle(userEnv || passwordEnv);
+          $("#fromcubes-db-my-verify").toggle($("#node-config-input-mySsl").is(":checked"));
 
-          $('#fromcubes-db-database-label').text(
-            engine === 'oracle'
-              ? $('#node-config-input-oraIdentifier').val() === 'sid'
-                ? 'SID'
-                : 'Service name'
-              : 'Database',
+          $("#fromcubes-db-database-label").text(
+            engine === "oracle"
+              ? $("#node-config-input-oraIdentifier").val() === "sid"
+                ? "SID"
+                : "Service name"
+              : "Database",
           );
 
-          $('#fromcubes-db-pg-ca').toggle($('#node-config-input-pgSsl').val() !== 'disable');
+          $("#fromcubes-db-pg-ca").toggle($("#node-config-input-pgSsl").val() !== "disable");
         }
 
-        $('#node-config-input-dialect').on('change', function () {
+        $("#node-config-input-dialect").on("change", function () {
           const dialect = $(this).val();
-          const port = $('#node-config-input-port');
+          const port = $("#node-config-input-port");
           // Only replace a port the user has not deliberately changed.
           if (
             DEFAULT_PORTS[dialect] &&
@@ -247,12 +247,12 @@
           refresh();
         });
 
-        $('#node-config-input-userSource').on('change', refresh);
-        $('#node-config-input-passwordSource').on('change', refresh);
-        $('#node-config-input-oraMode').on('change', refresh);
-        $('#node-config-input-oraIdentifier').on('change', refresh);
-        $('#node-config-input-pgSsl').on('change', refresh);
-        $('#node-config-input-mySsl').on('change', refresh);
+        $("#node-config-input-userSource").on("change", refresh);
+        $("#node-config-input-passwordSource").on("change", refresh);
+        $("#node-config-input-oraMode").on("change", refresh);
+        $("#node-config-input-oraIdentifier").on("change", refresh);
+        $("#node-config-input-pgSsl").on("change", refresh);
+        $("#node-config-input-mySsl").on("change", refresh);
 
         refresh();
       },
@@ -386,7 +386,7 @@
     </div>
     <div class="form-row">
       <label for="node-config-input-myTimezone">Timezone</label>
-      <input type="text" id="node-config-input-myTimezone" placeholder="local or Z" style="width: 160px" />
+      <input type="text" id="node-config-input-myTimezone" placeholder="Z (UTC)" style="width: 160px" />
     </div>
   </div>
 
@@ -476,7 +476,7 @@
   <div data-dialect="postgres">
     <div class="form-row">
       <label for="node-config-input-appName">Application name</label>
-      <input type="text" id="node-config-input-appName" placeholder="fromcubes-portal-db" />
+      <input type="text" id="node-config-input-appName" placeholder="fromcubes-db" />
     </div>
   </div>
 
@@ -548,7 +548,12 @@
     <dt>Charset</dt>
     <dd>Defaults to the server's. <code>utf8mb4</code> if you want full unicode.</dd>
     <dt>Timezone</dt>
-    <dd>How the driver interprets DATETIME columns — <code>local</code> or <code>Z</code>.</dd>
+    <dd>
+      The zone DATETIME and TIMESTAMP values are written and read in. Empty means <code>Z</code> — UTC, as on every
+      other database here, with the session's <code>time_zone</code> set to match. <code>+02:00</code> works the same
+      way with that offset; <code>local</code> uses Node-RED's own zone and leaves the session alone — only for tables
+      other programs already fill that way.
+    </dd>
   </dl>
 
   <h3>SQL Server</h3>

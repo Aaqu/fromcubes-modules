@@ -1,19 +1,19 @@
-'use strict';
+"use strict";
 
-const { ParameterError } = require('../errors');
-const { parseSql } = require('./parse');
-const { byDatabase } = require('./dialect');
+const { ParameterError } = require("../errors");
+const { parseSql } = require("./parse");
+const { byDatabase } = require("./dialect");
 
 // All three tables are keyed by engine, and looked up through byDatabase, so a
 // product that ever needs its own binding rule can be added by id without
 // touching the code below.
 
 const BINDING = {
-  postgres: 'positional',
-  mysql: 'positional',
-  sqlite: 'positional',
-  mssql: 'named',
-  oracle: 'named',
+  postgres: "positional",
+  mysql: "positional",
+  sqlite: "positional",
+  mssql: "named",
+  oracle: "named",
 };
 
 /** Whether one bound value can be referenced by several placeholders. */
@@ -28,8 +28,8 @@ const REUSABLE = {
 /** How a bound value is spelled: index for positional, key for named. */
 const PLACEHOLDER = {
   postgres: (index) => `$${index}`,
-  mysql: () => '?',
-  sqlite: () => '?',
+  mysql: () => "?",
+  sqlite: () => "?",
   mssql: (key) => `@${key}`,
   oracle: (key) => `:${key}`,
 };
@@ -46,12 +46,9 @@ const PLACEHOLDER = {
  * @returns {{ dialect: string, binding: 'positional'|'named', text: string, values: unknown[]|Record<string, unknown> }}
  */
 function compile(sql, values, dialect, options = {}) {
-  const parsed = typeof sql === 'string' ? parseSql(sql, dialect) : sql;
+  const parsed = typeof sql === "string" ? parseSql(sql, dialect) : sql;
   if (parsed.dialect !== dialect) {
-    throw new ParameterError(
-      `SQL was parsed for "${parsed.dialect}" but compiled for "${dialect}"`,
-      { dialect },
-    );
+    throw new ParameterError(`SQL was parsed for "${parsed.dialect}" but compiled for "${dialect}"`, { dialect });
   }
 
   assertAllPresent(parsed, values, dialect, options);
@@ -66,10 +63,10 @@ function compile(sql, values, dialect, options = {}) {
   /** name -> placeholder text already emitted, for dialects that allow reuse */
   const emitted = new Map();
 
-  let text = '';
+  let text = "";
 
   const bind = (value) => {
-    if (binding === 'positional') {
+    if (binding === "positional") {
       positional.push(value);
       return spell(positional.length);
     }
@@ -79,7 +76,7 @@ function compile(sql, values, dialect, options = {}) {
   };
 
   for (const token of parsed.tokens) {
-    if (token.kind === 'text') {
+    if (token.kind === "text") {
       text += token.text;
       continue;
     }
@@ -98,7 +95,7 @@ function compile(sql, values, dialect, options = {}) {
       const list = Array.isArray(value) ? value : [];
       // `IN ()` is a syntax error everywhere, and an empty list should match
       // nothing. NULL is a constant, so this stays injection-free.
-      placeholder = list.length === 0 ? 'NULL' : list.map(bind).join(', ');
+      placeholder = list.length === 0 ? "NULL" : list.map(bind).join(", ");
     } else {
       placeholder = bind(value);
     }
@@ -107,7 +104,7 @@ function compile(sql, values, dialect, options = {}) {
     text += placeholder;
   }
 
-  return binding === 'positional'
+  return binding === "positional"
     ? { dialect, binding, text, values: positional }
     : { dialect, binding, text, values: named };
 }
@@ -131,17 +128,15 @@ function assertAllPresent(parsed, values, dialect, options) {
 
   if (missing.length > 0) {
     throw new ParameterError(
-      `Missing value for parameter${missing.length > 1 ? 's' : ''}: ${missing
-        .map((n) => `:${n}`)
-        .join(', ')}`,
+      `Missing value for parameter${missing.length > 1 ? "s" : ""}: ${missing.map((n) => `:${n}`).join(", ")}`,
       { dialect },
     );
   }
   if (notArray.length > 0) {
     throw new ParameterError(
-      `Spread parameter${notArray.length > 1 ? 's' : ''} ${notArray
+      `Spread parameter${notArray.length > 1 ? "s" : ""} ${notArray
         .map((n) => `:...${n}`)
-        .join(', ')} must be given an array`,
+        .join(", ")} must be given an array`,
       { dialect },
     );
   }

@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 /**
  * Stands in for the real connection node so the query node can be tested
@@ -9,17 +9,17 @@
  * only cares that the referenced node exposes acquire().
  */
 
-const { ManagedPool } = require('../../../lib/pool');
-const { QueryError, ConnectionError, UniqueViolationError } = require('../../../lib/errors');
+const { ManagedPool } = require("../../../lib/pool");
+const { QueryError, ConnectionError, UniqueViolationError } = require("../../../lib/errors");
 
 const state = {
   created: 0,
   closed: 0,
   executed: [],
-  behavior: 'ok',
+  behavior: "ok",
   rows: [
-    { id: 1, first_name: 'ann' },
-    { id: 2, first_name: 'bob' },
+    { id: 1, first_name: "ann" },
+    { id: 2, first_name: "bob" },
   ],
 };
 
@@ -27,28 +27,28 @@ function reset() {
   state.created = 0;
   state.closed = 0;
   state.executed = [];
-  state.behavior = 'ok';
+  state.behavior = "ok";
   state.rows = [
-    { id: 1, first_name: 'ann' },
-    { id: 2, first_name: 'bob' },
+    { id: 1, first_name: "ann" },
+    { id: 2, first_name: "bob" },
   ];
 }
 
 function makeAdapter() {
   return {
-    dialect: 'postgres',
+    dialect: "postgres",
     async createPool() {
       state.created++;
-      if (state.behavior === 'connectFail') throw new ConnectionError('connection refused');
+      if (state.behavior === "connectFail") throw new ConnectionError("connection refused");
       return {};
     },
     async execute(pool, compiled) {
       state.executed.push(compiled);
-      if (state.behavior === 'queryFail') throw new QueryError('syntax error');
-      if (state.behavior === 'duplicate') throw new UniqueViolationError('duplicate key');
-      if (state.behavior === 'hang') return new Promise(() => {});
-      if (state.behavior === 'slow') await new Promise((r) => setTimeout(r, 25));
-      if (state.behavior === 'insert') return { rows: [], rowCount: 1, insertId: 42 };
+      if (state.behavior === "queryFail") throw new QueryError("syntax error");
+      if (state.behavior === "duplicate") throw new UniqueViolationError("duplicate key");
+      if (state.behavior === "hang") return new Promise(() => {});
+      if (state.behavior === "slow") await new Promise((r) => setTimeout(r, 25));
+      if (state.behavior === "insert") return { rows: [], rowCount: 1, insertId: 42 };
       return { rows: state.rows.slice(), rowCount: state.rows.length };
     },
     async closePool() {
@@ -66,7 +66,7 @@ module.exports = function (RED) {
     const node = this;
 
     node.pool = new ManagedPool({
-      dialect: 'postgres',
+      dialect: "postgres",
       adapter: makeAdapter(),
       queryTimeoutMs: config.queryTimeoutMs === undefined ? 30000 : config.queryTimeoutMs,
     });
@@ -76,13 +76,13 @@ module.exports = function (RED) {
       return node.pool;
     };
 
-    node.on('close', function (removed, done) {
-      const finish = typeof done === 'function' ? done : removed;
+    node.on("close", function (removed, done) {
+      const finish = typeof done === "function" ? done : removed;
       node.pool.close({ drainMs: 50 }).then(() => finish());
     });
   }
 
-  RED.nodes.registerType('fromcubes-db-connection', FakeConnectionNode);
+  RED.nodes.registerType("fromcubes-db-connection", FakeConnectionNode);
 };
 
 module.exports.state = state;

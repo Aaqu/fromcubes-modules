@@ -1,11 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { createRequire } from 'node:module';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const helper = require('node-red-node-test-helper');
-const connectionNode = require('../../nodes/connection.js');
+const helper = require("node-red-node-test-helper");
+const connectionNode = require("../../nodes/connection.js");
 
-helper.init(require.resolve('node-red'));
+helper.init(require.resolve("node-red"));
 
 /**
  * The edit dialog builds its database picker and its parameter type picker from
@@ -13,7 +13,7 @@ helper.init(require.resolve('node-red'));
  * makes them part of the dialog: if one stops answering, the browser silently
  * falls back to less than it should offer, and no other test would notice.
  */
-describe('the admin endpoints the edit dialog reads', () => {
+describe("the admin endpoints the edit dialog reads", () => {
   beforeAll(async () => {
     await helper.startServer();
     await helper.load([connectionNode], []);
@@ -26,46 +26,49 @@ describe('the admin endpoints the edit dialog reads', () => {
     await helper.stopServer();
   });
 
-  it('lists every product with its engine and default port', async () => {
-    const res = await helper.request().get('/fromcubes-db/products').expect(200);
+  it("lists every product with its engine and default port", async () => {
+    const res = await helper.request().get("/fromcubes-db/products").expect(200);
     const ids = res.body.map((p) => p.id);
 
     expect(ids).toEqual(
-      expect.arrayContaining(['postgres', 'cockroachdb', 'mysql', 'mariadb', 'mssql', 'oracle', 'sqlite']),
+      expect.arrayContaining(["postgres", "cockroachdb", "mysql", "mariadb", "mssql", "oracle", "sqlite"]),
     );
-    expect(res.body.find((p) => p.id === 'cockroachdb')).toMatchObject({
-      engine: 'postgres',
+    expect(res.body.find((p) => p.id === "cockroachdb")).toMatchObject({
+      engine: "postgres",
       defaultPort: 26257,
     });
   });
 
-  it('lists the column types of one product, with what the brackets hold', async () => {
-    const res = await helper.request().get('/fromcubes-db/types/mssql').expect(200);
+  it("lists the column types of one product, with what the brackets hold", async () => {
+    const res = await helper.request().get("/fromcubes-db/types/mssql").expect(200);
     const byName = Object.fromEntries(res.body.map((t) => [t.name, t]));
 
     expect(byName.varchar).toEqual({
-      name: 'varchar',
-      category: 'string',
-      args: 'length',
+      name: "varchar",
+      category: "string",
+      args: "length",
       allowsMax: true,
+      formats: [],
     });
-    expect(byName.datetime2.args).toBe('precision');
-    expect(byName.bigint.args).toBe('none');
+    // A vector's second argument, so the field can hint at it.
+    expect(byName.vector.formats).toEqual(["float32", "float16"]);
+    expect(byName.datetime2.args).toBe("precision");
+    expect(byName.bigint.args).toBe("none");
     // Limits stay on this side: the browser only needs to draw the picker.
     expect(byName.varchar.maxLength).toBeUndefined();
   });
 
-  it('answers a product it does not have with a 404, not with an empty list', async () => {
+  it("answers a product it does not have with a 404, not with an empty list", async () => {
     // An empty list would look to the dialog like a database with no types.
-    await helper.request().get('/fromcubes-db/types/mongo').expect(404);
+    await helper.request().get("/fromcubes-db/types/mongo").expect(404);
   });
 
-  it('gives MariaDB its own list, not MySQL’s', async () => {
-    const maria = await helper.request().get('/fromcubes-db/types/mariadb').expect(200);
-    const mysql = await helper.request().get('/fromcubes-db/types/mysql').expect(200);
+  it("gives MariaDB its own list, not MySQL’s", async () => {
+    const maria = await helper.request().get("/fromcubes-db/types/mariadb").expect(200);
+    const mysql = await helper.request().get("/fromcubes-db/types/mysql").expect(200);
 
     const names = (res) => res.body.map((t) => t.name);
-    expect(names(maria)).toContain('uuid');
-    expect(names(mysql)).not.toContain('uuid');
+    expect(names(maria)).toContain("uuid");
+    expect(names(mysql)).not.toContain("uuid");
   });
 });

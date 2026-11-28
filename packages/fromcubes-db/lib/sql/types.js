@@ -1,6 +1,6 @@
-'use strict';
+"use strict";
 
-const { byDatabase } = require('./dialect');
+const { byDatabase } = require("./dialect");
 
 /**
  * The column types each database offers, with the limits its own reference
@@ -31,17 +31,19 @@ const { byDatabase } = require('./dialect');
  */
 
 const CATEGORIES = [
-  'string',
-  'integer',
-  'number',
-  'boolean',
-  'date',
-  'binary',
-  'json',
+  "string",
+  "integer",
+  "number",
+  "boolean",
+  "date",
+  "binary",
+  "json",
+  // A list of numbers for a VECTOR column: an array is the value itself.
+  "vector",
   // Text the database parses itself — a time of day, an interval, a bit string.
   // Checked for shape and handed to the driver exactly as it arrived.
-  'literal',
-  'other',
+  "literal",
+  "other",
 ];
 
 /**
@@ -49,12 +51,12 @@ const CATEGORIES = [
  * double: `2**63 - 1` rounds up to 2^63 and would wave through the one value
  * the check exists to catch.
  */
-const int = (min, max, aliases) => ({ category: 'integer', args: 'none', min, max, aliases });
+const int = (min, max, aliases) => ({ category: "integer", args: "none", min, max, aliases });
 /** MySQL and MariaDB only: the same type name means a different range with the
  *  `unsigned` modifier, so both ranges have to travel together. */
 const uint = (min, max, unsignedMax, aliases) => ({
-  category: 'integer',
-  args: 'none',
+  category: "integer",
+  args: "none",
   min,
   max,
   unsignedMin: 0n,
@@ -62,8 +64,8 @@ const uint = (min, max, unsignedMax, aliases) => ({
   aliases,
 });
 const dec = (maxPrecision, maxScale, minScale, aliases, extra) => ({
-  category: 'number',
-  args: 'precision',
+  category: "number",
+  args: "precision",
   maxPrecision,
   maxScale,
   minScale,
@@ -73,42 +75,65 @@ const dec = (maxPrecision, maxScale, minScale, aliases, extra) => ({
   ...extra,
 });
 const text = (maxLength, lengthIn, aliases, extra) => ({
-  category: 'string',
-  args: maxLength === undefined ? 'none' : 'length',
+  category: "string",
+  args: maxLength === undefined ? "none" : "length",
   maxLength,
   lengthIn,
   aliases,
   ...extra,
 });
 const bin = (maxLength, aliases, extra) => ({
-  category: 'binary',
-  args: maxLength === undefined ? 'none' : 'length',
+  category: "binary",
+  args: maxLength === undefined ? "none" : "length",
   maxLength,
-  lengthIn: 'bytes',
+  lengthIn: "bytes",
   aliases,
   ...extra,
 });
-const plain = (category, aliases) => ({ category, args: 'none', aliases });
+const plain = (category, aliases) => ({ category, args: "none", aliases });
 /** A type whose length is part of the type: `uuid` is 36 characters, always. */
 const fixed = (category, maxLength, lengthIn, aliases) => ({
   category,
-  args: 'none',
+  args: "none",
   maxLength,
   lengthIn,
   aliases,
 });
+// A timestamp that keeps more than milliseconds keeps a value written with more
+// as text: a JS Date would silently drop the digits the column was asked for.
 const stamp = (maxPrecision, aliases, extra) => ({
-  category: 'date',
-  args: 'precision',
+  category: "date",
+  args: "precision",
   maxPrecision,
   aliases,
+  keepsText: maxPrecision > 3,
   ...extra,
 });
+/** A vector of n numbers. The JS value is an array; how it binds is the adapter's business. */
+const vec = (maxLength, extra) => ({
+  category: "vector",
+  args: "length",
+  lengthIn: "elements",
+  maxLength,
+  minLength: 1,
+  ...extra,
+});
+/** Range and multirange types: text the server parses, checked for its brackets only. */
+const RANGE = /^\s*(?:empty|[[(][^,]*,[^,]*[\])])\s*$/i;
+const MULTIRANGE = /^\s*\{[\s\S]*\}\s*$/;
+const range = () => ({ category: "other", args: "none", pattern: RANGE, patternName: "a range such as [1,10)" });
+const multirange = () => ({
+  category: "other",
+  args: "none",
+  pattern: MULTIRANGE,
+  patternName: "a multirange such as {[1,3),[5,7)}",
+});
+const FLOAT32_MAX = 3.4028234663852886e38;
 /** A value the database reads as text and we only check the shape of: a time of
  *  day, an interval, a bit string. Passed to the driver exactly as it arrived. */
 const literal = (pattern, patternName, extra) => ({
-  category: 'literal',
-  args: 'none',
+  category: "literal",
+  args: "none",
   pattern,
   patternName,
   ...extra,
@@ -121,33 +146,38 @@ const MACADDR6 = /^(?:[0-9a-f]{2}([:.-]?)){5}[0-9a-f]{2}$|^[0-9a-f]{12}$/i;
 const MACADDR8 =
   /^(?:[0-9a-f]{2}([:.-]?)){7}[0-9a-f]{2}$|^[0-9a-f]{16}$|^(?:[0-9a-f]{2}([:.-]?)){5}[0-9a-f]{2}$|^[0-9a-f]{12}$/i;
 // 24:00:00 is a real time of day on PostgreSQL and CockroachDB.
-const TIME_OF_DAY =
-  /^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?|24:00(?::00(?:\.0+)?)?)$/;
+const TIME_OF_DAY = /^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?|24:00(?::00(?:\.0+)?)?)$/;
 const TIME_OF_DAY_TZ =
   /^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?|24:00(?::00(?:\.0+)?)?)(?:[+-]\d{2}(?::?\d{2})?|Z)?$/;
 // ISO 8601 duration, or the "1 day 2 hours" form, or a bare clock interval.
 const PG_INTERVAL =
   /^[-+]?(?:P(?!$)(?:\d+(?:\.\d+)?[YMWD])*(?:T(?!$)(?:\d+(?:\.\d+)?[HMS])*)?|(?:\s*[-+]?\d+(?:\.\d+)?\s*(?:microsecond|millisecond|second|minute|hour|day|week|month|year|decade|century|centuries|millennium|millennia)s?)+(?:\s+[-+]?\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)?(?:\s+ago)?|\d{1,9}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)$/i;
 // numeric and the float types accept these spellings as values in their own right.
-const NUMERIC_SPECIALS = ['NaN', 'Infinity', '-Infinity', 'inf', '-inf'];
-// PostgreSQL and CockroachDB both start at 4713 BC — astronomical year -4712.
-const PG_EPOCH_START = '-004712-01-01T00:00:00.000Z';
+const NUMERIC_SPECIALS = ["NaN", "Infinity", "-Infinity", "inf", "-inf"];
+// The manual's table says 4713 BC, but the server takes everything from Julian
+// day zero, 4714-11-24 BC (astronomical -4713) — measured by the contract
+// suite, which also checks that the day before is refused.
+const PG_EPOCH_START = "-004713-11-24T00:00:00.000Z";
 // SQL Server's date, datetime2 and datetimeoffset all run 0001 to 9999.
-// Oracle: January 1, 4712 BC to December 31, 9999 AD (Table 2-1).
-const ORACLE_START = '-004712-01-01T00:00:00.000Z';
-const ORACLE_END = '9999-12-31T23:59:59.999Z';
-// CockroachDB's own reference: -4714-11-24 for both DATE and TIMESTAMP.
-const CRDB_EPOCH_START = '-004714-11-24T00:00:00.000Z';
+// Oracle: January 1, 4712 BC to December 31, 9999 AD (Table 2-1). 4712 BC is
+// astronomical year -4711 — there is no year zero — which the probe of the
+// real server confirmed by refusing -4712.
+const ORACLE_START = "-004711-01-01T00:00:00.000Z";
+const ORACLE_END = "9999-12-31T23:59:59.999Z";
+// CockroachDB's own reference: 4714-11-24 BC (Julian day zero) for both DATE
+// and TIMESTAMP — astronomical year -4713; the server refuses a day earlier.
+const CRDB_EPOCH_START = "-004713-11-24T00:00:00.000Z";
 // The SQL standard form '1-2 3 4:5:6' as well as the two PostgreSQL ones.
 const CRDB_INTERVAL =
   /^[-+]?(?:P(?!$)(?:\d+(?:\.\d+)?[YMWD])*(?:T(?!$)(?:\d+(?:\.\d+)?[HMS])*)?|\d+-\d+(?:\s+\d+)?(?:\s+\d{1,2}:\d{1,2}(?::\d{1,2}(?:\.\d+)?)?)?|(?:\s*[-+]?\d+(?:\.\d+)?\s*(?:microsecond|us|millisecond|ms|second|sec|s|minute|min|m|hour|hr|h|day|d|week|w|month|mon|year|yr)s?)+(?:\s+\d{1,2}:\d{1,2}(?::\d{1,2}(?:\.\d+)?)?)?|\d{1,9}:\d{1,2}(?::\d{1,2}(?:\.\d+)?)?)$/i;
-const MSSQL_YEAR_ONE = '0001-01-01T00:00:00.000Z';
-const MSSQL_YEAR_END = '9999-12-31T23:59:59.999Z';
+const MSSQL_YEAR_ONE = "0001-01-01T00:00:00.000Z";
+const MSSQL_YEAR_END = "9999-12-31T23:59:59.999Z";
 // Unlike a uuid, SQL Server writes the hyphens or not at all.
+const MSSQL_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,7})?)?$/;
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // MySQL and MariaDB share these; TIMESTAMP is narrower and lives per product.
-const MYSQL_DATE_START = '1000-01-01T00:00:00.000Z';
-const MYSQL_DATE_END = '9999-12-31T23:59:59.999Z';
+const MYSQL_DATE_START = "1000-01-01T00:00:00.000Z";
+const MYSQL_DATE_END = "9999-12-31T23:59:59.999Z";
 const MYSQL_TIME = /^[-+]?\d{1,3}:[0-5]\d:[0-5]\d(?:\.\d{1,6})?$/;
 
 const INT16 = [-32768n, 32767n];
@@ -159,247 +189,280 @@ const TYPES = {
   postgres: {
     // n counts characters here, not bytes — the one thing most length checks
     // get wrong, and the reason `lengthIn` exists at all.
-    varchar: text(10485760, 'chars', ['character varying'], { unboundedWhenBare: true }),
+    varchar: text(10485760, "chars", ["character varying"], { unboundedWhenBare: true }),
     // Bare `char` is `char(1)`; bare `varchar` is unlimited. The two bare forms
     // mean opposite things, which is why the default is a field of its own and
     // not the type's ceiling reused.
-    char: text(10485760, 'chars', ['character', 'bpchar'], { defaultLength: 1 }),
+    char: text(10485760, "chars", ["character", "bpchar"], { defaultLength: 1 }),
     text: text(),
-    smallint: int(...INT16, ['int2']),
-    integer: int(...INT32, ['int', 'int4']),
-    bigint: int(...INT64, ['int8']),
+    smallint: int(...INT16, ["int2"]),
+    integer: int(...INT32, ["int", "int4"]),
+    bigint: int(...INT64, ["int8"]),
     // A serial column is an int with a sequence attached to its default. The
     // sequence starts at 1; the column itself takes the whole signed range.
-    smallserial: int(...INT16, ['serial2']),
-    serial: int(...INT32, ['serial4']),
-    bigserial: int(...INT64, ['serial8']),
-    numeric: dec(1000, 1000, -1000, ['decimal'], { exact: true, special: NUMERIC_SPECIALS }),
-    real: { ...plain('number', ['float4']), maxAbs: 3.4028235e38, special: NUMERIC_SPECIALS },
-    'double precision': {
-      ...plain('number', ['float8']),
+    smallserial: int(...INT16, ["serial2"]),
+    serial: int(...INT32, ["serial4"]),
+    bigserial: int(...INT64, ["serial8"]),
+    numeric: dec(1000, 1000, -1000, ["decimal"], { exact: true, special: NUMERIC_SPECIALS }),
+    real: { ...plain("number", ["float4"]), maxAbs: 3.4028235e38, special: NUMERIC_SPECIALS },
+    "double precision": {
+      ...plain("number", ["float8"]),
       maxAbs: 1.7976931348623157e308,
       special: NUMERIC_SPECIALS,
     },
-    boolean: plain('boolean', ['bool']),
-    date: { ...plain('date'), minDate: PG_EPOCH_START },
+    boolean: plain("boolean", ["bool"]),
+    date: { ...plain("date"), minDate: PG_EPOCH_START },
     // A time of day and an interval are not points in time: `new Date('10:30')`
     // is either invalid or, worse, silently a different value. They are read as
     // literals and handed to the driver untouched.
-    time: literal(TIME_OF_DAY, 'a time of day', { args: 'precision', maxPrecision: 6 }),
-    'time with time zone': literal(TIME_OF_DAY_TZ, 'a time of day', {
-      args: 'precision',
+    time: literal(TIME_OF_DAY, "a time of day", { args: "precision", maxPrecision: 6 }),
+    "time with time zone": literal(TIME_OF_DAY_TZ, "a time of day", {
+      args: "precision",
       maxPrecision: 6,
-      aliases: ['timetz'],
+      aliases: ["timetz"],
     }),
     timestamp: stamp(6, undefined, { minDate: PG_EPOCH_START }),
-    'timestamp with time zone': stamp(6, ['timestamptz'], { minDate: PG_EPOCH_START }),
-    interval: literal(PG_INTERVAL, 'an interval', { args: 'precision', maxPrecision: 6 }),
+    "timestamp with time zone": stamp(6, ["timestamptz"], { minDate: PG_EPOCH_START }),
+    interval: literal(PG_INTERVAL, "an interval", { args: "precision", maxPrecision: 6 }),
     bytea: bin(),
-    json: plain('json'),
-    jsonb: plain('json'),
+    json: plain("json"),
+    jsonb: plain("json"),
     uuid: {
-      category: 'string',
-      args: 'none',
-      normalise: 'uuid',
+      category: "string",
+      args: "none",
+      normalise: "uuid",
       pattern: UUID_HEX,
-      patternName: 'a uuid',
+      patternName: "a uuid",
     },
     xml: text(),
     money: {
-      category: 'other',
-      args: 'none',
-      check: 'money',
-      min: '-92233720368547758.08',
-      max: '92233720368547758.07',
+      category: "other",
+      args: "none",
+      check: "money",
+      min: "-92233720368547758.08",
+      max: "92233720368547758.07",
     },
-    inet: { category: 'other', args: 'none', check: 'inet' },
-    cidr: { category: 'other', args: 'none', check: 'cidr' },
-    macaddr: { category: 'other', args: 'none', pattern: MACADDR6, patternName: 'a MAC address' },
+    inet: { category: "other", args: "none", check: "inet" },
+    cidr: { category: "other", args: "none", check: "cidr" },
+    macaddr: { category: "other", args: "none", pattern: MACADDR6, patternName: "a MAC address" },
     macaddr8: {
-      category: 'other',
-      args: 'none',
+      category: "other",
+      args: "none",
       pattern: MACADDR8,
-      patternName: 'an 8-byte MAC address',
+      patternName: "an 8-byte MAC address",
     },
     // VARBITMAXLEN in PostgreSQL's own source; the manual states no maximum.
     bit: {
-      category: 'other',
-      args: 'length',
+      category: "other",
+      args: "length",
       maxLength: 83886080,
-      lengthIn: 'chars',
+      lengthIn: "chars",
       defaultLength: 1,
       exactLength: true,
       pattern: BITS,
-      patternName: 'a bit string',
+      patternName: "a bit string",
     },
-    'bit varying': {
-      category: 'other',
-      args: 'length',
+    "bit varying": {
+      category: "other",
+      args: "length",
       maxLength: 83886080,
-      lengthIn: 'chars',
-      aliases: ['varbit'],
+      lengthIn: "chars",
+      aliases: ["varbit"],
       pattern: BITS,
-      patternName: 'a bit string',
+      patternName: "a bit string",
     },
-    tsvector: plain('other'),
-    tsquery: plain('other'),
-    point: plain('other'),
-    line: plain('other'),
-    lseg: plain('other'),
-    box: plain('other'),
-    path: plain('other'),
-    polygon: plain('other'),
-    circle: plain('other'),
-    pg_lsn: plain('other'),
+    tsvector: plain("other"),
+    tsquery: plain("other"),
+    point: plain("other"),
+    line: plain("other"),
+    lseg: plain("other"),
+    box: plain("other"),
+    path: plain("other"),
+    polygon: plain("other"),
+    circle: plain("other"),
+    pg_lsn: plain("other"),
+    jsonpath: plain("other"),
+    int4range: range(),
+    int8range: range(),
+    numrange: range(),
+    tsrange: range(),
+    tstzrange: range(),
+    daterange: range(),
+    int4multirange: multirange(),
+    int8multirange: multirange(),
+    nummultirange: multirange(),
+    tsmultirange: multirange(),
+    tstzmultirange: multirange(),
+    datemultirange: multirange(),
   },
 
   mysql: {
     tinyint: { ...uint(-128n, 127n, 255n), displayWidth: true },
-    bool: plain('boolean', ['boolean']), // BOOL is TINYINT(1), but a flow sends true/false
+    bool: plain("boolean", ["boolean"]), // BOOL is TINYINT(1), but a flow sends true/false
     smallint: { ...uint(...INT16, 65535n), displayWidth: true },
     mediumint: { ...uint(-8388608n, 8388607n, 16777215n), displayWidth: true },
-    int: { ...uint(...INT32, 4294967295n, ['integer']), displayWidth: true },
+    int: { ...uint(...INT32, 4294967295n, ["integer"]), displayWidth: true },
     bigint: { ...uint(...INT64, 18446744073709551615n), displayWidth: true },
-    decimal: dec(65, 30, 0, ['numeric', 'dec', 'fixed']),
-    float: { ...plain('number'), maxAbs: 3.402823466e38 },
-    double: { ...plain('number', ['real', 'double precision']), maxAbs: 1.7976931348623157e308 },
+    decimal: dec(65, 30, 0, ["numeric", "dec", "fixed"]),
+    float: { ...plain("number"), maxAbs: 3.402823466e38 },
+    double: { ...plain("number", ["real", "double precision"]), maxAbs: 1.7976931348623157e308 },
     bit: {
-      category: 'other',
-      args: 'length',
+      category: "other",
+      args: "length",
       maxLength: 64,
       minLength: 1,
-      lengthIn: 'chars',
+      lengthIn: "chars",
       defaultLength: 1,
       pattern: BITS,
-      patternName: 'a bit string',
+      patternName: "a bit string",
       allowsNumber: true,
     },
-    char: text(255, 'chars', undefined, { defaultLength: 1 }),
-    varchar: text(65535, 'chars'),
+    char: text(255, "chars", undefined, { defaultLength: 1 }),
+    varchar: text(65535, "chars"),
     // The TEXT and BLOB families each have a documented ceiling; leaving them
     // open let a 300 KB value pass as a TINYTEXT.
     // Only TEXT and BLOB take an (M); the server rejects `tinytext(10)`
     // outright, which the integration probe is what caught.
-    tinytext: fixed('string', 255, 'chars'),
-    text: text(65535, 'chars'),
-    mediumtext: fixed('string', 16777215, 'chars'),
-    longtext: fixed('string', 4294967295, 'chars'),
+    tinytext: fixed("string", 255, "chars"),
+    text: text(65535, "chars"),
+    mediumtext: fixed("string", 16777215, "chars"),
+    longtext: fixed("string", 4294967295, "chars"),
     binary: bin(255, undefined, { defaultLength: 1 }),
     varbinary: bin(65535),
-    tinyblob: fixed('binary', 255, 'bytes'),
+    tinyblob: fixed("binary", 255, "bytes"),
     blob: bin(65535),
-    mediumblob: fixed('binary', 16777215, 'bytes'),
-    longblob: fixed('binary', 4294967295, 'bytes'),
-    enum: { ...plain('string'), maxLength: 255, lengthIn: 'chars' },
+    mediumblob: fixed("binary", 16777215, "bytes"),
+    longblob: fixed("binary", 4294967295, "bytes"),
+    enum: { ...plain("string"), maxLength: 255, lengthIn: "chars" },
     // A SET value is a comma-separated list, so an array is the value itself
     // rather than a spread list — the same exception the json types make.
     set: {
-      ...plain('string'),
+      ...plain("string"),
       maxLength: 255,
-      lengthIn: 'chars',
-      joinsArrays: ',',
+      lengthIn: "chars",
+      joinsArrays: ",",
       maxMembers: 64,
     },
-    date: { ...plain('date'), minDate: MYSQL_DATE_START, maxDate: MYSQL_DATE_END },
-    datetime: stamp(6, undefined, { minDate: MYSQL_DATE_START, maxDate: MYSQL_DATE_END }),
+    date: { ...plain("date"), minDate: MYSQL_DATE_START, maxDate: MYSQL_DATE_END },
+    // Both round a fraction they have no room for (precision 0 unless declared).
+    datetime: stamp(6, undefined, {
+      minDate: MYSQL_DATE_START,
+      maxDate: MYSQL_DATE_END,
+      roundsFraction: true,
+      defaultPrecision: 0,
+    }),
     // A fifth of DATETIME's range, and the gap most likely to reach production.
     timestamp: stamp(6, undefined, {
-      minDate: '1970-01-01T00:00:01.000Z',
-      maxDate: '2038-01-19T03:14:07.999Z',
+      minDate: "1970-01-01T00:00:01.000Z",
+      maxDate: "2038-01-19T03:14:07.999Z",
+      roundsFraction: true,
+      defaultPrecision: 0,
     }),
     // TIME is a signed duration of up to ±838 hours, not a point in time.
-    time: literal(MYSQL_TIME, 'a time of ±838 hours', {
-      args: 'precision',
+    time: literal(MYSQL_TIME, "a time of ±838 hours", {
+      args: "precision",
       maxPrecision: 6,
       maxSeconds: 3020399,
     }),
     year: { ...int(1901n, 2155n), alsoAllowed: [0n] },
-    json: plain('json'),
-    geometry: plain('other'),
-    point: plain('other'),
-    linestring: plain('other'),
-    polygon: plain('other'),
+    json: plain("json"),
+    geometry: plain("other"),
+    point: plain("other"),
+    linestring: plain("other"),
+    polygon: plain("other"),
+    multipoint: plain("other"),
+    multilinestring: plain("other"),
+    multipolygon: plain("other"),
+    geometrycollection: plain("other", ["geomcollection"]),
+    // MySQL 9.0. Up to 16383 single-precision numbers.
+    vector: vec(16383, { maxAbs: FLOAT32_MAX }),
   },
 
   mssql: {
-    bit: plain('boolean'),
+    bit: plain("boolean"),
     // Unsigned, unlike MySQL's TINYINT. Two products, one type name, different
     // range — which is exactly why this table is per database.
     tinyint: int(0n, 255n),
     smallint: int(...INT16),
-    int: int(...INT32, ['integer']),
+    int: int(...INT32, ["integer"]),
     bigint: int(...INT64),
-    decimal: dec(38, 38, 0, ['numeric', 'dec'], { defaultPrecision: 18, defaultScale: 0 }),
+    decimal: dec(38, 38, 0, ["numeric", "dec"], { defaultPrecision: 18, defaultScale: 0 }),
     // The whole definition of these two is a fixed range, and neither end fits
     // a double — so the bounds are text and the comparison is on the digits.
     money: {
-      category: 'other',
-      args: 'none',
-      check: 'money',
-      min: '-922337203685477.5808',
-      max: '922337203685477.5807',
+      category: "other",
+      args: "none",
+      check: "money",
+      min: "-922337203685477.5808",
+      max: "922337203685477.5807",
     },
     smallmoney: {
-      category: 'other',
-      args: 'none',
-      check: 'money',
-      min: '-214748.3648',
-      max: '214748.3647',
+      category: "other",
+      args: "none",
+      check: "money",
+      min: "-214748.3648",
+      max: "214748.3647",
     },
     // n is a mantissa bit width, not a digit budget: read as digits, float(1)
     // rejected 123.5 with a message about digits nobody had asked for.
     float: {
-      category: 'number',
-      args: 'precision',
+      category: "number",
+      args: "precision",
       maxPrecision: 53,
-      precisionIn: 'binary',
+      precisionIn: "binary",
       maxAbs: 1.79e308,
     },
-    real: { ...plain('number'), maxAbs: 3.4e38 },
-    date: { ...plain('date'), minDate: MSSQL_YEAR_ONE, maxDate: MSSQL_YEAR_END },
-    time: stamp(7),
+    real: { ...plain("number"), maxAbs: 3.4e38 },
+    date: { ...plain("date"), minDate: MSSQL_YEAR_ONE, maxDate: MSSQL_YEAR_END },
+    // A time of day, not a point in time — the same reasoning as PostgreSQL's,
+    // with the seven fractional digits SQL Server keeps.
+    time: literal(MSSQL_TIME, "a time of day", { args: "precision", maxPrecision: 7 }),
     datetime2: stamp(7, undefined, { minDate: MSSQL_YEAR_ONE, maxDate: MSSQL_YEAR_END }),
-    datetimeoffset: stamp(7, undefined, { minDate: MSSQL_YEAR_ONE, maxDate: MSSQL_YEAR_END }),
+    // Stores the offset it was given; a Date would keep only the instant.
+    datetimeoffset: stamp(7, undefined, { minDate: MSSQL_YEAR_ONE, maxDate: MSSQL_YEAR_END, keepsOffset: true }),
     // Two ranges that catch real flows: datetime cannot hold 1752, and
     // smalldatetime stops in 2079.
     datetime: {
-      ...plain('date'),
-      minDate: '1753-01-01T00:00:00.000Z',
-      maxDate: '9999-12-31T23:59:59.997Z',
+      ...plain("date"),
+      minDate: "1753-01-01T00:00:00.000Z",
+      maxDate: "9999-12-31T23:59:59.997Z",
     },
+    // Minutes only, rounded: 23:59:29.998 is the last value that stays on 6 June
+    // 2079, and the server refuses anything that rounds past it.
     smalldatetime: {
-      ...plain('date'),
-      minDate: '1900-01-01T00:00:00.000Z',
-      maxDate: '2079-06-06T23:59:59.000Z',
+      ...plain("date"),
+      minDate: "1900-01-01T00:00:00.000Z",
+      maxDate: "2079-06-06T23:59:29.998Z",
     },
     // n is bytes here, and byte-pairs for the n-prefixed types. Microsoft's own
     // reference says it outright: "n never defines numbers of characters".
-    char: text(8000, 'bytes', ['character']),
-    varchar: text(8000, 'bytes', ['char varying', 'character varying'], { allowsMax: true }),
+    char: text(8000, "bytes", ["character"]),
+    varchar: text(8000, "bytes", ["char varying", "character varying"], { allowsMax: true }),
     text: text(),
-    nchar: text(4000, 'utf16units', ['national char', 'national character']),
-    nvarchar: text(4000, 'utf16units', ['national char varying', 'national character varying'], {
+    nchar: text(4000, "utf16units", ["national char", "national character"]),
+    nvarchar: text(4000, "utf16units", ["national char varying", "national character varying"], {
       allowsMax: true,
     }),
     ntext: text(),
-    sysname: fixed('string', 128, 'utf16units'),
+    sysname: fixed("string", 128, "utf16units"),
     binary: bin(8000),
     varbinary: bin(8000, undefined, { allowsMax: true }),
     image: bin(),
     uniqueidentifier: {
-      category: 'string',
-      args: 'none',
+      category: "string",
+      args: "none",
       pattern: GUID,
-      patternName: 'a uniqueidentifier',
+      patternName: "a uniqueidentifier",
     },
     xml: text(),
-    json: plain('json'),
-    sql_variant: plain('other'),
-    rowversion: plain('other', ['timestamp']),
-    hierarchyid: plain('other'),
-    geography: plain('other'),
-    geometry: plain('other'),
-    vector: plain('other'),
+    json: plain("json"),
+    sql_variant: plain("other"),
+    rowversion: plain("other", ["timestamp"]),
+    hierarchyid: plain("other"),
+    geography: plain("other"),
+    geometry: plain("other"),
+    // SQL Server 2025: VECTOR(n) of float32 (float16 in preview), n up to 1998.
+    vector: vec(1998, { formats: ["float32", "float16"], maxAbs: FLOAT32_MAX }),
   },
 
   oracle: {
@@ -407,109 +470,98 @@ const TYPES = {
     // The looser bound is the right one to hold: it only bounds what the user
     // may declare, and rejecting a legal extended column would be worse than
     // letting the server give the error.
-    varchar2: text(32767, 'bytes', ['varchar'], { defaultLength: 1 }),
+    varchar2: text(32767, "bytes", ["varchar"], { defaultLength: 1 }),
     // The same EXTENDED ceiling varchar2 and raw already hold, rather than the
     // 4000 a standard database stops at.
-    nvarchar2: text(32767, 'chars'),
-    char: text(2000, 'bytes', undefined, { defaultLength: 1 }),
-    nchar: text(2000, 'chars', undefined, { defaultLength: 1 }),
+    nvarchar2: text(32767, "chars"),
+    char: text(2000, "bytes", undefined, { defaultLength: 1 }),
+    nchar: text(2000, "chars", undefined, { defaultLength: 1 }),
     // Scale runs -84 to 127, and it may exceed the precision — the one product
     // where a scale larger than the precision is legal.
-    number: dec(38, 127, -84, ['dec', 'decimal', 'numeric'], {
+    number: dec(38, 127, -84, ["dec", "decimal", "numeric"], {
       scaleAtMostPrecision: false,
       maxAbs: 1e126,
       magnitudeExclusive: true,
     }),
-    float: { category: 'number', args: 'precision', maxPrecision: 126, precisionIn: 'binary' },
-    binary_float: { ...plain('number'), maxAbs: 3.40282e38 },
-    binary_double: { ...plain('number'), maxAbs: 1.79769313486231e308 },
+    float: { category: "number", args: "precision", maxPrecision: 126, precisionIn: "binary" },
+    binary_float: { ...plain("number"), maxAbs: 3.40282e38 },
+    binary_double: { ...plain("number"), maxAbs: 1.79769313486231e308 },
     // INTEGER, INT and SMALLINT are all NUMBER(38) here — 38 digits wide, not
     // 64 bits. SMALLINT being wider than a JS number is the cross-product trap.
     integer: {
-      category: 'integer',
-      args: 'none',
-      aliases: ['int', 'smallint'],
+      category: "integer",
+      args: "none",
+      aliases: ["int", "smallint"],
       min: -99999999999999999999999999999999999999n,
       max: 99999999999999999999999999999999999999n,
     },
-    date: { ...plain('date'), minDate: ORACLE_START, maxDate: ORACLE_END },
+    date: { ...plain("date"), minDate: ORACLE_START, maxDate: ORACLE_END },
     timestamp: stamp(9, undefined, { minDate: ORACLE_START, maxDate: ORACLE_END, keepsText: true }),
-    'timestamp with time zone': stamp(9, undefined, {
+    "timestamp with time zone": stamp(9, undefined, {
+      minDate: ORACLE_START,
+      maxDate: ORACLE_END,
+      keepsText: true,
+      keepsOffset: true,
+    }),
+    "timestamp with local time zone": stamp(9, undefined, {
       minDate: ORACLE_START,
       maxDate: ORACLE_END,
       keepsText: true,
     }),
-    'timestamp with local time zone': stamp(9, undefined, {
-      minDate: ORACLE_START,
-      maxDate: ORACLE_END,
-      keepsText: true,
-    }),
-    'interval year to month': literal(/^[+-]?\d{1,9}(-\d{1,2})?$/, "an interval such as '4-2'"),
-    'interval day to second': literal(
+    "interval year to month": literal(/^[+-]?\d{1,9}(-\d{1,2})?$/, "an interval such as '4-2'"),
+    "interval day to second": literal(
       /^[+-]?\d{1,9}( \d{1,2}(:\d{1,2}(:\d{1,2}(\.\d{1,9})?)?)?)?$/,
       "an interval such as '4 5:12:10.222'",
     ),
     raw: bin(32767),
-    'long raw': bin(),
+    "long raw": bin(),
     long: text(),
     blob: bin(),
     clob: text(),
     nclob: text(),
-    bfile: plain('other'),
+    bfile: plain("other"),
     rowid: {
-      category: 'string',
-      args: 'none',
+      category: "string",
+      args: "none",
       pattern: /^[A-Za-z0-9+/]{18}$/,
-      patternName: 'an 18-character rowid',
+      patternName: "an 18-character rowid",
     },
     urowid: {
-      category: 'string',
-      args: 'length',
+      category: "string",
+      args: "length",
       maxLength: 4000,
-      lengthIn: 'bytes',
+      lengthIn: "bytes",
       pattern: /^\*?[A-Za-z0-9+/]{1,4000}$/,
-      patternName: 'a base-64 rowid',
+      patternName: "a base-64 rowid",
     },
-    json: plain('json'),
-    boolean: plain('boolean'),
+    json: plain("json"),
+    boolean: plain("boolean"),
     xmltype: text(),
+    // 23ai and later: VECTOR(n, format), n up to 65535, format INT8, FLOAT32,
+    // FLOAT64 or BINARY — `*` or no argument leaves either open.
+    vector: vec(65535, { formats: ["int8", "float32", "float64", "binary"] }),
   },
 
   sqlite: {
     // SQLite ignores every one of these limits — see docs/column-types.md. The
     // types are still worth declaring: the check they give a flow is ours, and
     // it is the same check the same flow would get on PostgreSQL.
-    integer: int(...INT64, [
-      'int',
-      'bigint',
-      'smallint',
-      'tinyint',
-      'mediumint',
-      'int2',
-      'int8',
-      'unsigned big int',
-    ]),
-    real: { ...plain('number', ['double', 'double precision', 'float']), maxAbs: Number.MAX_VALUE },
+    integer: int(...INT64, ["int", "bigint", "smallint", "tinyint", "mediumint", "int2", "int8", "unsigned big int"]),
+    real: { ...plain("number", ["double", "double precision", "float"]), maxAbs: Number.MAX_VALUE },
     // SQLITE_MAX_LENGTH — the one limit the engine really has, and it is in
     // bytes. Our varchar(n) counts characters because that is what the same
     // declaration means on every other product; the two units are deliberate.
-    text: text(1000000000, 'bytes', ['clob']),
+    text: text(1000000000, "bytes", ["clob"]),
     blob: bin(1000000000),
     // SQLite has no exact decimal — NUMERIC affinity is a double — so there is
     // no text to preserve here the way there is on the other six.
-    numeric: dec(undefined, undefined, undefined, ['decimal'], { exact: false }),
-    varchar: text(1000000000, 'chars', [
-      'varying character',
-      'nvarchar',
-      'nchar',
-      'character',
-      'native character',
-    ]),
-    char: text(1000000000, 'chars', undefined, { defaultLength: 1 }),
-    boolean: plain('boolean', ['bool']),
-    date: plain('date'),
-    datetime: plain('date'),
-    json: plain('json'),
+    numeric: dec(undefined, undefined, undefined, ["decimal"], { exact: false }),
+    varchar: text(1000000000, "chars", ["varying character", "nvarchar", "nchar", "character", "native character"]),
+    char: text(1000000000, "chars", undefined, { defaultLength: 1 }),
+    boolean: plain("boolean", ["bool"]),
+    date: plain("date"),
+    datetime: plain("date"),
+    json: plain("json"),
   },
 };
 
@@ -522,117 +574,145 @@ const TYPES = {
 TYPES.cockroachdb = {
   ...TYPES.postgres,
   // No documented maximum for either. Left unbounded rather than guessed at;
-  // test/integration/contract.js measures the real ceiling against a server.
+  // tests/integration/contract.js measures the real ceiling against a server.
   // No documented maximum for n, and the contract suite measured that a
   // declaration of 2^31-1 is accepted — so the length is checked, the
   // declaration is not.
-  string: { category: 'string', args: 'length', lengthIn: 'chars' },
+  string: { category: "string", args: "length", lengthIn: "chars" },
   varchar: {
-    category: 'string',
-    args: 'length',
-    lengthIn: 'chars',
-    aliases: ['character varying'],
+    category: "string",
+    args: "length",
+    lengthIn: "chars",
+    aliases: ["character varying"],
   },
   char: {
-    category: 'string',
-    args: 'length',
-    lengthIn: 'chars',
-    aliases: ['character', 'bpchar'],
+    category: "string",
+    args: "length",
+    lengthIn: "chars",
+    aliases: ["character", "bpchar"],
     defaultLength: 1,
   },
-  decimal: dec(undefined, undefined, undefined, ['dec', 'numeric']),
-  bytes: bin(undefined, ['bytea', 'blob']),
+  decimal: dec(undefined, undefined, undefined, ["dec", "numeric"]),
+  bytes: bin(undefined, ["bytea", "blob"]),
   // The INT page gives a symmetric range stopping at -9223372036854775807, but
   // the server takes -9223372036854775808 — measured, not read, and the
   // contract suite asks again on every run.
-  int: int(...INT64, ['integer', 'int64', 'bigint']),
-  int2: int(...INT16, ['smallint']),
+  int: int(...INT64, ["integer", "int64", "bigint"]),
+  int2: int(...INT16, ["smallint"]),
   int4: int(...INT32),
   int8: int(...INT64),
   // SERIAL is INT8 here, not PostgreSQL's INT4, so a unique_rowid() value fits.
-  serial: int(...INT64, ['serial8']),
-  serial4: int(...INT32),
-  smallserial: int(...INT16, ['serial2']),
+  serial: int(...INT64, ["serial8"]),
+  // With the default serial_normalization (rowid) every serial is INT8 — the
+  // server accepted 32768 into SMALLSERIAL and read it back unchanged.
+  serial4: int(...INT64),
+  smallserial: int(...INT64, ["serial2"]),
   bigserial: int(...INT64),
   // Every float type is stored as a 64-bit IEEE754 here, so REAL is not the
   // narrower thing it is on PostgreSQL. Left deliberately unbounded.
-  real: { ...plain('number', ['float4']), special: NUMERIC_SPECIALS },
-  date: { ...plain('date'), minDate: CRDB_EPOCH_START },
+  real: { ...plain("number", ["float4"]), special: NUMERIC_SPECIALS },
+  date: { ...plain("date"), minDate: CRDB_EPOCH_START },
   timestamp: stamp(6, undefined, { minDate: CRDB_EPOCH_START }),
-  'timestamp with time zone': stamp(6, ['timestamptz'], { minDate: CRDB_EPOCH_START }),
-  interval: literal(CRDB_INTERVAL, 'an interval', { args: 'precision', maxPrecision: 6 }),
+  "timestamp with time zone": stamp(6, ["timestamptz"], { minDate: CRDB_EPOCH_START }),
+  interval: literal(CRDB_INTERVAL, "an interval", { args: "precision", maxPrecision: 6 }),
   // CockroachDB documents no maximum for either, and the contract suite
   // measured that a declaration of 2^31-1 is accepted.
   bit: {
-    category: 'other',
-    args: 'length',
-    lengthIn: 'chars',
+    category: "other",
+    args: "length",
+    lengthIn: "chars",
     defaultLength: 1,
     exactLength: true,
     pattern: BITS,
-    patternName: 'a bit string',
+    patternName: "a bit string",
   },
-  'bit varying': {
-    category: 'other',
-    args: 'length',
-    lengthIn: 'chars',
-    aliases: ['varbit'],
+  "bit varying": {
+    category: "other",
+    args: "length",
+    lengthIn: "chars",
+    aliases: ["varbit"],
     pattern: BITS,
-    patternName: 'a bit string',
+    patternName: "a bit string",
   },
-  geometry: plain('other'),
-  geography: plain('other'),
+  geometry: plain("other"),
+  geography: plain("other"),
+  box2d: plain("other"),
+  // Case-insensitive text (24.3) and label trees (25.2).
+  citext: text(),
+  ltree: {
+    category: "other",
+    args: "none",
+    pattern: /^(?:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)?$/,
+    patternName: "a label path such as top.science",
+  },
+  // VECTOR(n), n up to 16000 (24.2) — the pgvector type, built in.
+  vector: vec(16000, { maxAbs: FLOAT32_MAX }),
 };
 delete TYPES.cockroachdb.bigserial.aliases;
 // CockroachDB names its integers and decimals after their width, so
 // PostgreSQL's spellings become aliases of them rather than entries of their
 // own. The rest of the list is types PostgreSQL has and CockroachDB does not.
 for (const gone of [
-  'numeric',
-  'smallint',
-  'integer',
-  'bigint',
-  'bytea',
-  'money',
-  'pg_lsn',
-  'tsvector',
-  'tsquery',
-  'xml',
-  'cidr',
-  'macaddr',
-  'macaddr8',
-  'point',
-  'line',
-  'lseg',
-  'box',
-  'path',
-  'polygon',
-  'circle',
+  "numeric",
+  "smallint",
+  "integer",
+  "bigint",
+  "bytea",
+  "money",
+  // A path expression for the jsonb functions, but not a column type here.
+  "jsonpath",
+  "int4range",
+  "int8range",
+  "numrange",
+  "tsrange",
+  "tstzrange",
+  "daterange",
+  "int4multirange",
+  "int8multirange",
+  "nummultirange",
+  "tsmultirange",
+  "tstzmultirange",
+  "datemultirange",
+  "xml",
+  "cidr",
+  "macaddr",
+  "macaddr8",
+  "point",
+  "line",
+  "lseg",
+  "box",
+  "path",
+  "polygon",
+  "circle",
 ]) {
   delete TYPES.cockroachdb[gone];
 }
 
 TYPES.mariadb = {
   ...TYPES.mysql,
-  varchar: text(65532, 'chars'), // MySQL allows 65535
-  decimal: dec(65, 38, 0, ['numeric', 'dec', 'fixed']), // MySQL stops at scale 30
+  // MariaDB truncates the fraction it has no room for; MySQL rounds it.
+  datetime: { ...TYPES.mysql.datetime, roundsFraction: false },
+  varchar: text(65532, "chars"), // MySQL allows 65535
+  decimal: dec(65, 38, 0, ["numeric", "dec", "fixed"]), // MySQL stops at scale 30
   // 11.5 moved the ceiling from 2038 to 2106. Holding the later one: refusing a
   // row a modern server would take is worse than letting the server say no.
   timestamp: stamp(6, undefined, {
-    minDate: '1970-01-01T00:00:01.000Z',
-    maxDate: '2106-02-07T06:28:15.999Z',
+    minDate: "1970-01-01T00:00:01.000Z",
+    maxDate: "2106-02-07T06:28:15.999Z",
   }),
   // Hyphens are optional and may fall after any pair of digits, so the shape is
   // 32 hex digits once they are stripped — never a count of characters.
   uuid: {
-    category: 'string',
-    args: 'none',
-    normalise: 'hyphens',
+    category: "string",
+    args: "none",
+    normalise: "hyphens",
     pattern: UUID_HEX,
-    patternName: 'a uuid',
+    patternName: "a uuid",
   },
-  inet4: { category: 'other', args: 'none', check: 'ipv4' },
-  inet6: { category: 'other', args: 'none', check: 'ipv6' },
+  inet4: { category: "other", args: "none", check: "ipv4" },
+  inet6: { category: "other", args: "none", check: "ipv6" },
+  // 11.7. Up to 16383 single-precision numbers.
+  vector: vec(16383, { maxAbs: FLOAT32_MAX }),
 };
 
 /** Every type a database offers, keyed by its canonical name. */
@@ -667,12 +747,10 @@ function lookupFor(database) {
  * @returns {{name: string, spec: ColumnType}|undefined}
  */
 function resolveType(database, name) {
-  if (typeof name !== 'string') return undefined;
-  const key = name.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (typeof name !== "string") return undefined;
+  const key = name.trim().toLowerCase().replace(/\s+/g, " ");
   const canonical = lookupFor(database).get(key);
-  return canonical === undefined
-    ? undefined
-    : { name: canonical, spec: typesFor(database)[canonical] };
+  return canonical === undefined ? undefined : { name: canonical, spec: typesFor(database)[canonical] };
 }
 
 module.exports = { TYPES, CATEGORIES, typesFor, resolveType };

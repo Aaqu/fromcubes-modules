@@ -1,8 +1,8 @@
-'use strict';
+"use strict";
 
-const { adapterFor } = require('./adapters');
-const { compile } = require('./sql/compile');
-const { parseSql } = require('./sql/parse');
+const { adapterFor } = require("./adapters");
+const { compile } = require("./sql/compile");
+const { parseSql } = require("./sql/parse");
 const {
   DbError,
   ConnectionError,
@@ -10,7 +10,7 @@ const {
   QueueOverflowError,
   TimeoutError,
   ParameterError,
-} = require('./errors');
+} = require("./errors");
 
 const DEFAULTS = {
   poolMin: 0,
@@ -28,12 +28,12 @@ const DEFAULTS = {
 };
 
 const STATES = {
-  IDLE: 'idle',
-  CONNECTING: 'connecting',
-  READY: 'ready',
-  FAILED: 'failed',
-  CLOSING: 'closing',
-  CLOSED: 'closed',
+  IDLE: "idle",
+  CONNECTING: "connecting",
+  READY: "ready",
+  FAILED: "failed",
+  CLOSING: "closing",
+  CLOSED: "closed",
 };
 
 /**
@@ -116,7 +116,7 @@ class ManagedPool {
    */
   async query(sql, values, options = {}) {
     if (this.state === STATES.CLOSING || this.state === STATES.CLOSED) {
-      throw new PoolClosedError('Connection is shutting down', { dialect: this.config.dialect });
+      throw new PoolClosedError("Connection is shutting down", { dialect: this.config.dialect });
     }
 
     const parsed = this._parse(sql);
@@ -220,7 +220,7 @@ class ManagedPool {
   async _ensureReady() {
     if (this.state === STATES.READY && this._pool) return this._pool;
     if (this.state === STATES.CLOSING || this.state === STATES.CLOSED) {
-      throw new PoolClosedError('Connection is shutting down', { dialect: this.config.dialect });
+      throw new PoolClosedError("Connection is shutting down", { dialect: this.config.dialect });
     }
     // Single-flight: ten messages arriving at once open one pool, not ten.
     if (this._connecting) return this._connecting;
@@ -262,10 +262,7 @@ class ManagedPool {
 
   /** Exponential backoff with jitter, so a dead server is not hammered. */
   _backoffMs() {
-    const base = Math.min(
-      this.config.retryMaxMs,
-      this.config.retryMinMs * 2 ** Math.min(this._failures - 1, 10),
-    );
+    const base = Math.min(this.config.retryMaxMs, this.config.retryMinMs * 2 ** Math.min(this._failures - 1, 10));
     return Math.round(base * (0.5 + Math.random() * 0.5));
   }
 
@@ -300,9 +297,7 @@ class ManagedPool {
     let timer;
     const timeout = new Promise((_resolve, reject) => {
       timer = setTimeout(() => {
-        reject(
-          new TimeoutError(`Query exceeded ${timeoutMs} ms`, { dialect: this.config.dialect }),
-        );
+        reject(new TimeoutError(`Query exceeded ${timeoutMs} ms`, { dialect: this.config.dialect }));
       }, timeoutMs);
       if (timer.unref) timer.unref();
     });
@@ -325,9 +320,7 @@ class ManagedPool {
       // now is what keeps the drain below from waiting out its whole timeout.
       const waiters = this._waiters.splice(0);
       for (const waiter of waiters) {
-        waiter.reject(
-          new PoolClosedError('Connection is shutting down', { dialect: this.config.dialect }),
-        );
+        waiter.reject(new PoolClosedError("Connection is shutting down", { dialect: this.config.dialect }));
       }
 
       const drainMs = options.drainMs ?? this.config.drainMs;
@@ -364,19 +357,19 @@ function sleep(ms) {
 }
 
 function normalizeConfig(config) {
-  if (!config || typeof config !== 'object') {
-    throw new ParameterError('Connection config is required');
+  if (!config || typeof config !== "object") {
+    throw new ParameterError("Connection config is required");
   }
   const merged = { ...DEFAULTS, ...config };
 
   for (const key of [
-    'poolMin',
-    'poolMax',
-    'idleTimeoutMs',
-    'connectTimeoutMs',
-    'queryTimeoutMs',
-    'queueMax',
-    'drainMs',
+    "poolMin",
+    "poolMax",
+    "idleTimeoutMs",
+    "connectTimeoutMs",
+    "queryTimeoutMs",
+    "queueMax",
+    "drainMs",
   ]) {
     merged[key] = toPositiveInt(merged[key], DEFAULTS[key], key);
   }
@@ -387,8 +380,8 @@ function normalizeConfig(config) {
 }
 
 function toPositiveInt(value, fallback, key) {
-  if (value === undefined || value === null || value === '') return fallback;
-  const n = typeof value === 'number' ? value : Number.parseInt(String(value), 10);
+  if (value === undefined || value === null || value === "") return fallback;
+  const n = typeof value === "number" ? value : Number.parseInt(String(value), 10);
   if (!Number.isFinite(n) || n < 0) {
     throw new ParameterError(`${key} must be a non-negative number, got ${JSON.stringify(value)}`);
   }

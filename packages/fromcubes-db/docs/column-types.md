@@ -3,18 +3,37 @@
 Where the official type list for each product lives, whether that page is
 complete, and the limits collected from it. This is the source material behind
 `lib/sql/types.js` — every number in the catalogue can be traced back to a row
-here. Pages checked 2026-08-07.
+here. Pages checked 2026-08-07, rechecked 2026-11-28 against the releases below.
+
+## Versions run against
+
+Every limit below is also asked of a live server by
+`tests/integration/contract.js`: the catalogue's own boundaries must be
+accepted, and the value just past each of them refused (or, where a server takes
+more than its manual promises, the gap is pinned as such). The images are in
+`tests/integration/images.js`; `FCDB_IMAGE_<PRODUCT>` swaps one, e.g. for an
+LTS line.
+
+| Product | Image | Line |
+| --- | --- | --- |
+| PostgreSQL | `postgres:19.0-alpine` | 19, released 2026-11-19 |
+| CockroachDB | `cockroachdb/cockroach:v26.4.1` | 26.4 |
+| MySQL | `mysql:26.10` | 26.10 innovation (9.7 is the LTS) |
+| MariaDB | `mariadb:13.1` | 13.1 stable (12.3 is the LTS) |
+| SQL Server | `mcr.microsoft.com/mssql/server:2025-latest` | 2025 |
+| Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
+| SQLite | `node:sqlite` in Node 24 | — |
 
 ## Sources
 
 | Product | Official type documentation | Complete list? | Limits on that page? |
 | --- | --- | --- | --- |
-| PostgreSQL | <https://www.postgresql.org/docs/current/datatype.html> | yes — Table 8.1, 43 types with aliases | no — sections 8.1–8.17 |
+| PostgreSQL | <https://www.postgresql.org/docs/current/datatype.html> | yes — Table 8.1, with aliases; ranges in 8.17 | no — sections 8.1–8.17 |
 | CockroachDB | <https://www.cockroachlabs.com/docs/stable/data-types> | yes — 24 types, no alias column | no — one page per type |
-| MySQL | <https://dev.mysql.com/doc/refman/8.4/en/data-types.html> | no — an index; the list is on five sub-pages | no — `storage-requirements.html` |
+| MySQL | <https://dev.mysql.com/doc/refman/9.7/en/data-types.html> | no — an index; the list is on five sub-pages | no — `storage-requirements.html` |
 | MariaDB | <https://mariadb.com/docs/server/reference/data-types/> | no — an index; the list is on sub-pages | no — one page per type |
 | SQL Server | <https://learn.microsoft.com/en-us/sql/t-sql/data-types/data-types-transact-sql> | yes — every system type in 7 categories | no — one page per type; synonyms in `data-type-synonyms-transact-sql` |
-| Oracle | <https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/Data-Types.html> | **yes — Table 2-1, codes and limits in one place** | **yes** |
+| Oracle | <https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Data-Types.html> | **yes — Table 2-1, codes and limits in one place** | **yes** |
 | SQLite | <https://www.sqlite.org/datatype3.html> | yes — 5 storage classes, 5 affinities | n/a — the engine ignores limits |
 
 Three things follow from that table, and they shape the catalogue:
@@ -45,13 +64,16 @@ Sources: [character types](https://www.postgresql.org/docs/current/datatype-char
 | `real` | ~1E−37 … 1E+37, at least 6 decimal digits |
 | `double precision` | ~1E−307 … 1E+308, at least 15 decimal digits |
 | `timestamp(p)`, `time(p)`, `interval(p)` | p 0 … 6 |
-| `date` | 4713 BC … 5874897 AD; `timestamp` to 294276 AD |
+| `date` | 4713 BC … 5874897 AD by the table; **measured floor 4714-11-24 BC** (Julian day zero, ISO year −4713); `timestamp` to 294276 AD |
 | `money` | −92233720368547758.08 … 92233720368547758.07 |
 | `uuid` | 32 hex digits; hyphens optional, braces and `urn:uuid:` accepted |
 | `inet` / `cidr` | an address with an optional netmask; `cidr` refuses bits set to the right of it |
 | `macaddr` / `macaddr8` | 6 or 8 bytes of hex, one consistent separator or none |
 | `bit(n)` / `bit varying(n)` | `0` and `1` only; `bit(n)` is exactly n, `bit varying(n)` at most n |
 | `numeric`, `real`, `double precision` | also accept `NaN`, `Infinity`, `-Infinity` as values |
+| `int4range` … `daterange` | a range literal — `[1,5)`, `(,)` — or `empty`; the bounds are the server's to parse |
+| `int4multirange` … `datemultirange` | `{` ranges `}`, `{}` included |
+| `jsonpath` | a path expression, parsed by the server |
 
 `char` written bare is `char(1)`; `varchar` written bare is unlimited. `serial`
 is an `int4` with a sequence on its default — Table 8.2 gives the range as
@@ -70,8 +92,10 @@ Sources: [STRING](https://www.cockroachlabs.com/docs/stable/string),
 | `INT`, `INT8`, `INT64`, `BIGINT`, `INTEGER` | −2⁶³+1 … 2⁶³−1 |
 | `INT2`, `SMALLINT` | −32 768 … 32 767 |
 | `INT4` | −2 147 483 648 … 2 147 483 647 |
-| `SERIAL` | INT8, not PostgreSQL's INT4; `SERIAL4` is the 32-bit one |
-| `DATE`, `TIMESTAMP` | from −4714-11-24 |
+| `SERIAL`, `SERIAL4`, `SMALLSERIAL` | **all INT8** under the default `serial_normalization = rowid` — measured: 32 768 lands in a `SMALLSERIAL` unchanged |
+| `DATE`, `TIMESTAMP` | from 4714-11-24 BC (ISO year −4713) |
+| `VECTOR(n)` | n ≤ 16 000, float32 elements |
+| `BOX2D`, `LTREE`, `CITEXT`, `TSVECTOR`, `TSQUERY`, `PG_LSN` | text the server parses; `LTREE` checked for its dotted-label shape |
 | `INTERVAL` | ISO 8601, `1-2 3 4:5:6`, or `1 yr 2 mons 3 d` |
 
 The two gaps are closed by measurement, not by guessing. The contract suite
@@ -79,6 +103,12 @@ binary-searches for the real ceiling against a live server, and on
 CockroachDB 24.1 it finds none: `STRING(2147483647)` and `DECIMAL(2147483647)`
 are both accepted. So the catalogue leaves both unbounded, and that is a
 measured answer rather than an absent one.
+
+**Where the server corrupts instead of refusing.** On v26.4.1 a bound value that
+does not fit `INT2` or `INT4` is wrapped, not rejected: 40 000 into an `INT2`
+reads back as −25 536. The declared type's range check is the only thing
+between a flow and that row. The contract suite pins the behaviour so a fix
+upstream is noticed.
 
 **Where the reference is wrong.** The INT page gives a symmetric range stopping
 at −9 223 372 036 854 775 807. The server takes −9 223 372 036 854 775 808:
@@ -88,9 +118,11 @@ value would refuse a row CockroachDB stores.
 
 ## MySQL
 
-Sources: [string types](https://dev.mysql.com/doc/refman/8.4/en/string-type-syntax.html),
-[integer types](https://dev.mysql.com/doc/refman/8.4/en/integer-types.html),
-[fixed-point types](https://dev.mysql.com/doc/refman/8.4/en/fixed-point-types.html).
+Sources: [string types](https://dev.mysql.com/doc/refman/9.7/en/string-type-syntax.html),
+[integer types](https://dev.mysql.com/doc/refman/9.7/en/integer-types.html),
+[fixed-point types](https://dev.mysql.com/doc/refman/9.7/en/fixed-point-types.html),
+[VECTOR](https://dev.mysql.com/doc/refman/9.7/en/vector.html),
+[fractional seconds](https://dev.mysql.com/doc/refman/9.7/en/fractional-seconds.html).
 
 | Type | Limit |
 | --- | --- |
@@ -112,6 +144,17 @@ Sources: [string types](https://dev.mysql.com/doc/refman/8.4/en/string-type-synt
 | `BIT(M)` | M 1 … 64; the value is `0`/`1` digits or a number below 2^M |
 | `ENUM`, `SET` | member at most 255 characters; a SET holds at most 64 of them |
 | `FLOAT` / `DOUBLE` | ±3.402823466e38 / ±1.7976931348623157e308 |
+| `VECTOR(n)` | n ≤ 16 383 float32 elements; bound as their little-endian bytes |
+| `MULTIPOINT`, `MULTILINESTRING`, `MULTIPOLYGON`, `GEOMETRYCOLLECTION` (`GEOMCOLLECTION`) | WKT/WKB, the server's to parse |
+
+**A fraction with no room is rounded, not cut.** `DATETIME` and `TIMESTAMP`
+without a precision hold whole seconds, and 03:14:07.6 becomes 03:14:08 — past
+`TIMESTAMP`'s last second. The range check therefore looks at the value the
+column will store, at the declared precision.
+
+**The server takes years the manual does not.** `DATE` and `DATETIME` accept
+years 0 … 999 although the documented range starts at 1000. The catalogue keeps
+to the documented range; the contract suite pins the difference.
 
 **`(M)` belongs to `TEXT` and `BLOB` alone.** `TINYTEXT(10)`, `MEDIUMBLOB(10)`
 and the rest are syntax errors — the server said so when the contract suite
@@ -130,6 +173,12 @@ is why it gets its own entry in the catalogue rather than inheriting MySQL's:
 | --- | --- | --- |
 | `VARCHAR(n)` | n 0 … 65 532 | n ≤ 65 535 |
 | `DECIMAL(M,D)` | D ≤ 38 (since 10.2.1) | D ≤ 30 |
+
+MariaDB adds `VECTOR(n)` (11.7+, float32, n ≤ 16 383), `UUID`, `INET4` and
+`INET6`. Its `DATETIME` **truncates** a fraction it has no room for where MySQL
+rounds, so 9999-12-31 23:59:59.9 stays in range here. Like MySQL it stores
+years outside 1000 … 9999 that its manual does not promise; the catalogue keeps
+to the manual.
 
 MariaDB 11.5 also moved `TIMESTAMP`'s ceiling from 2038-01-19 to 2106-02-07.
 The catalogue holds the later one: refusing a row a current server accepts is
@@ -164,15 +213,22 @@ Sources: [char and varchar](https://learn.microsoft.com/en-us/sql/t-sql/data-typ
 | `float(n)` | n is a **mantissa bit width**, 1 … 53, not a count of decimal digits |
 | `uniqueidentifier` | the hyphenated GUID shape, exactly; not merely 36 characters |
 | `datetime` | **from 1753-01-01** — `datetime2` starts at 0001-01-01 |
-| `smalldatetime` | 1900-01-01 … 2079-06-06 |
+| `smalldatetime` | 1900-01-01 … 2079-06-06, **rounded to the minute** — 23:59:29.998 is the last value that stays on the 6th |
+| `time(n)` | a time of day as text, `HH:MM[:SS[.fffffff]]`, n 0 … 7 — not a Date |
+| `datetimeoffset(n)` | keeps the offset it was written with; text carries all seven digits |
+| `vector(n[, float32\|float16])` | SQL Server 2025, n ≤ 1998, float32 range |
 | `date`, `datetime2`, `datetimeoffset` | 0001-01-01 … 9999-12-31 |
 | `decimal(p,s)` | s ≤ p, and `decimal` alone means `decimal(18,0)` |
 
 `sysname` is `nvarchar(128)` and takes no argument of its own.
 
+T-SQL's `::` (`geography::STGeomFromText(…)`, `ON SCHEMA::dbo`) is statement
+text, never a placeholder.
+
 ## Oracle
 
-Source: [Data Types, Table 2-1](https://docs.oracle.com/en/database/oracle/oracle-database/23/sqlrf/Data-Types.html).
+Sources: [Data Types, Table 2-1](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Data-Types.html),
+[VECTOR](https://docs.oracle.com/en/database/oracle/oracle-database/26/vecse/create-tables-using-vector-data-type.html).
 
 | Type | Limit |
 | --- | --- |
@@ -186,12 +242,13 @@ Source: [Data Types, Table 2-1](https://docs.oracle.com/en/database/oracle/oracl
 | `JSON` | 32 MB |
 | `DATE` | fixed 7 bytes |
 
-| `INTEGER`, `INT`, `SMALLINT` | `NUMBER(38)` underneath — 38 digits, not 64 bits |
+| `INTEGER`, `INT`, `SMALLINT` | `NUMBER(38)` by the manual — 38 digits, not 64 bits. The server stores 10³⁸ too (the column is `NUMBER(*,0)`), but keeps only 38 significant digits and rounds the rest away, so the catalogue's 38-digit range stays |
 | `NUMBER` undeclared | magnitude below 1.0e126 |
 | `NUMBER(p,s)` | s may exceed p, and then the column holds fractions only |
 | `FLOAT(p)` | p 1 … 126 **binary** digits |
 | `BINARY_FLOAT` / `BINARY_DOUBLE` | ±3.40282e38 / ±1.79769313486231e308 |
-| `DATE`, `TIMESTAMP` | 4712 BC … 9999 AD; `TIMESTAMP(p)` p 0 … 9 |
+| `DATE`, `TIMESTAMP` | 4712 BC … 9999 AD — with no year zero, ISO year −4711; `TIMESTAMP(p)` p 0 … 9 |
+| `VECTOR(n, format)` | n ≤ 65 535 or `*`; format `INT8`, `FLOAT32`, `FLOAT64` or `BINARY` |
 | `ROWID` | 18 base-64 characters |
 | `UROWID` | base-64, up to 4000 bytes, optionally led by `*` |
 | `INTERVAL` | the text between the quotes: `4-2`, `4 5:12:10.222` |
@@ -226,6 +283,25 @@ deliberately.
 So a `varchar(50)` declared on a parameter is checked by us and by nobody else.
 That is worth having — it is the same check the same flow would get on
 PostgreSQL — but it is not the database talking.
+
+## How a value reaches the driver
+
+A declared type is a check, and since 2026-11 also tells the adapter which
+bind type to use (`bindParam` in `lib/params.js` wraps the checked value in a
+`Bound`). It never becomes SQL text. What each adapter does with it — every row
+here was a wrong value on a real server first:
+
+| Product | Without the declared type | What is sent instead |
+| --- | --- | --- |
+| all | a Date in the process's local zone | the **UTC** wall clock; a column without a zone holds UTC |
+| PostgreSQL, CockroachDB | json array as a `{…}` array literal; microseconds lost | `JSON.stringify`; timestamp text with all six digits; BC years as ` BC` |
+| MySQL, MariaDB | object refused by JSON; `'101'` too long for `BIT(3)`; 23:59:59.999 into `DATE` rounding into year 10000 | JSON text; the bits as bytes; `DATE` as `YYYY-MM-DD`; session `time_zone = '+00:00'` |
+| SQL Server | every Date as legacy `DATETIME` (1753+, 1/300 s); object refused | dates as ISO text the server converts into the column's type; json/vector as `nvarchar` |
+| Oracle | **any object read as a bind definition** (`{val, dir, type}`); Dates local | objects as `DB_TYPE_JSON`; boolean, vector typed; session in UTC with ISO `NLS_*` formats |
+| SQLite | — | unchanged; JSON and ISO text as before |
+
+Reading back, DATE and TIMESTAMP (no zone) are parsed as UTC on PostgreSQL,
+CockroachDB and Oracle as well, for that pool only.
 
 ## What JS cannot hold
 

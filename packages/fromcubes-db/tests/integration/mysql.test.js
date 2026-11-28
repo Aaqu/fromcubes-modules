@@ -1,23 +1,26 @@
-import { createRequire } from 'node:module';
-import { runContract } from './contract.js';
+import { createRequire } from "node:module";
+import { runContract } from "./contract.js";
+import { imageFor } from "./images.js";
 
 const require = createRequire(import.meta.url);
-const { GenericContainer, Wait } = require('testcontainers');
+const { GenericContainer, Wait } = require("testcontainers");
 
 let container = null;
 let config = null;
 
 runContract({
-  dialect: 'mysql',
+  dialect: "mysql",
   reportsInsertId: true,
+  // Years 0..999 are taken although the manual's range starts at 1000.
+  acceptsBeyond: ["date:min", "datetime:min"],
   async start() {
     if (config) return config;
-    container = await new GenericContainer('mysql:8')
+    container = await new GenericContainer(imageFor("mysql"))
       .withEnvironment({
-        MYSQL_ROOT_PASSWORD: 'root',
-        MYSQL_DATABASE: 'test',
-        MYSQL_USER: 'test',
-        MYSQL_PASSWORD: 'test',
+        MYSQL_ROOT_PASSWORD: "root",
+        MYSQL_DATABASE: "test",
+        MYSQL_USER: "test",
+        MYSQL_PASSWORD: "test",
       })
       .withExposedPorts(3306)
       // The entrypoint runs a temporary server for initialisation which also
@@ -30,9 +33,9 @@ runContract({
     config = {
       host: container.getHost(),
       port: container.getMappedPort(3306),
-      database: 'test',
-      user: 'test',
-      password: 'test',
+      database: "test",
+      user: "test",
+      password: "test",
       poolMax: 5,
     };
     return config;
@@ -48,7 +51,7 @@ runContract({
       full_name VARCHAR(200),
       age INT
     ) CHARACTER SET utf8mb4`,
-  dropTable: 'DROP TABLE IF EXISTS users',
+  dropTable: "DROP TABLE IF EXISTS users",
   createTypes: `CREATE TABLE misc (
       label VARCHAR(50) PRIMARY KEY,
       t_val TEXT,
@@ -58,5 +61,5 @@ runContract({
       bin_val BLOB,
       b_val TINYINT(1)
     ) CHARACTER SET utf8mb4`,
-  dropTypes: 'DROP TABLE IF EXISTS misc',
+  dropTypes: "DROP TABLE IF EXISTS misc",
 });

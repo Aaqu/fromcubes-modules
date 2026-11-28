@@ -1,20 +1,25 @@
-import { createRequire } from 'node:module';
-import { runContract } from './contract.js';
-import { waitForQuery } from './wait-for-query.js';
+import { createRequire } from "node:module";
+import { runContract } from "./contract.js";
+import { waitForQuery } from "./wait-for-query.js";
+import { imageFor } from "./images.js";
 
 const require = createRequire(import.meta.url);
-const { GenericContainer, Wait } = require('testcontainers');
+const { GenericContainer, Wait } = require("testcontainers");
 
 let container = null;
 let config = null;
 
 // The heaviest image of the four; the first pull takes minutes.
 runContract({
-  dialect: 'oracle',
+  dialect: "oracle",
+  // INTEGER takes 1e38 (it is NUMBER(*,0), up to 1e126) but keeps only 38
+  // significant digits and rounds the rest away; the catalogue's 38-digit
+  // range is what stops that rounding.
+  acceptsBeyond: ["integer:min", "integer:max"],
   async start() {
     if (config) return config;
-    container = await new GenericContainer('gvenzl/oracle-free:slim-faststart')
-      .withEnvironment({ ORACLE_PASSWORD: 'test', APP_USER: 'test', APP_USER_PASSWORD: 'test' })
+    container = await new GenericContainer(imageFor("oracle"))
+      .withEnvironment({ ORACLE_PASSWORD: "test", APP_USER: "test", APP_USER_PASSWORD: "test" })
       .withExposedPorts(1521)
       .withWaitStrategy(Wait.forLogMessage(/DATABASE IS READY TO USE!/))
       .withStartupTimeout(600_000)
@@ -23,13 +28,13 @@ runContract({
     config = {
       host: container.getHost(),
       port: container.getMappedPort(1521),
-      database: 'FREEPDB1',
-      user: 'test',
-      password: 'test',
+      database: "FREEPDB1",
+      user: "test",
+      password: "test",
       poolMax: 5,
     };
     // The log line lands before the server truly accepts logins.
-    await waitForQuery('oracle', config);
+    await waitForQuery("oracle", config);
     return config;
   },
   async stop() {
@@ -43,7 +48,7 @@ runContract({
       full_name VARCHAR2(200),
       age NUMBER
     )`,
-  dropTable: 'DROP TABLE users',
+  dropTable: "DROP TABLE users",
   // RAW rather than BLOB: a BLOB comes back as a Lob the flow would have to
   // stream, and streaming is a deliberate non-feature.
   createTypes: `CREATE TABLE misc (
@@ -55,6 +60,6 @@ runContract({
       bin_val RAW(2000),
       b_val NUMBER(1)
     )`,
-  dropTypes: 'DROP TABLE misc',
+  dropTypes: "DROP TABLE misc",
   emptyStringIsNull: true,
 });

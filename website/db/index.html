@@ -3,77 +3,75 @@
      Both must stay inside the first kilobyte to count. -->
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>@aaqu/fromcubes-portal-db — user guide</title>
+<title>fromcubes-db — SQL databases for Node-RED</title>
+<link rel="canonical" href="https://aaqu.github.io/fromcubes-modules/db/" />
 
 <style>
+  /* The palette of the main fromcubes site (website/index.html), mapped onto
+     the names this page was written with. Dark only, like the site. */
   :root {
-    color-scheme: light dark;
+    color-scheme: dark;
 
-    --paper: #f6f9fa;
-    --panel: #ffffff;
-    --sunk: #eef3f5;
-    --ink: #10181d;
-    --ink-soft: #48595f;
-    --ink-faint: #74868c;
-    --rule: #d9e3e6;
-    --accent: #0b6a70;
-    --accent-soft: #e2f0f0;
-    --danger: #a8322d;
-    --danger-soft: #f8e9e7;
-    --good: #2f6b47;
+    --paper: #0b0b0d;
+    --panel: #17171b;
+    --sunk: #101014;
+    --ink: #e7e7ea;
+    --ink-soft: #9a9aa3;
+    --ink-faint: #74747c;
+    --rule: #26262c;
+    --accent: #f59e0b;
+    --accent-soft: rgba(245, 158, 11, 0.08);
+    --link: #3b82f6;
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.08);
+    --good: #34d399;
 
-    --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
     --measure: 68ch;
     --rail: 236px;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #0c1316;
-      --panel: #121b1f;
-      --sunk: #162126;
-      --ink: #e6eef0;
-      --ink-soft: #a3b4b9;
-      --ink-faint: #7b8c92;
-      --rule: #24343a;
-      --accent: #58c3c6;
-      --accent-soft: #102c2e;
-      --danger: #e8837c;
-      --danger-soft: #2d1917;
-      --good: #7cc79b;
-    }
+  header.site {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(11, 11, 13, 0.85);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--rule);
   }
-
-  :root[data-theme='dark'] {
-    --paper: #0c1316;
-    --panel: #121b1f;
-    --sunk: #162126;
-    --ink: #e6eef0;
-    --ink-soft: #a3b4b9;
-    --ink-faint: #7b8c92;
-    --rule: #24343a;
-    --accent: #58c3c6;
-    --accent-soft: #102c2e;
-    --danger: #e8837c;
-    --danger-soft: #2d1917;
-    --good: #7cc79b;
+  header.site .inner {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 12px 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
   }
-
-  :root[data-theme='light'] {
-    --paper: #f6f9fa;
-    --panel: #ffffff;
-    --sunk: #eef3f5;
-    --ink: #10181d;
-    --ink-soft: #48595f;
-    --ink-faint: #74868c;
-    --rule: #d9e3e6;
-    --accent: #0b6a70;
-    --accent-soft: #e2f0f0;
-    --danger: #a8322d;
-    --danger-soft: #f8e9e7;
-    --good: #2f6b47;
+  header.site .logo {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-decoration: none;
+  }
+  header.site .logo span {
+    color: var(--accent);
+  }
+  header.site nav {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 14px;
+    margin-left: auto;
+  }
+  header.site nav a {
+    color: var(--ink-soft);
+    text-decoration: none;
+  }
+  header.site nav a:hover {
+    color: var(--ink);
   }
 
   * {
@@ -101,9 +99,9 @@
 
   .rail {
     position: sticky;
-    top: 0;
+    top: 49px;
     align-self: start;
-    max-height: 100vh;
+    max-height: calc(100vh - 49px);
     overflow-y: auto;
     padding: 40px 0;
   }
@@ -215,8 +213,8 @@
   }
 
   h2 {
-    font-family: var(--mono);
-    font-size: 21px;
+    font-family: var(--sans);
+    font-size: 26px;
     font-weight: 600;
     letter-spacing: -0.015em;
     margin: 0 0 16px;
@@ -224,8 +222,8 @@
   }
 
   h3 {
-    font-family: var(--mono);
-    font-size: 14.5px;
+    font-family: var(--sans);
+    font-size: 16px;
     font-weight: 600;
     margin: 30px 0 10px;
   }
@@ -249,7 +247,7 @@
   }
 
   a {
-    color: var(--accent);
+    color: var(--link);
     text-underline-offset: 2px;
   }
 
@@ -564,6 +562,18 @@
   }
 </style>
 
+<header class="site">
+  <div class="inner">
+    <a class="logo" href="../">fromcubes-<span>db</span></a>
+    <nav>
+      <a href="../">fromcubes-react</a>
+      <a href="https://www.npmjs.com/package/@aaqu/fromcubes-db">npm</a>
+      <a href="https://github.com/Aaqu/fromcubes-modules/tree/main/packages/fromcubes-db">GitHub</a>
+      <a href="https://discord.gg/KYzsfKkYxX">Discord</a>
+    </nav>
+  </div>
+</header>
+
 <div class="shell">
   <aside class="rail">
     <div class="rail-mark">User guide</div>
@@ -585,7 +595,7 @@
 
   <main>
     <header class="masthead">
-      <h1 class="pkg"><span class="scope">@aaqu/</span>fromcubes-portal-db</h1>
+      <h1 class="pkg"><span class="scope">@aaqu/</span>fromcubes-db</h1>
       <p class="thesis">
         Query PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite and CockroachDB from Node-RED.
         <em>You write the SQL; values are always bound as parameters</em> — so no message can change what a statement
@@ -604,13 +614,13 @@
       <h2>Install</h2>
       <p>
         In the editor: <strong>menu → Manage palette → Install</strong>, then search for
-        <code>@aaqu/fromcubes-portal-db</code>. Or from a terminal:
+        <code>@aaqu/fromcubes-db</code>. Or from a terminal:
       </p>
       <div class="code">
         <pre><code>cd ~/.node-red
-npm install @aaqu/fromcubes-portal-db</code></pre>
+npm install @aaqu/fromcubes-db</code></pre>
       </div>
-      <p>Restart Node-RED. Two nodes appear under <strong>storage</strong> in the palette:</p>
+      <p>Restart Node-RED. Two nodes appear in the palette, <strong>db query</strong> under <strong>fromcubes</strong>:</p>
       <ul>
         <li><strong>db query</strong> — the node you drop on a flow.</li>
         <li>
@@ -972,8 +982,34 @@ WHERE id = <span class="bind">:id</span></code></pre>
         <code>decimal(10,2)</code> has room for, and knows that <code>datetime</code> on SQL Server begins in 1753 while
         MySQL's <code>TIMESTAMP</code> ends in 2038 — the sort of limit a flow meets years after it was written. Where a
         type has a shape rather than a size, the shape is what is checked: <code>uuid</code>, <code>inet</code>,
-        <code>macaddr</code>, <code>bit</code>.
+        <code>macaddr</code>, <code>bit</code>, ranges, SQL Server's <code>time</code>. A fraction the column rounds
+        away is checked as rounded: <code>03:14:07.6</code> into MySQL's <code>TIMESTAMP</code> is
+        <code>03:14:08</code>, one second past the end.
       </p>
+      <p>
+        <strong>Vectors</strong> are a column type on CockroachDB, MySQL 9, MariaDB 11.7+, SQL Server 2025 and Oracle
+        23ai+. Declare <code>vector</code> + <code>3</code>, or <code>3, float32</code> where the product has storage
+        formats (SQL Server, Oracle); send an array of numbers, a typed array or its JSON text. A declared length has
+        to match exactly.
+      </p>
+      <p>
+        The declared type also picks how the value is bound, because the drivers' own guesses corrupt rather than fail:
+        SQL Server's sends every Date as the legacy <code>DATETIME</code> (1/300 s, nothing before 1753),
+        <code>pg</code> turns a JSON array into a PostgreSQL array, and <code>oracledb</code> reads any object as a bind
+        definition — so on Oracle an object always travels as JSON, declared or not.
+      </p>
+
+      <div class="note">
+        <p>
+          <strong>Dates are UTC.</strong> A Date is an instant; a column without a time zone receives its UTC wall clock
+          and is read back the same way, whatever zone Node-RED runs in. Text without a zone —
+          <code>"2026-11-28 10:20"</code> — means that wall clock in UTC. MySQL and Oracle sessions run in UTC (Oracle
+          with ISO date formats, so a nine-digit timestamp kept as text lands as written). A timestamp with more digits
+          than a Date holds, or an offset a Date would lose (<code>timestamptz</code>, <code>datetimeoffset</code>),
+          travels as text, so nothing is cut. MySQL's <strong>Timezone</strong> field can still say
+          <code>local</code> for tables other programs fill in local time.
+        </p>
+      </div>
 
       <div class="note">
         <p>
@@ -990,9 +1026,14 @@ WHERE id = <span class="bind">:id</span></code></pre>
         length check there is this node's, not the database's — which is the reason it is worth having.
       </p>
       <p>
-        <a href="column-types.md">column-types.md</a> lists where each product documents its types and every limit
-        collected from it. The integration suite creates a column of every type in the catalogue on a real server, so a
-        name in the picker is a name the database has.
+        <a href="https://github.com/Aaqu/fromcubes-modules/blob/main/packages/fromcubes-db/docs/column-types.md"
+          >column-types.md</a
+        >
+        lists where each product documents its types and every limit collected from it. The integration suite creates a
+        column of every type in the catalogue on a real server — PostgreSQL 19, CockroachDB 26.4, MySQL 26.10, MariaDB
+        13.1, SQL Server 2025, Oracle 26ai — binds a value of each through its declaration and reads it back, and sends
+        every limit (which must land) and the value just past it (which must be refused). A name in the picker is a name
+        the database has, and a limit in the check is the server's.
       </p>
     </section>
 
@@ -1429,7 +1470,7 @@ LIMIT :limit OFFSET :offset</code></pre>
       <h2>Using it outside Node-RED</h2>
       <p>The nodes are a thin layer over a plain module, usable from any Node.js code:</p>
       <div class="code">
-        <pre><code>const { ManagedPool } = require('@aaqu/fromcubes-portal-db');
+        <pre><code>const { ManagedPool } = require('@aaqu/fromcubes-db');
 
 const pool = new ManagedPool({
   dialect: 'postgres',
@@ -1463,7 +1504,7 @@ await pool.close();</code></pre>
 
     <footer>
       <p>
-        Documentation for <code>@aaqu/fromcubes-portal-db</code>. Written by hand alongside the package — where this
+        Documentation for <code>@aaqu/fromcubes-db</code>. Written by hand alongside the package — where this
         page and the node's own help pane in the editor disagree, the help pane ships with the code you are actually
         running.
       </p>

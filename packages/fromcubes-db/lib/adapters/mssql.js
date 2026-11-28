@@ -1,4 +1,4 @@
-'use strict';
+"use strict";
 
 const {
   ConnectionError,
@@ -8,9 +8,12 @@ const {
   ForeignKeyViolationError,
   NotNullViolationError,
   CheckViolationError,
-} = require('../errors');
+} = require("../errors");
 
-const DIALECT = 'mssql';
+const { Bound } = require("../bound");
+const { utcWallClock, hasOffset } = require("./time");
+
+const DIALECT = "mssql";
 
 const ERROR_NUMBERS = {
   2601: UniqueViolationError, // duplicate key in unique index
@@ -20,17 +23,10 @@ const ERROR_NUMBERS = {
   1205: QueryError, // deadlock victim
 };
 
-const CONNECTION_CODES = new Set([
-  'ELOGIN',
-  'ESOCKET',
-  'ECONNCLOSED',
-  'ENOTOPEN',
-  'ENOCONN',
-  'EINSTLOOKUP',
-]);
+const CONNECTION_CODES = new Set(["ELOGIN", "ESOCKET", "ECONNCLOSED", "ENOTOPEN", "ENOCONN", "EINSTLOOKUP"]);
 
 async function createPool(config) {
-  const sql = require('mssql');
+  const sql = require("mssql");
 
   const pool = new sql.ConnectionPool({
     server: config.host,
@@ -57,44 +53,98 @@ async function createPool(config) {
   });
 
   const onError = (err) => config.onPoolError(translateError(err));
-  pool.on('error', onError);
+  pool.on("error", onError);
   pool.__onError = onError;
 
   await pool.connect();
   return pool;
 }
 
+/**
+ * The type and value to hand `request.input()`. Left to itself, mssql infers
+ * the type from the JS value, and the inference is wrong in ways that corrupt
+ * data rather than fail: every Date becomes the legacy DATETIME (1753 onwards,
+ * 1/300 s — so datetime2 receives .1233333 for .123), an object is refused,
+ * and a NULL is an nvarchar NULL that a varbinary column will not take.
+ *
+ * A declared column type decides instead. Text the server converts itself —
+ * an exact decimal, a time of day, a timestamp with more digits than a Date —
+ * goes as nvarchar, which SQL Server converts without loss.
+ *
+ * @returns {[unknown, unknown] | [unknown]} `[type, value]`, or `[value]` to let mssql infer
+ */
+function mssqlInput(sql, value) {
+  if (!(value instanceof Bound)) {
+    if (value instanceof Date) return [sql.DateTime2(7), value];
+    if (typeof value === "bigint") return [sql.NVarChar(40), String(value)];
+    if (value !== null && typeof value === "object" && !Buffer.isBuffer(value)) {
+      return [sql.NVarChar(sql.MAX), JSON.stringify(value)];
+    }
+    return [value];
+  }
+
+  const v = value.value;
+  const { category } = value.spec;
+  const isNull = v === null || v === undefined;
+
+  if (category === "json" || category === "vector") return [sql.NVarChar(sql.MAX), isNull ? null : JSON.stringify(v)];
+  if (category === "binary" || value.type === "rowversion") return [sql.VarBinary(sql.MAX), isNull ? null : v];
+  if (category === "boolean") return [sql.Bit, isNull ? null : v];
+  if (category === "date") {
+    // As text, converted by the server into the column's own type. tedious's
+    // typed dates validate against their own idea of the range (9999-12-31
+    // 23:59:59.999 is "out of range" for date) and shift by the local zone.
+    if (isNull) return [sql.NVarChar(64), null];
+    // datetimeoffset keeps the offset it was given; everything else is the UTC
+    // wall clock, in the ISO 8601 form SQL Server reads regardless of
+    // DATEFORMAT or language.
+    if (value.type === "datetimeoffset") {
+      return [sql.NVarChar(64), hasOffset(v) ? v : `${utcWallClock(v, { separator: "T" })}Z`];
+    }
+    const wall = utcWallClock(v, { separator: "T" });
+    return [sql.NVarChar(64), value.type === "date" ? wall.slice(0, wall.indexOf("T")) : wall];
+  }
+  if (category === "integer" && !isNull) {
+    if (typeof v === "bigint") return [sql.NVarChar(40), String(v)];
+    const INT_TYPES = { tinyint: sql.TinyInt, smallint: sql.SmallInt, int: sql.Int, bigint: sql.BigInt };
+    return [INT_TYPES[value.type] || sql.BigInt, v];
+  }
+  // nvarchar(max) is refused where a value must fit in a row (sql_variant).
+  if (typeof v === "string") return [sql.NVarChar(v.length <= 4000 ? 4000 : sql.MAX), v];
+  if (typeof v === "bigint") return [sql.NVarChar(40), String(v)];
+  if (isNull) return [sql.NVarChar(sql.MAX), null];
+  return [v];
+}
+
 async function execute(pool, compiled) {
+  const sql = require("mssql");
   const request = pool.request();
-  // mssql infers the SQL type from the JS value. Every value goes through
-  // request.input(), never into the statement text.
+  // Every value goes through request.input(), never into the statement text.
   for (const [key, value] of Object.entries(compiled.values)) {
-    request.input(key, value);
+    request.input(key, ...mssqlInput(sql, value));
   }
 
   const result = await request.query(compiled.text);
   const rows = result.recordset || [];
-  const affected = Array.isArray(result.rowsAffected)
-    ? result.rowsAffected.reduce((a, b) => a + b, 0)
-    : 0;
+  const affected = Array.isArray(result.rowsAffected) ? result.rowsAffected.reduce((a, b) => a + b, 0) : 0;
 
   return { rows, rowCount: rows.length > 0 ? rows.length : affected };
 }
 
 async function closePool(pool) {
-  if (pool.__onError) pool.removeListener('error', pool.__onError);
+  if (pool.__onError) pool.removeListener("error", pool.__onError);
   await pool.close();
 }
 
 function translateError(err) {
-  if (!err || typeof err !== 'object') {
+  if (!err || typeof err !== "object") {
     return new QueryError(String(err), { dialect: DIALECT });
   }
   const number = err.number ?? (err.originalError && err.originalError.number);
   const options = { dialect: DIALECT, driverCode: number ?? err.code, cause: err };
   const message = err.message || String(err);
 
-  if (err.code === 'ETIMEOUT' || err.code === 'ETIMEDOUT') {
+  if (err.code === "ETIMEOUT" || err.code === "ETIMEDOUT") {
     return new TimeoutError(message, options);
   }
   if (number === 547) {
@@ -116,4 +166,4 @@ function stripOptions(extra) {
   return copy;
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError };
+module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, mssqlInput };

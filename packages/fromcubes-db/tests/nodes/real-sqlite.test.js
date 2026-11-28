@@ -1,19 +1,19 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
-const helper = require('node-red-node-test-helper');
-const connectionNode = require('../../nodes/connection.js');
-const queryNode = require('../../nodes/query.js');
-const { ManagedPool } = require('../../lib/pool.js');
+const helper = require("node-red-node-test-helper");
+const connectionNode = require("../../nodes/connection.js");
+const queryNode = require("../../nodes/query.js");
+const { ManagedPool } = require("../../lib/pool.js");
 
-helper.init(require.resolve('node-red'));
+helper.init(require.resolve("node-red"));
 
 /**
- * The rest of test/nodes runs the query node against a fake adapter, which
+ * The rest of tests/nodes runs the query node against a fake adapter, which
  * proves the node's own logic but never the seam between the dialog fields, the
  * settings builder, the adapter and a driver that really writes something.
  *
@@ -23,7 +23,7 @@ helper.init(require.resolve('node-red'));
  */
 const HAS_SQLITE = (() => {
   try {
-    require('node:sqlite');
+    require("node:sqlite");
     return true;
   } catch {
     return false;
@@ -44,7 +44,7 @@ let counter = 0;
 /** A fresh database file per test, so nothing carries over between them. */
 async function freshDatabase() {
   const file = join(dir, `flow-${counter++}.db`);
-  const pool = new ManagedPool({ dialect: 'sqlite', file });
+  const pool = new ManagedPool({ dialect: "sqlite", file });
   try {
     await pool.query(CREATE_TABLE, {});
   } finally {
@@ -60,32 +60,32 @@ async function freshDatabase() {
  */
 function flow(file, queries) {
   return [
-    { id: 'c1', type: 'fromcubes-db-connection', dialect: 'sqlite', sqliteFile: file },
+    { id: "c1", type: "fromcubes-db-connection", dialect: "sqlite", sqliteFile: file },
     ...queries.map((query) => ({
-      type: 'fromcubes-db-query',
-      connection: 'c1',
-      output: 'rows',
-      target: 'payload',
-      wires: [['out']],
+      type: "fromcubes-db-query",
+      connection: "c1",
+      output: "rows",
+      target: "payload",
+      wires: [["out"]],
       ...query,
     })),
-    { id: 'out', type: 'helper' },
+    { id: "out", type: "helper" },
   ];
 }
 
 const INSERT = {
-  sql: 'INSERT INTO users (name, age) VALUES (:name, :age)',
+  sql: "INSERT INTO users (name, age) VALUES (:name, :age)",
   params: [
-    { name: 'name', type: 'msg', value: 'payload' },
-    { name: 'age', type: 'num', value: '30' },
+    { name: "name", type: "msg", value: "payload" },
+    { name: "age", type: "num", value: "30" },
   ],
 };
 
 /** Resolves with the first message the helper node receives. */
 function nextMessage(node, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('no message received')), timeoutMs);
-    node.once('input', (msg) => {
+    const timer = setTimeout(() => reject(new Error("no message received")), timeoutMs);
+    node.once("input", (msg) => {
       clearTimeout(timer);
       resolve(msg);
     });
@@ -103,16 +103,16 @@ function waitFor(predicate, timeoutMs = 5000) {
     const started = Date.now();
     const tick = () => {
       if (predicate()) return resolve();
-      if (Date.now() - started > timeoutMs) return reject(new Error('condition not met in time'));
+      if (Date.now() - started > timeoutMs) return reject(new Error("condition not met in time"));
       setTimeout(tick, 5);
     };
     tick();
   });
 }
 
-describe.skipIf(!HAS_SQLITE)('a deployed flow against a real SQLite database', () => {
+describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", () => {
   beforeAll(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'fromcubes-nodes-sqlite-'));
+    dir = mkdtempSync(join(tmpdir(), "fromcubes-nodes-sqlite-"));
     await helper.startServer();
   });
 
@@ -123,103 +123,103 @@ describe.skipIf(!HAS_SQLITE)('a deployed flow against a real SQLite database', (
 
   afterEach(() => helper.unload());
 
-  it('writes a row and reads it back', async () => {
+  it("writes a row and reads it back", async () => {
     const file = await freshDatabase();
     await helper.load(NODES, [
       ...flow(file, [
-        { id: 'ins', ...INSERT },
+        { id: "ins", ...INSERT },
         {
-          id: 'sel',
-          sql: 'SELECT name, age FROM users WHERE name = :name',
-          params: [{ name: 'name', type: 'msg', value: 'payload' }],
+          id: "sel",
+          sql: "SELECT name, age FROM users WHERE name = :name",
+          params: [{ name: "name", type: "msg", value: "payload" }],
         },
       ]),
     ]);
-    const out = helper.getNode('out');
+    const out = helper.getNode("out");
 
     let received = nextMessage(out);
-    helper.getNode('ins').receive({ payload: 'ann' });
+    helper.getNode("ins").receive({ payload: "ann" });
     const written = await received;
     expect(written.rowCount).toBe(1);
 
     received = nextMessage(out);
-    helper.getNode('sel').receive({ payload: 'ann' });
+    helper.getNode("sel").receive({ payload: "ann" });
     const read = await received;
 
-    expect(read.payload).toEqual([{ name: 'ann', age: 30 }]);
+    expect(read.payload).toEqual([{ name: "ann", age: 30 }]);
   });
 
-  it('stores a hostile value as text and keeps the table', async () => {
+  it("stores a hostile value as text and keeps the table", async () => {
     const file = await freshDatabase();
     const payload = "'; DROP TABLE users; --";
     await helper.load(
       NODES,
       flow(file, [
-        { id: 'ins', ...INSERT },
-        { id: 'all', sql: 'SELECT name FROM users', params: [] },
+        { id: "ins", ...INSERT },
+        { id: "all", sql: "SELECT name FROM users", params: [] },
       ]),
     );
-    const out = helper.getNode('out');
+    const out = helper.getNode("out");
 
     let received = nextMessage(out);
-    helper.getNode('ins').receive({ payload });
+    helper.getNode("ins").receive({ payload });
     await received;
 
     received = nextMessage(out);
-    helper.getNode('all').receive({});
+    helper.getNode("all").receive({});
     const read = await received;
 
     expect(read.payload).toEqual([{ name: payload }]);
   });
 
-  it('passes on the key SQLite generated, and nothing on an UPDATE', async () => {
+  it("passes on the key SQLite generated, and nothing on an UPDATE", async () => {
     const file = await freshDatabase();
     await helper.load(
       NODES,
       flow(file, [
-        { id: 'ins', ...INSERT, output: 'count' },
+        { id: "ins", ...INSERT, output: "count" },
         {
-          id: 'upd',
-          sql: 'UPDATE users SET age = :age WHERE name = :name',
+          id: "upd",
+          sql: "UPDATE users SET age = :age WHERE name = :name",
           params: [
-            { name: 'name', type: 'msg', value: 'payload' },
-            { name: 'age', type: 'num', value: '31' },
+            { name: "name", type: "msg", value: "payload" },
+            { name: "age", type: "num", value: "31" },
           ],
-          output: 'count',
+          output: "count",
         },
       ]),
     );
-    const out = helper.getNode('out');
+    const out = helper.getNode("out");
 
     let received = nextMessage(out);
-    helper.getNode('ins').receive({ payload: 'ann' });
+    helper.getNode("ins").receive({ payload: "ann" });
     const written = await received;
     expect(written.insertId).toBe(1);
 
     // lastInsertRowid still reads 1 on the driver here; the adapter is what
     // keeps that stale id off the message.
     received = nextMessage(out);
-    helper.getNode('upd').receive({ payload: 'ann' });
+    helper.getNode("upd").receive({ payload: "ann" });
     const updated = await received;
 
     expect(updated.payload).toBe(1);
-    expect('insertId' in updated).toBe(false);
+    expect("insertId" in updated).toBe(false);
   });
 
-  it('reports a database error instead of sending a message', async () => {
+  it("reports a database error instead of sending a message", async () => {
     const file = await freshDatabase();
-    await helper.load(NODES, flow(file, [{ id: 'bad', sql: 'SELECT * FROM nosuchtable' }]));
-    const bad = helper.getNode('bad');
+    await helper.load(NODES, flow(file, [{ id: "bad", sql: "SELECT * FROM nosuchtable" }]));
+    const bad = helper.getNode("bad");
     const errors = captureErrors(bad);
 
     bad.receive({});
     await waitFor(() => errors.length > 0);
 
-    expect(errors[0].name).toBe('QueryError');
+    expect(errors[0].name).toBe("QueryError");
     expect(errors[0].message).toMatch(/nosuchtable/);
   });
 
-  it('holds a declared column length that SQLite itself would ignore', async () => {
+  it("holds a declared column length that SQLite itself would ignore", async () => {
     // SQLite accepts VARCHAR(5) and then stores anything at all in it. The
     // check a flow gets here is ours, and it is the same one the same flow
     // would get on PostgreSQL — which is the point of declaring the type.
@@ -228,59 +228,59 @@ describe.skipIf(!HAS_SQLITE)('a deployed flow against a real SQLite database', (
       NODES,
       flow(file, [
         {
-          id: 'ins',
-          sql: 'INSERT INTO users (name) VALUES (:name)',
-          params: [{ name: 'name', type: 'msg', value: 'payload', as: 'varchar', asArgs: '5' }],
+          id: "ins",
+          sql: "INSERT INTO users (name) VALUES (:name)",
+          params: [{ name: "name", type: "msg", value: "payload", as: "varchar", asArgs: "5" }],
         },
-        { id: 'all', sql: 'SELECT name FROM users', params: [] },
+        { id: "all", sql: "SELECT name FROM users", params: [] },
       ]),
     );
-    const ins = helper.getNode('ins');
+    const ins = helper.getNode("ins");
     const errors = captureErrors(ins);
 
-    ins.receive({ payload: 'abcdef' });
+    ins.receive({ payload: "abcdef" });
     await waitFor(() => errors.length > 0);
-    expect(errors[0].name).toBe('ParameterError');
+    expect(errors[0].name).toBe("ParameterError");
     expect(errors[0].message).toMatch(/at most 5 characters/);
 
     // The short value still goes in, and nothing was written for the long one.
-    const received = nextMessage(helper.getNode('out'));
-    ins.receive({ payload: 'abcde' });
+    const received = nextMessage(helper.getNode("out"));
+    ins.receive({ payload: "abcde" });
     await received;
 
-    const read = nextMessage(helper.getNode('out'));
-    helper.getNode('all').receive({});
-    expect((await read).payload).toEqual([{ name: 'abcde' }]);
+    const read = nextMessage(helper.getNode("out"));
+    helper.getNode("all").receive({});
+    expect((await read).payload).toEqual([{ name: "abcde" }]);
   });
 
-  it('keeps working across redeploys, holding one pool per deploy', async () => {
+  it("keeps working across redeploys, holding one pool per deploy", async () => {
     const file = await freshDatabase();
 
     for (let i = 0; i < 5; i++) {
       await helper.load(
         NODES,
         flow(file, [
-          { id: 'ins', ...INSERT },
-          { id: 'all', sql: 'SELECT name FROM users', params: [] },
+          { id: "ins", ...INSERT },
+          { id: "all", sql: "SELECT name FROM users", params: [] },
         ]),
       );
-      const out = helper.getNode('out');
+      const out = helper.getNode("out");
 
       let received = nextMessage(out);
-      helper.getNode('ins').receive({ payload: `user${i}` });
+      helper.getNode("ins").receive({ payload: `user${i}` });
       await received;
 
       received = nextMessage(out);
-      helper.getNode('all').receive({});
+      helper.getNode("all").receive({});
       const read = await received;
       expect(read.payload).toHaveLength(i + 1);
 
-      const pool = helper.getNode('c1').pool;
+      const pool = helper.getNode("c1").pool;
       await helper.unload();
 
       // The file handle goes with the pool, or the next deploy would be
       // reading through a database nobody closed.
-      expect(pool.state).toBe('closed');
+      expect(pool.state).toBe("closed");
     }
   });
 });
