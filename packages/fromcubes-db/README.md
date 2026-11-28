@@ -227,6 +227,17 @@ Query nodes carry the database they run against in small type above the node —
 `SQLite` — so a node can show both its own name and where it goes. The checkbox under the
 database picker on the connection turns that off for every node using it.
 
+### Examples
+
+Import → Examples → `@aaqu/fromcubes-db`:
+
+- **Select With Parameters** — a typed `SELECT`, then an audit `INSERT` (PostgreSQL; edit the connection first).
+- **SQLite Sensor Log With Portal** — no server needed. A simulated sensor writes into the SQLite database
+  `sensor-log` every 3 s; a [`@aaqu/fromcubes-react`](https://www.npmjs.com/package/@aaqu/fromcubes-react) page at
+  `/fromcubes/sensor-log` shows the rows live, adds a reading and clears the table. A value its declared type refuses
+  goes back to the page that sent it. `tests/nodes/examples.test.js` checks every example and runs this one's
+  statements on a real SQLite file.
+
 ## Connection settings
 
 Pick the database first — the dialog then shows only what that database accepts, instead of

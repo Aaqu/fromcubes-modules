@@ -691,6 +691,13 @@ npm install @aaqu/fromcubes-db</code></pre>
         </table>
       </div>
       <p>
+        Two example flows come with the package — <strong>menu → Import → Examples → @aaqu/fromcubes-db</strong>.
+        <em>SQLite Sensor Log With Portal</em> needs no server at all: a simulated sensor writes into the SQLite database
+        <code>sensor-log</code> every three seconds, and a page at <code>/fromcubes/sensor-log</code> (built with
+        <code>@aaqu/fromcubes-react</code>) shows the rows live, adds a reading and clears the table. A value the
+        declared type refuses comes back to that page as a message instead of disappearing.
+      </p>
+      <p>
         Each database is its own entry, not a shared one: CockroachDB is not filed under PostgreSQL, and MariaDB is not
         filed under MySQL. Two of them run on the same driver today, which is a fact about today — picking the one you
         actually run means the day it needs its own handling, your flows already say so.
@@ -1048,6 +1055,13 @@ WHERE id = <span class="bind">:id</span></code></pre>
         13.1, SQL Server 2025, Oracle 26ai — binds a value of each through its declaration and reads it back, and sends
         every limit (which must land) and the value just past it (which must be refused). A name in the picker is a name
         the database has, and a limit in the check is the server's.
+      </p>
+      <p>
+        The same suite runs on the older lines still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7,
+        MariaDB 10.11, 11.4, 11.8 and 12.3, SQL Server 2022. The picker lists the newest catalogue and marks what an
+        older server has not got with the version that brought it: <code>vector(n) — 9.0+</code> on MySQL,
+        <code>json — 2025+</code> on SQL Server. MariaDB's <code>TIMESTAMP</code> reaches 2106 only from 11.5; before
+        that it ends in 2038.
       </p>
     </section>
 
