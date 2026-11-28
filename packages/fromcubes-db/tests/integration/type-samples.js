@@ -486,3 +486,70 @@ function mysqlFamily(extra) {
     ...extra,
   };
 }
+
+// Firebird: CAST(… AS VARCHAR) is its own text form; HEX_ENCODE (4.0+) shows the bytes.
+const FB_TEXT = "CAST(c AS VARCHAR(80))";
+const FB_HEX = "HEX_ENCODE(c)";
+SAMPLES.firebird = {
+  smallint: [{ value: 42 }],
+  integer: [{ value: 42 }],
+  bigint: [{ value: "9223372036854775807", read: FB_TEXT, back: "9223372036854775807" }],
+  int128: [
+    {
+      value: "170141183460469231731687303715884105727",
+      read: FB_TEXT,
+      back: "170141183460469231731687303715884105727",
+    },
+  ],
+  numeric: [
+    { value: "1234.5678", decl: "numeric(10,4)", read: FB_TEXT, back: "1234.5678" },
+    {
+      value: "12345678901234567890123456789012345678",
+      decl: "numeric(38,0)",
+      read: FB_TEXT,
+      back: "12345678901234567890123456789012345678",
+    },
+  ],
+  decimal: [{ value: "1234.5678", decl: "decimal(10,4)", read: FB_TEXT, back: "1234.5678" }],
+  decfloat: [
+    {
+      value: "1234567890123456789012345678901234",
+      decl: "decfloat(34)",
+      read: FB_TEXT,
+      back: "1234567890123456789012345678901234",
+    },
+  ],
+  float: [{ value: 1.5, decl: "float(24)", read: FB_TEXT, back: "1.5000000" }],
+  "double precision": [{ value: 0.25, read: FB_TEXT, back: "0.2500000000000000" }],
+  date: [
+    { value: DAY, read: FB_TEXT, back: DAY },
+    { value: new Date("2026-11-28T00:00:00.000Z"), read: FB_TEXT, back: DAY },
+  ],
+  timestamp: [
+    { value: STAMP, read: FB_TEXT, back: "2026-11-28 10:20:30.1230" },
+    // Four fractional digits are what the column keeps; a Date would drop one.
+    { value: "2026-11-28T10:20:30.1234", read: FB_TEXT, back: "2026-11-28 10:20:30.1234" },
+  ],
+  "timestamp with time zone": [
+    { value: STAMP, read: "CAST(c AT TIME ZONE 'UTC' AS VARCHAR(80))", back: "2026-11-28 10:20:30.1230 UTC" },
+    {
+      value: "2026-11-28T12:20:30.1234+02:00",
+      read: "CAST(c AS VARCHAR(80))",
+      back: "2026-11-28 12:20:30.1234 +02:00",
+    },
+  ],
+  time: [{ value: "10:20:30.1234", read: FB_TEXT, back: "10:20:30.1234" }],
+  "time with time zone": [{ value: "10:20:30+02:00", read: FB_TEXT }],
+  char: [{ value: "ab", decl: "char(4)", read: "TRIM(c)", back: "ab" }],
+  varchar: [{ value: "żółw", decl: "varchar(10)", back: "żółw" }],
+  nchar: [{ value: "àé", decl: "nchar(4)", read: "TRIM(c)", back: "àé" }],
+  "nchar varying": [{ value: "àé", decl: "nchar varying(10)", back: "àé" }],
+  binary: [{ value: BYTES, decl: "binary(5)", read: FB_HEX, back: "00017F80FF" }],
+  varbinary: [{ value: BYTES, decl: "varbinary(10)", read: FB_HEX, back: "00017F80FF" }],
+  boolean: [
+    { value: true, read: "CASE WHEN c THEN 'y' ELSE 'n' END", back: "y" },
+    { value: "false", read: "CASE WHEN c THEN 'y' ELSE 'n' END", back: "n" },
+  ],
+  blob: [{ value: BYTES, back: "00017F80FF" }],
+  "blob sub_type text": [{ value: "żółć 🙈", back: "żółć 🙈" }],
+};

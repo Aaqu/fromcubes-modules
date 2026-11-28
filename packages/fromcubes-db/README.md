@@ -23,6 +23,7 @@ where two of them currently run on the same engine and the same driver:
 | Microsoft SQL Server | `mssql`       | `mssql`      | `mssql` / tedious              |
 | Oracle               | `oracle`      | `oracle`     | `oracledb`, Thin mode          |
 | SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
+| Firebird             | `firebird`    | `firebird`   | `node-firebird`, pure JS, 3050 |
 
 "Today" is the point: MariaDB is not MySQL and CockroachDB is not PostgreSQL, they merely
 behave alike for now. Keeping them apart means the day one needs its own driver, settings or

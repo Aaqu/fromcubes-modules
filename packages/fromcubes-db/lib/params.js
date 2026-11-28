@@ -353,6 +353,10 @@ function checkDeclaration(name, type, declared) {
   if (spec.maxPrecision !== undefined && precision > spec.maxPrecision) {
     throw new ParameterError(`Parameter :${name} — ${type.name} allows a precision of at most ${spec.maxPrecision}`);
   }
+  // Firebird's DECFLOAT takes 16 or 34 and nothing in between.
+  if (spec.precisions && !spec.precisions.includes(precision)) {
+    throw new ParameterError(`Parameter :${name} — ${type.name} takes a precision of ${spec.precisions.join(" or ")}`);
+  }
   // A fractional-second precision of 0 is legal — `datetime(0)` is a datetime
   // with whole seconds. A numeric precision of 0 is not.
   const floor = spec.minPrecision === undefined ? (spec.category === "number" ? 1 : 0) : spec.minPrecision;

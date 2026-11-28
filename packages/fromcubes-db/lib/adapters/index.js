@@ -14,6 +14,7 @@ const LOADERS = {
   mssql: () => require("./mssql"),
   oracle: () => require("./oracle"),
   sqlite: () => require("./sqlite"),
+  firebird: () => require("./firebird"),
 };
 
 const cache = new Map();

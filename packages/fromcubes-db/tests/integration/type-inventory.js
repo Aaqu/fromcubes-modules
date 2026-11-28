@@ -46,6 +46,9 @@ export const INVENTORY_SQL = {
   mssql: "SELECT name FROM sys.types WHERE is_user_defined = 0",
   // Built-in types have no owner; DBA view, so a DBA login.
   oracle: "SELECT type_name AS name FROM dba_types WHERE owner IS NULL",
+  // The storage types of RDB$FIELDS.RDB$FIELD_TYPE, by their internal names
+  // (TEXT, VARYING, INT64 …); FB_INTERNAL below spells them as SQL does.
+  firebird: "SELECT TRIM(RDB$TYPE_NAME) AS name FROM RDB$TYPES WHERE RDB$FIELD_NAME = 'RDB$FIELD_TYPE'",
 };
 
 /** The type a column `c` of table `:t` was stored as, by the server's dictionary. */
@@ -65,6 +68,39 @@ export const STORED_TYPE_SQL = {
   mssql: `SELECT t.name AS name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
     WHERE c.object_id = OBJECT_ID(:t) AND c.name = 'c'`,
   oracle: "SELECT data_type AS name FROM user_tab_columns WHERE table_name = UPPER(:t) AND column_name = 'C'",
+  // Storage type, plus what tells apart types sharing one: the sub-type
+  // (NUMERIC 1 / DECIMAL 2, BLOB 0 binary / 1 text) and the character set
+  // (CHAR vs NCHAR vs BINARY are all TEXT).
+  firebird: `SELECT TRIM(t.RDB$TYPE_NAME)
+      || CASE WHEN f.RDB$FIELD_TYPE IN (7, 8, 16, 26, 261) AND COALESCE(f.RDB$FIELD_SUB_TYPE, 0) <> 0
+              THEN ' SUB_TYPE ' || f.RDB$FIELD_SUB_TYPE ELSE '' END
+      || CASE WHEN f.RDB$FIELD_TYPE IN (14, 37) THEN ' ' || TRIM(cs.RDB$CHARACTER_SET_NAME) ELSE '' END AS name
+    FROM RDB$RELATION_FIELDS rf
+    JOIN RDB$FIELDS f ON f.RDB$FIELD_NAME = rf.RDB$FIELD_SOURCE
+    JOIN RDB$TYPES t ON t.RDB$FIELD_NAME = 'RDB$FIELD_TYPE' AND t.RDB$TYPE = f.RDB$FIELD_TYPE
+    LEFT JOIN RDB$CHARACTER_SETS cs ON cs.RDB$CHARACTER_SET_ID = f.RDB$CHARACTER_SET_ID
+    WHERE rf.RDB$RELATION_NAME = UPPER(CAST(:t AS VARCHAR(63))) AND rf.RDB$FIELD_NAME = 'C'`,
+};
+
+/** Firebird's internal storage-type names, as the catalogue spells the type. */
+const FB_INTERNAL = {
+  text: "char",
+  varying: "varchar",
+  short: "smallint",
+  long: "integer",
+  int64: "bigint",
+  int128: "int128",
+  float: "float",
+  double: "double precision",
+  "decfloat(16)": "decfloat",
+  "decfloat(34)": "decfloat",
+  date: "date",
+  time: "time",
+  timestamp: "timestamp",
+  "time with time zone": "time with time zone",
+  "timestamp with time zone": "timestamp with time zone",
+  boolean: "boolean",
+  blob: "blob",
 };
 
 /** A listed name as the catalogue would spell it; null for a HELP topic that is not a type. */
@@ -75,6 +111,7 @@ export function normalizeListed(product, raw) {
     // Topics about types rather than types: "Numeric Data Types", "DEC, NUMERIC, FIXED".
     if (/[,]|data types|overview|faq|accuracy|storage requirements/.test(name)) return null;
   }
+  if (product === "firebird" && FB_INTERNAL[name]) return FB_INTERNAL[name];
   return name;
 }
 
@@ -131,6 +168,11 @@ for (const reg of [
  * its reason; "not a column type" ones were measured (the suite tries them).
  */
 export const LEFT_OUT = {
+  firebird: {
+    quad: "storage of a BLOB or ARRAY id — not declarable as a column (the manual's 'QUAD' is internal)",
+    cstring: "null-terminated text for external functions (UDF) only, not a column type",
+    blob_id: "id of a BLOB, used by the engine internally — not a column type",
+  },
   postgres: PG_LEFT_OUT,
   cockroachdb: {
     ...Object.fromEntries(['"char"', "aclitem", "name", "oid", "refcursor"].map((n) => [n, PG_LEFT_OUT[n]])),

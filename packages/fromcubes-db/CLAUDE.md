@@ -118,6 +118,20 @@ fractional digits (`keepsText`, default for precision > 3) or an offset
 (`keepsOffset`). Run the integration suite with `TZ=America/New_York` after
 touching any of this — the Docker host's zone hides a missing conversion.
 
+**Firebird's driver is patched, on our connections only.** node-firebird
+moves every date/time parameter through a local-time JS Date with
+milliseconds, sent as a plain TIMESTAMP, and decodes DATE/TIMESTAMP/TIME in
+the local zone. `patchDriver()` in `lib/adapters/firebird.js` wraps
+`Connection.prototype.executeStatement` (the statement is prepared there, so
+each parameter's real type is known), `SQLParamDate` encode/calcBlr and the
+date/time decoders — each wrapper acts only when the connection's options
+carry `fromcubesUtc`, so another node-firebird user in the process keeps the
+driver's behaviour. Encoding is exact: UTC, 1/10000 s, the zone as a
+displacement id (1439 + minutes) or 65535 for UTC. Text for a non-date
+parameter is never touched. The patch throws at pool creation if the
+driver's internals moved — a node-firebird upgrade must rerun the Firebird
+suite (5.0 and 4.0).
+
 **Oracle has no year zero; a Date does.** 4712 BC is astronomical -4711; the
 Thin driver hands back Oracle's signed year as the JS year, so reads add one for
 BC. Outside years 1..9999 a Date goes as SYYYY text — the driver would encode

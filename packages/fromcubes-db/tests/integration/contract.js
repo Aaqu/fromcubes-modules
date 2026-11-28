@@ -25,6 +25,7 @@ const VERSION_SQL = {
   yugabytedb: "SELECT version() AS v",
   mssql: "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar(32)) AS v",
   oracle: "SELECT version_full AS v FROM product_component_version",
+  firebird: "SELECT rdb$get_context('SYSTEM', 'ENGINE_VERSION') AS v FROM rdb$database",
 };
 const { bindParam } = require("../../lib/params.js");
 import { SAMPLES } from "./type-samples.js";
@@ -482,6 +483,7 @@ export function runContract(spec) {
         mysql: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         mariadb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         tidb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+        firebird: { decfloat: "decfloat(34)" },
       };
 
       function declarationFor(name) {
@@ -601,6 +603,7 @@ export function runContract(spec) {
           clob: "clob",
         },
         sqlite: { big: "integer", decimal: null, vector: null, binary: "blob" },
+        firebird: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "varbinary(10)" },
       }[product];
       // Where the driver gives no way to read the value as it is stored. Pinned,
       // so a driver that starts allowing it is noticed.
@@ -677,6 +680,7 @@ export function runContract(spec) {
         mssql: "CAST(c AS varchar(50))",
         oracle: "TO_CHAR(c)",
         sqlite: "CAST(c AS TEXT)",
+        firebird: "CAST(c AS VARCHAR(50))",
       };
 
       /** The catalogue's own limits, sent to the server: it must agree with them. */

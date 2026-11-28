@@ -13,6 +13,7 @@
  *   MariaDB 13.1 (stable; 12.3 is LTS) · SQL Server 2025 · Oracle AI Database
  *   26ai Free (gvenzl/oracle-free 23.26.4 — Oracle kept 23 in the version)
  *   TiDB 8.5.8 (LTS; 9.0 is still beta) · YugabyteDB 2026.1.3.1 (STS; 2025.2 is LTS)
+ *   Firebird 5.0.3 (4.0 still maintained)
  */
 const DEFAULTS = {
   postgres: "postgres:19.0-alpine",
@@ -23,6 +24,7 @@ const DEFAULTS = {
   yugabytedb: "yugabytedb/yugabyte:2026.1.3.1-b6",
   mssql: "mcr.microsoft.com/mssql/server:2025-latest",
   oracle: "gvenzl/oracle-free:23.26.4-slim-faststart",
+  firebird: "firebirdsql/firebird:5.0.3",
 };
 
 export function imageFor(product) {

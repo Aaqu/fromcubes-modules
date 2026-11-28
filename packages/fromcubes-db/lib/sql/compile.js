@@ -14,6 +14,7 @@ const BINDING = {
   sqlite: "positional",
   mssql: "named",
   oracle: "named",
+  firebird: "positional",
 };
 
 /** Whether one bound value can be referenced by several placeholders. */
@@ -23,6 +24,7 @@ const REUSABLE = {
   sqlite: false, // same
   mssql: true,
   oracle: true,
+  firebird: false, // `?` is strictly positional
 };
 
 /** How a bound value is spelled: index for positional, key for named. */
@@ -32,6 +34,7 @@ const PLACEHOLDER = {
   sqlite: () => "?",
   mssql: (key) => `@${key}`,
   oracle: (key) => `:${key}`,
+  firebird: () => "?",
 };
 
 /**

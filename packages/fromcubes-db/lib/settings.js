@@ -86,6 +86,7 @@ const FIELDS = {
     { key: "sqliteForeignKeys", label: "Enforce foreign keys", type: "checkbox", default: true },
     { key: "sqliteBusyTimeoutMs", label: "Busy timeout", type: "text", default: 5000 },
   ],
+  firebird: [{ key: "fbRole", label: "Role", type: "text", default: "", placeholder: "none" }],
   oracle: [
     {
       key: "oraMode",
@@ -239,7 +240,13 @@ function sqlite(config, context = {}) {
 
 // Keyed by engine and read through byDatabase, so MariaDB or CockroachDB can
 // take over its own builder later without every caller learning about it.
-const BUILDERS = { postgres, mysql, mssql, oracle, sqlite };
+/** The database is a path or an alias on the server, as Firebird's own tools take it. */
+function firebird(config) {
+  const role = text(config.fbRole);
+  return role ? { role } : {};
+}
+
+const BUILDERS = { postgres, mysql, mssql, oracle, sqlite, firebird };
 
 /**
  * Turns the dialect-specific dialog fields into driver configuration.

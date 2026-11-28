@@ -51,6 +51,7 @@ jobs:
           - suite: tidb
           - suite: mssql
           - suite: oracle
+          - suite: firebird
           - suite: sqlite
           - suite: load
           - suite: flow
@@ -65,6 +66,8 @@ jobs:
           - { suite: mssql, line: "2022", image: "FCDB_IMAGE_MSSQL=mcr.microsoft.com/mssql/server:2022-latest" }
           - { suite: yugabyte, line: "2025.2 LTS", image: "FCDB_IMAGE_YUGABYTEDB=yugabytedb/yugabyte:2025.2.9.1-b3" }
           - { suite: tidb, line: "8.1 LTS", image: "FCDB_IMAGE_TIDB=pingcap/tidb:v8.1.2" }
+          # 4.0 is published for amd64 only; on an arm64 runner Docker emulates it.
+          - { suite: firebird, line: "4.0", image: "FCDB_IMAGE_FIREBIRD=firebirdsql/firebird:4.0.7" }
     name: ${{ matrix.suite }}${{ matrix.line && format(' {0}', matrix.line) || '' }}
     steps:
       - uses: actions/checkout@v7

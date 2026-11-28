@@ -11,13 +11,16 @@ const { ManagedPool } = require("../../lib/pool.js");
  * trusts the log intermittently fails with ELOGIN. This waits for the thing we
  * actually depend on.
  */
+// Firebird has no FROM-less SELECT; RDB$DATABASE is its one-row table.
+const PROBE = { firebird: "SELECT 1 FROM RDB$DATABASE" };
+
 export async function waitForQuery(dialect, config, { attempts = 40, delayMs = 1000 } = {}) {
   let lastError;
 
   for (let i = 0; i < attempts; i++) {
     const pool = new ManagedPool({ ...config, dialect, retryMinMs: 1, retryMaxMs: 1 });
     try {
-      await pool.query("SELECT 1", {});
+      await pool.query(PROBE[dialect] || "SELECT 1", {});
       await pool.close();
       return config;
     } catch (err) {

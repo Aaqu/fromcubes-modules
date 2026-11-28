@@ -18,6 +18,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | SQL Server | `sys.types`, built-in |
 | Oracle | `dba_types` without an owner (DBA) |
 | TiDB | none — no HELP tables (`mysql.help_category` does not exist); its reference is the list |
+| Firebird | `RDB$TYPES` for `RDB$FIELD_TYPE` — storage types by internal name (`TEXT`, `VARYING`, `INT64` …), mapped to SQL names |
 | SQLite | none — any name is accepted and mapped to an affinity |
 
 Every listed name must be catalogued or left out with a written reason
@@ -50,11 +51,13 @@ LTS line.
 | TiDB | `pingcap/tidb:v8.5.8` | 8.5 LTS (9.0 is beta) |
 | SQL Server | `mcr.microsoft.com/mssql/server:2025-latest` | 2025 |
 | Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
+| Firebird | `firebirdsql/firebird:5.0.3` | 5.0 (4.0 still maintained) |
 | SQLite | `node:sqlite` in Node 24 | — |
 
 Older lines still supported and widely run are a job each in
 `.github/workflows/db-integration.yml`: PostgreSQL 15, CockroachDB 25.4, MySQL
-8.4 LTS and 9.7 LTS, MariaDB 10.11, 11.4, 11.8 and 12.3 LTS, SQL Server 2022. A type
+8.4 LTS and 9.7 LTS, MariaDB 10.11, 11.4, 11.8 and 12.3 LTS, SQL Server 2022,
+Firebird 4.0. A type
 or limit a version does not have carries `since` / `maxDateBefore` in the
 catalogue, and the suite reads the server's version and skips it there:
 
@@ -261,6 +264,36 @@ PostgreSQL's does not. One measured difference: `numeric` refuses `NaN` and
 `±Infinity` ("DECIMAL does not support NaN yet"), so the catalogue refuses them
 before the server does. `xml` values need 2026.1: 2025.2 creates the column but
 refuses any value ("unsupported XML feature" — built without libxml).
+
+## Firebird
+
+Sources: [Firebird 5.0 Language Reference, Data Types and Subtypes](https://firebirdsql.org/file/documentation/html/en/refdocs/fblangref50/firebird-50-language-reference.html#fblangref50-datatypes),
+the [4.0 release notes](https://firebirdsql.org/file/documentation/release_notes/html/en/4_0/rlsnotes40.html)
+for what 4.0 added. Firebird 4.0 is the floor: `INT128`, `DECFLOAT`, the time
+zone types, `BINARY`/`VARBINARY` and 38-digit `NUMERIC` all arrived in it.
+
+| Type | Limit |
+| --- | --- |
+| `smallint`, `integer` (`int`), `bigint` | 16, 32, 64 bits signed |
+| `int128` | −2¹²⁷ … 2¹²⁷ − 1 |
+| `numeric(p,s)`, `decimal(p,s)` (`dec`) | p 1 … 38, s 0 … p; bare is (9,0). Stored as different sub-types, so not each other's alias |
+| `decfloat(16)`, `decfloat(34)` | only those two; bare is 34 |
+| `float(p)` (`real`) | p binary, 1 … 24 single, 25 … 53 double |
+| `double precision` | IEEE double |
+| `date`, `timestamp` | 0001-01-01 … 9999-12-31; timestamps to 1/10 000 s, one digit more than a Date |
+| `time`, `time with time zone`, `timestamp with time zone` | zone as a displacement, `Z` or `UTC` (region names are not accepted by the check: the adapter encodes the zone itself) |
+| `char(n)` (`character`), `varchar(n)` (`character varying`, `char varying`) | n characters; 32 767 / 32 765 **bytes**, so a UTF8 column stops at a quarter of that |
+| `nchar`, `nchar varying` (the `national …` spellings) | as char/varchar, character set ISO8859_1 — a type apart, the dictionary shows the other character set |
+| `binary(n)`, `varbinary(n)` (`binary varying`) | bytes, 32 767 / 32 765 |
+| `boolean` | — |
+| `blob` (`blob sub_type binary`, `… 0`), `blob sub_type text` (`… 1`) | no length |
+
+Measured: the dictionary lists `QUAD`, `CSTRING` and `BLOB_ID` too — internal
+or UDF-only, refused as columns. The driver (node-firebird) moves every date and
+time parameter through a local-time JS Date with milliseconds only, and reads
+`DATE`/`TIMESTAMP` back the same way; `lib/adapters/firebird.js` encodes and
+decodes them itself on this package's connections (UTC, four fractional digits,
+the zone as a displacement), and reads `TIME` as text.
 
 ## SQL Server
 

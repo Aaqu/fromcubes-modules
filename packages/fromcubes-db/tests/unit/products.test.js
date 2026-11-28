@@ -42,6 +42,7 @@ describe("products and engines", () => {
       "mssql",
       "oracle",
       "sqlite",
+      "firebird",
     ]);
   });
 

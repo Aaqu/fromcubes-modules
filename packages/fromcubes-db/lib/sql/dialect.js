@@ -4,7 +4,7 @@
  * Engines: the SQL behaviours this package actually implements — lexis,
  * placeholder binding, driver, settings builder.
  */
-const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite"];
+const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird"];
 
 /**
  * Products: what the user picks in the dialog. Each one is its own choice with
@@ -37,6 +37,7 @@ const PRODUCTS = {
   mssql: { engine: "mssql", label: "SQL Server", defaultPort: 1433 },
   oracle: { engine: "oracle", label: "Oracle", defaultPort: 1521 },
   sqlite: { engine: "sqlite", label: "SQLite" },
+  firebird: { engine: "firebird", label: "Firebird", defaultPort: 3050 },
 };
 
 const PRODUCT_IDS = Object.keys(PRODUCTS);
@@ -139,6 +140,19 @@ const LEXIS = {
     // compatibility with SQL Server and MySQL.
     bracketQuotedIdentifiers: true,
     backtickQuotedIdentifiers: true,
+    dollarQuotedStrings: false,
+    backslashEscapes: false,
+    hashLineComments: false,
+    nestedBlockComments: false,
+    doubleColonCast: false,
+    identifierQuote: ['"', '"'],
+  },
+  // Firebird: SQL-standard quoting, `--` and non-nesting block comments, no
+  // backslash escapes, no `::`. `:name` exists only inside PSQL bodies, which
+  // a DSQL statement from this node is not.
+  firebird: {
+    bracketQuotedIdentifiers: false,
+    backtickQuotedIdentifiers: false,
     dollarQuotedStrings: false,
     backslashEscapes: false,
     hashLineComments: false,

@@ -801,6 +801,67 @@ TYPES.yugabytedb = {
   xml: { ...TYPES.postgres.xml, since: "2026.1" },
 };
 
+// Firebird 5.0 Language Reference, chapter 3 "Data Types and Subtypes" (see
+// docs/column-types.md). Firebird 4.0 is the floor: INT128, DECFLOAT, the
+// time-zone types, BINARY/VARBINARY and 38-digit NUMERIC all arrived in 4.0.
+const FB_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,4})?)?$/;
+// A displacement, Z or UTC. Region names (Europe/Warsaw) are left out: the
+// adapter encodes the zone itself and carries no region table.
+const FB_TIME_TZ = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,4})?)?\s*(?:[+-]\d{2}:?\d{2}|Z|UTC)?$/i;
+const FB_START = "0001-01-01T00:00:00.000Z";
+const FB_END = "9999-12-31T23:59:59.999Z";
+TYPES.firebird = {
+  smallint: int(-32768n, 32767n),
+  integer: int(-2147483648n, 2147483647n, ["int"]),
+  bigint: int(-9223372036854775808n, 9223372036854775807n),
+  int128: int(-(2n ** 127n), 2n ** 127n - 1n),
+  // NUMERIC and DECIMAL are stored apart (field sub-type 1 and 2), so neither
+  // is the other's alias. Precision 1..38, scale 0..precision.
+  numeric: dec(38, 38, 0, undefined, { defaultPrecision: 9, defaultScale: 0 }),
+  decimal: dec(38, 38, 0, ["dec"], { defaultPrecision: 9, defaultScale: 0 }),
+  // DECFLOAT(16) or DECFLOAT(34); bare is 34. Decimal floating point: exact digits.
+  decfloat: {
+    category: "number",
+    args: "precision",
+    maxPrecision: 34,
+    precisions: [16, 34],
+    defaultPrecision: 34,
+    exact: true,
+  },
+  // FLOAT(p): p is binary, 1..24 single, 25..53 double. REAL is single.
+  float: { category: "number", args: "precision", maxPrecision: 53, precisionIn: "binary", aliases: ["real"] },
+  "double precision": { ...plain("number"), maxAbs: 1.7976931348623157e308 },
+  date: { ...plain("date"), minDate: FB_START, maxDate: FB_END },
+  // Four fractional digits — one more than a Date carries, so text keeps them.
+  timestamp: {
+    ...plain("date", ["timestamp without time zone"]),
+    minDate: FB_START,
+    maxDate: FB_END,
+    keepsText: true,
+  },
+  "timestamp with time zone": {
+    ...plain("date"),
+    minDate: FB_START,
+    maxDate: FB_END,
+    keepsText: true,
+    keepsOffset: true,
+  },
+  time: literal(FB_TIME, "a time of day", { aliases: ["time without time zone"] }),
+  "time with time zone": literal(FB_TIME_TZ, "a time of day with a zone"),
+  // n counts characters; the byte limit (32767 / 32765) holds for a one-byte
+  // character set, so UTF8 columns stop at a quarter of it.
+  char: text(32767, "chars", ["character"]),
+  varchar: text(32765, "chars", ["character varying", "char varying"]),
+  // ISO8859_1, a different character set from the database's, so its own type.
+  nchar: text(32767, "chars", ["national char", "national character"]),
+  "nchar varying": text(32765, "chars", ["national char varying", "national character varying"]),
+  binary: bin(32767),
+  varbinary: bin(32765, ["binary varying"]),
+  boolean: plain("boolean"),
+  blob: bin(undefined, ["blob sub_type binary", "blob sub_type 0"]),
+  "blob sub_type text": text(undefined, undefined, ["blob sub_type 1"]),
+};
+
 /** Every type a database offers, keyed by its canonical name. */
 function typesFor(database) {
   const types = byDatabase(TYPES, database);

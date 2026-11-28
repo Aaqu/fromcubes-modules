@@ -165,6 +165,9 @@
         },
         oraIdentifier: { value: "service" },
 
+        // Firebird
+        fbRole: { value: "" },
+
         // shared by PostgreSQL and SQL Server
         appName: { value: "" },
 
@@ -469,6 +472,22 @@
       <label>&nbsp;</label>
       <span class="form-tips" style="display: inline-block; max-width: 70%">
         Thin mode — no Oracle Instant Client needed.
+      </span>
+    </div>
+  </div>
+
+  <!-- Firebird -->
+  <div data-dialect="firebird" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-fbRole">Role</label>
+      <input type="text" id="node-config-input-fbRole" placeholder="none" />
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Database is the path or alias on the server, e.g. <code>/var/lib/firebird/data/sensors.fdb</code> or an alias
+        from <code>databases.conf</code>. Firebird 4.0 or later.
       </span>
     </div>
   </div>
