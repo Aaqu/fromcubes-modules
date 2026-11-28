@@ -176,6 +176,15 @@ export const SAMPLES = {
     ],
   }),
 
+  // TiDB: MySQL's list; the differences are set where the run showed them.
+  tidb: mysqlFamily({
+    json: [
+      { value: { a: 1 }, read: "CAST(c AS CHAR)", back: '{"a": 1}' },
+      { value: [1, "two"], read: "CAST(c AS CHAR)", back: '[1, "two"]' },
+    ],
+    vector: [{ value: [1, 2.5, -3], decl: "vector(3)", read: "CAST(c AS CHAR)", back: "[1,2.5,-3]" }],
+  }),
+
   mariadb: mysqlFamily({
     // JSON is LONGTEXT here: stored as sent.
     json: [
@@ -378,6 +387,24 @@ export const SAMPLES = {
     ],
   },
 };
+
+// YugabyteDB: PostgreSQL's list; the differences are set where the run showed them.
+SAMPLES.yugabytedb = {
+  ...SAMPLES.postgres,
+  numeric: SAMPLES.postgres.numeric.filter((s) => s.value !== "NaN"),
+};
+
+for (const spatial of [
+  "geometry",
+  "point",
+  "linestring",
+  "polygon",
+  "multipoint",
+  "multilinestring",
+  "multipolygon",
+  "geometrycollection",
+])
+  delete SAMPLES.tidb[spatial];
 
 /** MySQL and MariaDB: the same list, plus what each has on its own. */
 function mysqlFamily(extra) {

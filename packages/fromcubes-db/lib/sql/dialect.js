@@ -30,8 +30,10 @@ const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite"];
 const PRODUCTS = {
   postgres: { engine: "postgres", label: "PostgreSQL", defaultPort: 5432 },
   cockroachdb: { engine: "postgres", label: "CockroachDB", defaultPort: 26257 },
+  yugabytedb: { engine: "postgres", label: "YugabyteDB", defaultPort: 5433 },
   mysql: { engine: "mysql", label: "MySQL", defaultPort: 3306 },
   mariadb: { engine: "mysql", label: "MariaDB", defaultPort: 3306 },
+  tidb: { engine: "mysql", label: "TiDB", defaultPort: 4000 },
   mssql: { engine: "mssql", label: "SQL Server", defaultPort: 1433 },
   oracle: { engine: "oracle", label: "Oracle", defaultPort: 1521 },
   sqlite: { engine: "sqlite", label: "SQLite" },

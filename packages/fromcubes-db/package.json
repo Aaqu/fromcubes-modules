@@ -1,7 +1,7 @@
 {
   "name": "@aaqu/fromcubes-db",
   "version": "0.1.0",
-  "description": "Fromcubes DB: Node-RED nodes for PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle and SQLite — injection-safe parameter binding and leak-free connection pooling",
+  "description": "Fromcubes DB: Node-RED nodes for PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server, Oracle and SQLite — injection-safe parameter binding and leak-free connection pooling",
   "type": "commonjs",
   "main": "index.js",
   "keywords": [
@@ -10,8 +10,10 @@
     "postgres",
     "postgresql",
     "cockroachdb",
+    "yugabytedb",
     "mysql",
     "mariadb",
+    "tidb",
     "mssql",
     "sqlserver",
     "sql-server",

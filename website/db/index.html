@@ -597,7 +597,7 @@
     <header class="masthead">
       <h1 class="pkg"><span class="scope">@aaqu/</span>fromcubes-db</h1>
       <p class="thesis">
-        Query PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite and CockroachDB from Node-RED.
+        Query PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite, CockroachDB, YugabyteDB and TiDB from Node-RED.
         <em>You write the SQL; values are always bound as parameters</em> — so no message can change what a statement
         does.
       </p>
@@ -658,6 +658,12 @@ npm install @aaqu/fromcubes-db</code></pre>
               <td><code>pg</code></td>
             </tr>
             <tr>
+              <td>YugabyteDB</td>
+              <td>YugabyteDB</td>
+              <td>5433</td>
+              <td><code>pg</code></td>
+            </tr>
+            <tr>
               <td>MySQL</td>
               <td>MySQL</td>
               <td>3306</td>
@@ -667,6 +673,12 @@ npm install @aaqu/fromcubes-db</code></pre>
               <td>MariaDB</td>
               <td>MariaDB</td>
               <td>3306</td>
+              <td><code>mysql2</code></td>
+            </tr>
+            <tr>
+              <td>TiDB</td>
+              <td>TiDB</td>
+              <td>4000</td>
               <td><code>mysql2</code></td>
             </tr>
             <tr>
@@ -698,8 +710,8 @@ npm install @aaqu/fromcubes-db</code></pre>
         declared type refuses comes back to that page as a message instead of disappearing.
       </p>
       <p>
-        Each database is its own entry, not a shared one: CockroachDB is not filed under PostgreSQL, and MariaDB is not
-        filed under MySQL. Two of them run on the same driver today, which is a fact about today — picking the one you
+        Each database is its own entry, not a shared one: CockroachDB and YugabyteDB are not filed under PostgreSQL, and
+        MariaDB and TiDB are not filed under MySQL. Two of them run on the same driver today, which is a fact about today — picking the one you
         actually run means the day it needs its own handling, your flows already say so.
       </p>
     </section>
@@ -966,7 +978,7 @@ WHERE id = <span class="bind">:id</span></code></pre>
           <tbody>
             <tr>
               <td><code>varchar(50)</code></td>
-              <td>PostgreSQL, MySQL, MariaDB, CockroachDB</td>
+              <td>PostgreSQL, MySQL, MariaDB, CockroachDB, YugabyteDB, TiDB</td>
               <td>50 characters</td>
             </tr>
             <tr>
@@ -1008,8 +1020,8 @@ WHERE id = <span class="bind">:id</span></code></pre>
         <code>03:14:08</code>, one second past the end.
       </p>
       <p>
-        <strong>Vectors</strong> are a column type on CockroachDB, MySQL 9, MariaDB 11.7+, SQL Server 2025 and Oracle
-        23ai+. Declare <code>vector</code> + <code>3</code>, or <code>3, float32</code> where the product has storage
+        <strong>Vectors</strong> are a column type on CockroachDB, MySQL 9, MariaDB 11.7+, TiDB 8.4+, SQL Server 2025
+        and Oracle 23ai+. Declare <code>vector</code> + <code>3</code>, or <code>3, float32</code> where the product has storage
         formats (SQL Server, Oracle); send an array of numbers, a typed array or its JSON text. A declared length has
         to match exactly.
       </p>
@@ -1051,8 +1063,8 @@ WHERE id = <span class="bind">:id</span></code></pre>
           >column-types.md</a
         >
         lists where each product documents its types and every limit collected from it. The integration suite creates a
-        column of every type in the catalogue on a real server — PostgreSQL 19, CockroachDB 26.4, MySQL 26.10, MariaDB
-        13.1, SQL Server 2025, Oracle 26ai — binds a value of each through its declaration and reads it back, and sends
+        column of every type in the catalogue on a real server — PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1,
+        MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server 2025, Oracle 26ai — binds a value of each through its declaration and reads it back, and sends
         every limit (which must land) and the value just past it (which must be refused). A name in the picker is a name
         the database has, and a limit in the check is the server's.
       </p>
@@ -1088,7 +1100,7 @@ WHERE id = <span class="bind">:id</span></code></pre>
           </thead>
           <tbody>
             <tr>
-              <td>PostgreSQL<br />CockroachDB<br />SQLite<br />MariaDB 10.5+</td>
+              <td>PostgreSQL<br />CockroachDB<br />YugabyteDB<br />SQLite<br />MariaDB 10.5+</td>
               <td><code>INSERT INTO users (name) VALUES (:name) RETURNING id</code></td>
             </tr>
             <tr>
@@ -1096,7 +1108,7 @@ WHERE id = <span class="bind">:id</span></code></pre>
               <td><code>INSERT INTO users (name) OUTPUT INSERTED.id VALUES (:name)</code></td>
             </tr>
             <tr>
-              <td>MySQL</td>
+              <td>MySQL, TiDB</td>
               <td>
                 Has no <code>RETURNING</code> — read <code>msg.insertId</code> instead, which the driver reports with
                 the insert itself.
@@ -1294,7 +1306,7 @@ LIMIT :limit OFFSET :offset</code></pre>
       <h2>Errors</h2>
       <p>
         Every failure reaches a <strong>Catch</strong> node. The same problem gets the same name whichever database
-        reported it, so one switch node covers all seven:
+        reported it, so one switch node covers all nine:
       </p>
 
       <div class="tablewrap">
@@ -1501,7 +1513,7 @@ LIMIT :limit OFFSET :offset</code></pre>
       </ul>
       <p>
         Tests hold it to that. One loads and unloads a flow twenty times and asserts twenty pools opened, twenty closed,
-        nothing left behind. Another starts a 92-node flow spread over all seven databases with none of them reachable,
+        nothing left behind. Another starts a 118-node flow spread over all nine databases with none of them reachable,
         and requires start-up to be immediate — pools connect on the first query, never at deploy. A third deploys the
         real nodes against a real PostgreSQL and counts the server's own
         <code>pg_stat_activity</code> across five restarts, because our own counters cannot prove the server got its

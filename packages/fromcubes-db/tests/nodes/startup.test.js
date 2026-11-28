@@ -48,6 +48,9 @@ function connections() {
       oraIdentifier: "service",
     },
     { id: "lite", dialect: "sqlite", sqliteFile: "startup" },
+    // Added after SQLite so the indices the tests below use stay put.
+    { id: "tidb", dialect: "tidb", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
+    { id: "yb", dialect: "yugabytedb", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
   ].map((connection) => ({ type: "fromcubes-db-connection", ...connection }));
 }
 
@@ -96,9 +99,9 @@ describe("starting Node-RED with a flow full of database nodes", () => {
 
   afterEach(() => helper.unload());
 
-  it("starts with 91 nodes and seven unreachable servers, without waiting for any of them", async () => {
+  it("starts with 118 nodes and nine unreachable servers, without waiting for any of them", async () => {
     const flow = bigFlow();
-    expect(flow).toHaveLength(92); // 7 connections + 84 queries + the helper
+    expect(flow).toHaveLength(118); // 9 connections + 108 queries + the helper
 
     const rejections = [];
     const onRejection = (err) => rejections.push(err);

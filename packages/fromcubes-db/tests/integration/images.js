@@ -12,12 +12,15 @@
  *   PostgreSQL 19.0 · CockroachDB 26.4 · MySQL 26.10 (innovation; 9.7 is LTS)
  *   MariaDB 13.1 (stable; 12.3 is LTS) · SQL Server 2025 · Oracle AI Database
  *   26ai Free (gvenzl/oracle-free 23.26.4 — Oracle kept 23 in the version)
+ *   TiDB 8.5.8 (LTS; 9.0 is still beta) · YugabyteDB 2026.1.3.1 (STS; 2025.2 is LTS)
  */
 const DEFAULTS = {
   postgres: "postgres:19.0-alpine",
   cockroachdb: "cockroachdb/cockroach:v26.4.1",
   mysql: "mysql:26.10",
   mariadb: "mariadb:13.1",
+  tidb: "pingcap/tidb:v8.5.8",
+  yugabytedb: "yugabytedb/yugabyte:2026.1.3.1-b6",
   mssql: "mcr.microsoft.com/mssql/server:2025-latest",
   oracle: "gvenzl/oracle-free:23.26.4-slim-faststart",
 };

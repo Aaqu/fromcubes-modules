@@ -1,7 +1,7 @@
 name: DB integration
 
 # @aaqu/fromcubes-db against real databases, in Docker, through testcontainers.
-# Every push and pull request that touches the package: the contract suite is what says a query behaves the same on all seven
+# Every push and pull request that touches the package: the contract suite is what says a query behaves the same on all nine
 # products, and a claim nobody runs before merging is not a claim.
 #
 # Runs on the self-hosted runner. Its image cache is the whole point — a warm
@@ -45,8 +45,10 @@ jobs:
         include:
           - suite: postgres
           - suite: cockroach
+          - suite: yugabyte
           - suite: mysql
           - suite: mariadb
+          - suite: tidb
           - suite: mssql
           - suite: oracle
           - suite: sqlite
@@ -61,6 +63,8 @@ jobs:
           - { suite: mariadb, line: "11.8 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:11.8" }
           - { suite: mariadb, line: "12.3 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:12.3" }
           - { suite: mssql, line: "2022", image: "FCDB_IMAGE_MSSQL=mcr.microsoft.com/mssql/server:2022-latest" }
+          - { suite: yugabyte, line: "2025.2 LTS", image: "FCDB_IMAGE_YUGABYTEDB=yugabytedb/yugabyte:2025.2.9.1-b3" }
+          - { suite: tidb, line: "8.1 LTS", image: "FCDB_IMAGE_TIDB=pingcap/tidb:v8.1.2" }
     name: ${{ matrix.suite }}${{ matrix.line && format(' {0}', matrix.line) || '' }}
     steps:
       - uses: actions/checkout@v7

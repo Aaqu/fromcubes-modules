@@ -26,11 +26,23 @@ const {
 const SHARED = [
   ["mariadb", "mysql"],
   ["cockroachdb", "postgres"],
+  ["yugabytedb", "postgres"],
+  ["tidb", "mysql"],
 ];
 
 describe("products and engines", () => {
   it("lists every product separately", () => {
-    expect(PRODUCT_IDS).toEqual(["postgres", "cockroachdb", "mysql", "mariadb", "mssql", "oracle", "sqlite"]);
+    expect(PRODUCT_IDS).toEqual([
+      "postgres",
+      "cockroachdb",
+      "yugabytedb",
+      "mysql",
+      "mariadb",
+      "tidb",
+      "mssql",
+      "oracle",
+      "sqlite",
+    ]);
   });
 
   it("gives every product its own label", () => {

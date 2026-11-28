@@ -4,9 +4,10 @@
 [![license](https://img.shields.io/npm/l/%40aaqu%2Ffromcubes-db.svg)](./LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
-Node-RED nodes for **PostgreSQL, CockroachDB, MySQL, MariaDB, Microsoft SQL Server, Oracle and
-SQLite** behind one connection node and one query node. Tested against PostgreSQL 19, CockroachDB
-26.4, MySQL 26.10, MariaDB 13.1, SQL Server 2025 and Oracle 26ai.
+Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, Microsoft SQL
+Server, Oracle and SQLite** behind one connection node and one query node. Tested against
+PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server
+2025 and Oracle 26ai.
 
 Each database is its own entry in the picker, with its own name, port and saved value — even
 where two of them currently run on the same engine and the same driver:
@@ -15,8 +16,10 @@ where two of them currently run on the same engine and the same driver:
 | -------------------- | ------------- | ------------ | ------------------------------ |
 | PostgreSQL           | `postgres`    | `postgres`   | `pg`                           |
 | CockroachDB          | `cockroachdb` | `postgres`   | `pg` — Postgres wire protocol  |
+| YugabyteDB           | `yugabytedb`  | `postgres`   | `pg` — YSQL, port 5433         |
 | MySQL                | `mysql`       | `mysql`      | `mysql2`                       |
 | MariaDB              | `mariadb`     | `mysql`      | `mysql2`                       |
+| TiDB                 | `tidb`        | `mysql`      | `mysql2` — MySQL protocol, 4000 |
 | Microsoft SQL Server | `mssql`       | `mssql`      | `mssql` / tedious              |
 | Oracle               | `oracle`      | `oracle`     | `oracledb`, Thin mode          |
 | SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
@@ -26,8 +29,9 @@ behave alike for now. Keeping them apart means the day one needs its own driver,
 binding rule, it gets one — without unpicking the choice from every saved flow first.
 
 Every one of them has its own integration suite running the same contract against a real
-server — CockroachDB and MariaDB included, so "it speaks the same protocol" is tested, not
-assumed.
+server — CockroachDB, YugabyteDB, MariaDB and TiDB included, so "it speaks the same protocol" is
+tested, not assumed. It is also how their differences were found: TiDB has no spatial types and
+takes a vector as `[1,2.5]` text; YugabyteDB's `numeric` refuses `NaN` and `Infinity`.
 
 Two things this package is strict about:
 
@@ -147,7 +151,7 @@ digit budgets, date ranges (`datetime` on SQL Server starts in 1753, MySQL's `TI
 2038 — and a fraction the column rounds away is checked as rounded), and the shapes of `uuid`,
 `inet`, `macaddr`, `bit`, ranges and SQL Server's `time`.
 
-**Vectors** are a column type on five of the seven: `vector(3)` on CockroachDB, MySQL 9
+**Vectors** are a column type on six of the nine: `vector(3)` on CockroachDB, MySQL 9, TiDB 8.4+
 and MariaDB 11.7+, `vector(3, float32)` on SQL Server 2025 and Oracle 23ai+
 (the second argument is the storage format, checked against what that product has). The value is
 an array of numbers, a typed array or its JSON text; a declared length must match exactly.
@@ -198,7 +202,8 @@ the same way from every database:
   used to round those silently (…993 arrived as …992); PostgreSQL's `BIGINT` used to be text
   even for 42. `NUMERIC`/`DECIMAL` stay text on PostgreSQL, CockroachDB, MySQL and MariaDB; Oracle's
   `NUMBER` follows the same rule as integers.
-- **Vectors** are arrays of numbers (CockroachDB, MySQL, Oracle).
+- **Vectors** are arrays of numbers (CockroachDB, MySQL, Oracle). TiDB reports a vector column as
+  plain text, so it arrives as its `[1,2.5]` text there.
 - **Binary** is a `Buffer` everywhere, SQLite included; **CLOB** is text, not a stream object.
 - **SQLite** reads an `INTEGER` past 2⁵³ (which used to fail the whole row) and parses columns
   declared `JSON`.
@@ -360,11 +365,11 @@ SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` —
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
 
-All seven products run the same contract suite: binding and injection, spread lists, nulls and
+All nine products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
-running server — 54 on PostgreSQL, 43 on MariaDB, 39 on MySQL, 38 on CockroachDB, 36 on SQL
-Server, 28 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
+running server — 54 on PostgreSQL and YugabyteDB, 43 on MariaDB, 39 on MySQL, 38 on CockroachDB,
+36 on SQL Server, 31 on TiDB, 28 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
 have — then binds a value of each type through its declaration, reads it back and compares, sends
 every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and

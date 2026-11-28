@@ -1,7 +1,7 @@
 # @aaqu/fromcubes-db
 
 Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
-CockroachDB. Published to npm under the scoped name `@aaqu/fromcubes-db`
+CockroachDB, plus YugabyteDB (postgres engine) and TiDB (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
 (`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
 
 Lives in the `fromcubes-modules` monorepo (`packages/fromcubes-db`; history
@@ -204,7 +204,7 @@ also runs the older supported lines (PG 15, CRDB 25.4, MySQL 8.4/9.7, MariaDB
 skips there with `ctx.skip()` — which needs `it.for`, since `it.each` passes no
 context. A new type from a recent release needs its `since`, or the older jobs
 go red.
-SQLite needs no container. All seven databases run the same contract suite in
+SQLite needs no container. All nine databases run the same contract suite in
 `tests/integration/contract.js`.
 
 `tests/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
@@ -231,7 +231,7 @@ exist) and runs the SQLite example's statements on a real file. A node taken
 off its tab for the helper must lose `x`/`y` with `z` — Node-RED silently
 skips a node with a position and no tab.
 
-`tests/nodes/startup.test.js` deploys 92 nodes across all seven products with
+`tests/nodes/startup.test.js` deploys 118 nodes across all nine products with
 nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
 `npm test` on every push, where a fake-adapter-only suite would have let a
@@ -247,6 +247,20 @@ The self-hosted box is a 6-core / 16 GB machine, hence `max-parallel: 2` —
 SQL Server wants 3 GB and Oracle 2 GB, and those two landing together is the
 case that has to fit. Ryuk stays enabled there, unlike on a cloud runner that is
 thrown away after the job.
+
+## TiDB and YugabyteDB
+
+Both are products on existing engines; their catalogue entries start as
+MySQL's / PostgreSQL's and differ only where the contract measured a
+difference (`tests/unit/types/tidb.test.js`, `yugabytedb.test.js` pin it):
+TiDB has no spatial types, refuses `CHAR BYTE`, takes a vector as `[1,2.5]`
+text (`bindAs: "text"`, read in `toMysql`) and reports a vector column as
+LONGTEXT, so it reads back as text (`LOSSY`). TiDB has no HELP tables, so no
+dictionary inventory — its reference is the only list. YugabyteDB refuses
+`NaN`/`Infinity` in `numeric` ("not supported yet"), so the catalogue refuses
+them first. Images: `pingcap/tidb` (single node, embedded storage, root
+without password, port 4000), `yugabytedb/yugabyte` run as `bin/yugabyted
+start --background=false` (user/password `yugabyte`, port 5433).
 
 ## Products vs engines
 

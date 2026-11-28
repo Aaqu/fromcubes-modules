@@ -13,10 +13,11 @@ types (`tests/integration/type-inventory.js`, never shipped):
 
 | Product | Where the server lists its types |
 | --- | --- |
-| PostgreSQL, CockroachDB | `pg_type` in `pg_catalog` (base, range, multirange) |
+| PostgreSQL, CockroachDB, YugabyteDB | `pg_type` in `pg_catalog` (base, range, multirange) |
 | MySQL, MariaDB | the HELP tables, category "Data Types" (root) |
 | SQL Server | `sys.types`, built-in |
 | Oracle | `dba_types` without an owner (DBA) |
+| TiDB | none — no HELP tables (`mysql.help_category` does not exist); its reference is the list |
 | SQLite | none — any name is accepted and mapped to an affinity |
 
 Every listed name must be catalogued or left out with a written reason
@@ -43,8 +44,10 @@ LTS line.
 | --- | --- | --- |
 | PostgreSQL | `postgres:19.0-alpine` | 19, released 2026-11-19 |
 | CockroachDB | `cockroachdb/cockroach:v26.4.1` | 26.4 |
+| YugabyteDB | `yugabytedb/yugabyte:2026.1.3.1-b6` | 2026.1 STS (2025.2 is the LTS); YSQL on PostgreSQL 15 |
 | MySQL | `mysql:26.10` | 26.10 innovation (9.7 is the LTS) |
 | MariaDB | `mariadb:13.1` | 13.1 stable (12.3 is the LTS) |
+| TiDB | `pingcap/tidb:v8.5.8` | 8.5 LTS (9.0 is beta) |
 | SQL Server | `mcr.microsoft.com/mssql/server:2025-latest` | 2025 |
 | Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
 | SQLite | `node:sqlite` in Node 24 | — |
@@ -234,6 +237,30 @@ the worse of the two mistakes. MariaDB's `UUID` takes hyphens after any pair of
 digits, or none at all, and rejects the braces PostgreSQL allows.
 
 Everything else matches the MySQL table above.
+
+## TiDB
+
+Sources: [Data types](https://docs.pingcap.com/tidb/stable/data-type-overview),
+[Vector data types](https://docs.pingcap.com/tidb/stable/vector-search-data-types).
+
+"TiDB supports all the data types in MySQL except the Spatial type", so the
+catalogue is MySQL's minus the eight spatial types. Measured differences:
+`CHAR BYTE` (MySQL's `BINARY` synonym) is a syntax error; `VECTOR(n)` (8.4+,
+float32, n ≤ 16 383) takes `[1,2.5]` text, not the float32 bytes MySQL takes
+("Invalid vector text"), and a vector column is reported to the driver as
+LONGTEXT, so it reads back as that text. Like MySQL it stores years 0 … 999
+its reference does not promise.
+
+## YugabyteDB
+
+Sources: [Data types (YSQL)](https://docs.yugabyte.com/stable/api/ysql/datatypes/).
+
+YSQL is PostgreSQL's query layer (PostgreSQL 15 in 2026.1): every type in the
+PostgreSQL table above is accepted as a column, and its `pg_type` lists nothing
+PostgreSQL's does not. One measured difference: `numeric` refuses `NaN` and
+`±Infinity` ("DECIMAL does not support NaN yet"), so the catalogue refuses them
+before the server does. `xml` values need 2026.1: 2025.2 creates the column but
+refuses any value ("unsupported XML feature" — built without libxml).
 
 ## SQL Server
 

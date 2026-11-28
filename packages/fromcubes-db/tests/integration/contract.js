@@ -11,6 +11,7 @@ const { typesFor, availableIn, maxDateIn, resolveType } = require("../../lib/sql
 const DECLARATION_OF = {
   mysql: { enum: true, set: true },
   mariadb: { enum: true, set: true },
+  tidb: { enum: true, set: true },
 };
 
 /** How each product reports its version; the first dotted number is used. */
@@ -19,6 +20,9 @@ const VERSION_SQL = {
   cockroachdb: "SELECT version() AS v",
   mysql: "SELECT VERSION() AS v",
   mariadb: "SELECT VERSION() AS v",
+  // "8.0.11-TiDB-v8.5.8" and "PostgreSQL 15.12-YB-2026.1.3.1-b0": the product's own number follows its tag.
+  tidb: "SELECT VERSION() AS v",
+  yugabytedb: "SELECT version() AS v",
   mssql: "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar(32)) AS v",
   oracle: "SELECT version_full AS v FROM product_component_version",
 };
@@ -78,7 +82,9 @@ export function runContract(spec) {
         const { rows } = await pool.query(VERSION_SQL[product], {});
         const text = String(Object.values(rows[0])[0]);
         // CockroachDB also names the PostgreSQL version it emulates; its own follows a "v".
-        const m = (product === "cockroachdb" ? /v(\d+\.\d+)/ : /(\d+\.\d+)/).exec(text);
+        const m = (
+          { cockroachdb: /v(\d+\.\d+)/, tidb: /TiDB-v(\d+\.\d+)/, yugabytedb: /YB-(\d+\.\d+)/ }[product] || /(\d+\.\d+)/
+        ).exec(text);
         serverVersion = m ? m[1] : null;
       }
     });
@@ -475,6 +481,7 @@ export function runContract(spec) {
       const DECLARATION = {
         mysql: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         mariadb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+        tidb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
       };
 
       function declarationFor(name) {
@@ -583,6 +590,8 @@ export function runContract(spec) {
         cockroachdb: { big: "int8", decimal: "decimal(38,10)", vector: "vector(3)", binary: "bytes" },
         mysql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         mariadb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
+        tidb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
+        yugabytedb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
         mssql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         oracle: {
           big: "number(19)",
@@ -599,6 +608,7 @@ export function runContract(spec) {
         {
           mssql: ["decimal", "vector"], // tedious computes a double; json/vector arrive as varchar
           mariadb: ["vector"], // the protocol reports VECTOR as plain binary
+          tidb: ["vector"], // reported as LONGTEXT (type 251): nothing tells it from text
         }[product] || [];
 
       let n = 0;
@@ -662,6 +672,8 @@ export function runContract(spec) {
         cockroachdb: "c::text",
         mysql: "CAST(c AS CHAR)",
         mariadb: "CAST(c AS CHAR)",
+        tidb: "CAST(c AS CHAR)",
+        yugabytedb: "c::text",
         mssql: "CAST(c AS varchar(50))",
         oracle: "TO_CHAR(c)",
         sqlite: "CAST(c AS TEXT)",

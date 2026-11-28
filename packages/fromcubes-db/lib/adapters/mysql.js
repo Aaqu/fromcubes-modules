@@ -100,7 +100,8 @@ async function createPool(config) {
  * The value mysql2 should send. JSON goes as text: mysql2 sends an object with
  * the binary character set, which a JSON column refuses. A bit string becomes
  * the bytes it spells — sent as text, '101' is three bytes, not three bits. A
- * vector is its float32 bytes, which a VECTOR column takes as they are.
+ * vector is its float32 bytes, which a VECTOR column takes as they are — or,
+ * where the catalogue says `bindAs: "text"` (TiDB), its `[1,2.5]` text.
  */
 function toMysql(value) {
   if (value instanceof Bound) {
@@ -110,6 +111,7 @@ function toMysql(value) {
       case "json":
         return JSON.stringify(v);
       case "vector": {
+        if (value.spec.bindAs === "text") return JSON.stringify(Array.from(v));
         const bytes = Buffer.alloc(v.length * 4);
         v.forEach((n, i) => bytes.writeFloatLE(n, i * 4));
         return bytes;

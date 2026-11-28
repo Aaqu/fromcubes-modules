@@ -767,6 +767,40 @@ for (const [type, synonyms] of Object.entries({
 // MySQL's GEOMCOLLECTION spelling is refused by MariaDB (measured).
 TYPES.mariadb.geometrycollection = { ...TYPES.mariadb.geometrycollection, aliases: [] };
 
+// TiDB speaks MySQL and documents MySQL's types; what it lacks or bounds
+// differently is set below from its own reference and the contract's run.
+TYPES.tidb = {
+  ...TYPES.mysql,
+  // MySQL's BINARY synonym CHAR BYTE is a syntax error here (measured).
+  binary: { ...TYPES.mysql.binary, aliases: [] },
+  // 8.4+: up to 16383 float32 elements. Takes "[1,2.5]" text, not float32
+  // bytes ("Invalid vector text" — measured).
+  vector: { ...TYPES.mysql.vector, since: "8.4", bindAs: "text" },
+};
+// "TiDB supports all the data types in MySQL except the Spatial type."
+for (const spatial of [
+  "geometry",
+  "point",
+  "linestring",
+  "polygon",
+  "multipoint",
+  "multilinestring",
+  "multipolygon",
+  "geometrycollection",
+])
+  delete TYPES.tidb[spatial];
+
+// YugabyteDB's YSQL is PostgreSQL's query layer; the same, minus what it lacks.
+TYPES.yugabytedb = {
+  ...TYPES.postgres,
+  // "DECIMAL does not support NaN yet" / "… Infinity yet" (measured on 2026.1):
+  // refused here, with the parameter's name, rather than by the server.
+  numeric: { ...TYPES.postgres.numeric, special: [] },
+  // 2025.2 takes the column but not a value: "unsupported XML feature" (built
+  // without libxml). 2026.1 stores it (measured on both).
+  xml: { ...TYPES.postgres.xml, since: "2026.1" },
+};
+
 /** Every type a database offers, keyed by its canonical name. */
 function typesFor(database) {
   const types = byDatabase(TYPES, database);

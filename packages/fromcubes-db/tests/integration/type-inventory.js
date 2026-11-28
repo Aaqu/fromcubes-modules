@@ -14,6 +14,10 @@
  *     declared with the alias and one declared with the canonical name are
  *     stored as the same type, read back from the server's own dictionary.
  *
+ * TiDB has no HELP tables (measured: mysql.help_category does not exist) and
+ * no other list of its types, so for it (2) rests on its reference; (1) and
+ * (3) still run.
+ *
  * SQLite has neither a type list nor stored types (any name is accepted and
  * mapped to one of five affinities), so only (1) applies there.
  */
@@ -26,6 +30,9 @@ export const INVENTORY_SQL = {
     FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
     WHERE n.nspname = 'pg_catalog' AND t.typtype IN ('b', 'r', 'm') AND t.typcategory <> 'A'`,
   cockroachdb: `SELECT DISTINCT format_type(t.oid, NULL) AS name
+    FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'pg_catalog' AND t.typtype IN ('b', 'r', 'm') AND t.typcategory <> 'A'`,
+  yugabytedb: `SELECT DISTINCT format_type(t.oid, NULL) AS name
     FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
     WHERE n.nspname = 'pg_catalog' AND t.typtype IN ('b', 'r', 'm') AND t.typcategory <> 'A'`,
   // MySQL and MariaDB keep no type table; their HELP tables hold one topic per
@@ -51,6 +58,10 @@ export const STORED_TYPE_SQL = {
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
   mariadb: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
+  yugabytedb: `SELECT format_type(a.atttypid, NULL) AS name FROM pg_attribute a
+    JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = :t AND a.attname = 'c'`,
+  tidb: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
   mssql: `SELECT t.name AS name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
     WHERE c.object_id = OBJECT_ID(:t) AND c.name = 'c'`,
   oracle: "SELECT data_type AS name FROM user_tab_columns WHERE table_name = UPPER(:t) AND column_name = 'C'",
@@ -59,7 +70,7 @@ export const STORED_TYPE_SQL = {
 /** A listed name as the catalogue would spell it; null for a HELP topic that is not a type. */
 export function normalizeListed(product, raw) {
   let name = String(raw).trim().toLowerCase().replace(/\s+/g, " ");
-  if (product === "mysql" || product === "mariadb") {
+  if (product === "mysql" || product === "mariadb" || product === "tidb") {
     name = name.replace(/ data type$/, "");
     // Topics about types rather than types: "Numeric Data Types", "DEC, NUMERIC, FIXED".
     if (/[,]|data types|overview|faq|accuracy|storage requirements/.test(name)) return null;
@@ -161,6 +172,7 @@ export const LEFT_OUT = {
     "time zones": "help topic, not a type",
     unicode: "help topic, not a type",
   },
+  yugabytedb: PG_LEFT_OUT,
   mssql: {},
   oracle: {
     // Dictionary spellings of catalogued types, which SQL never accepts as written.
