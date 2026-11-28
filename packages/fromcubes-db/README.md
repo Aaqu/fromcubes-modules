@@ -363,7 +363,7 @@ large and slow on first pull.
 All seven products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
-running server — 56 on PostgreSQL, 42 on MariaDB, 39 on MySQL, 38 on CockroachDB, 35 on SQL
+running server — 54 on PostgreSQL, 42 on MariaDB, 39 on MySQL, 38 on CockroachDB, 35 on SQL
 Server, 28 on Oracle, 11 on SQLite — so the picker cannot offer a type the database does not
 have — then binds a value of each type through its declaration, reads it back and compares, sends
 every catalogued limit (which must land) and the value just past it (which must be refused). On top of that, `flow.test.js` deploys real Node-RED nodes against a
