@@ -1,12 +1,12 @@
 // Traces the black artwork in a PNG into SVG paths, with no external tools:
 // zlib is enough to decode the PNG, and the rest is contour walking.
-import { readFileSync, writeFileSync } from 'node:fs';
-import { inflateSync, deflateSync } from 'node:zlib';
+import { readFileSync, writeFileSync } from "node:fs";
+import { inflateSync, deflateSync } from "node:zlib";
 
 // ---------- PNG decode (8-bit, colour type 6/2, non-interlaced) ----------
 
 export function decodePng(buf) {
-  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('not a PNG');
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error("not a PNG");
   let pos = 8;
   let width = 0;
   let height = 0;
@@ -15,21 +15,21 @@ export function decodePng(buf) {
 
   while (pos < buf.length) {
     const len = buf.readUInt32BE(pos);
-    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const type = buf.toString("ascii", pos + 4, pos + 8);
     const data = buf.subarray(pos + 8, pos + 8 + len);
 
-    if (type === 'IHDR') {
+    if (type === "IHDR") {
       width = data.readUInt32BE(0);
       height = data.readUInt32BE(4);
       const depth = data[8];
       const colour = data[9];
       if (depth !== 8) throw new Error(`unsupported bit depth ${depth}`);
-      if (data[12] !== 0) throw new Error('interlaced PNG not supported');
+      if (data[12] !== 0) throw new Error("interlaced PNG not supported");
       channels = colour === 6 ? 4 : colour === 2 ? 3 : colour === 0 ? 1 : 0;
       if (!channels) throw new Error(`unsupported colour type ${colour}`);
-    } else if (type === 'IDAT') {
+    } else if (type === "IDAT") {
       idat.push(data);
-    } else if (type === 'IEND') break;
+    } else if (type === "IEND") break;
 
     pos += 12 + len;
   }
@@ -76,8 +76,7 @@ export function toMask({ width, height, channels, data }, threshold = 128) {
   for (let i = 0; i < width * height; i++) {
     const o = i * channels;
     const alpha = channels === 4 ? data[o + 3] : 255;
-    const luma =
-      channels === 1 ? data[o] : 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+    const luma = channels === 1 ? data[o] : 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
     mask[i] = alpha > 128 && luma < threshold ? 1 : 0;
   }
   return mask;
@@ -150,7 +149,7 @@ export function traceContours(mask, w, h) {
       const [nx, ny] = list.pop();
       if (!list.length) edges.delete(key);
 
-      const [cx, cy] = key.split(',').map(Number);
+      const [cx, cy] = key.split(",").map(Number);
       loop.push([cx, cy]);
       key = `${nx},${ny}`;
       if (key === startKey) break;
@@ -211,7 +210,7 @@ export function encodePng(width, height, rgba) {
   const chunk = (type, data) => {
     const out = Buffer.alloc(12 + data.length);
     out.writeUInt32BE(data.length, 0);
-    out.write(type, 4, 'ascii');
+    out.write(type, 4, "ascii");
     data.copy(out, 8);
     out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
     return out;
@@ -225,9 +224,9 @@ export function encodePng(width, height, rgba) {
 
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
   ]);
 }
 
@@ -249,9 +248,7 @@ function crc32(buf) {
 /** Scanline-fills the loops with the even-odd rule, so holes stay holes. */
 export function rasterise(loops, width, height, scale = 1, offset = [0, 0]) {
   const rgba = Buffer.alloc(width * height * 4);
-  const polys = loops.map((loop) =>
-    loop.map(([x, y]) => [x * scale + offset[0], y * scale + offset[1]]),
-  );
+  const polys = loops.map((loop) => loop.map(([x, y]) => [x * scale + offset[0], y * scale + offset[1]]));
 
   for (let y = 0; y < height; y++) {
     const sy = y + 0.5;

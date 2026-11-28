@@ -1,0 +1,26 @@
+name: CI
+
+# Everything that needs no Docker: lint and formatting of @aaqu/fromcubes-db,
+# then every package's tests (`npm test` = unit + db-nodes). The database
+# suites run in db-integration.yml — a green CI here is not a release signal on
+# its own for fromcubes-db.
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          # 24 is the floor fromcubes-db declares (node:sqlite); Node-RED 5
+          # itself wants 22.9 or newer.
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test

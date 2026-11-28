@@ -1,8 +1,8 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { decodePng, toMask, downsample, traceContours, simplify, encodePng } from './png-trace.mjs';
+import { readFileSync, writeFileSync } from "node:fs";
+import { decodePng, toMask, downsample, traceContours, simplify, encodePng } from "./png-trace.mjs";
 
 // ---- trace the mark ----
-const png = decodePng(readFileSync(new URL('fromcubes-mark.png', import.meta.url)));
+const png = decodePng(readFileSync(new URL("fromcubes-mark.png", import.meta.url)));
 const mask = toMask(png);
 let minX = 1e9,
   minY = 1e9,
@@ -24,8 +24,7 @@ for (let y = 0; y < side; y++)
   for (let x = 0; x < side; x++) {
     const sx = ox + x,
       sy = oy + y;
-    crop[y * side + x] =
-      sx >= 0 && sy >= 0 && sx < png.width && sy < png.height ? mask[sy * png.width + sx] : 0;
+    crop[y * side + x] = sx >= 0 && sy >= 0 && sx < png.width && sy < png.height ? mask[sy * png.width + sx] : 0;
   }
 
 const loops0 = traceContours(downsample(crop, side, side, 192), 192, 192)
@@ -57,9 +56,7 @@ const CUBE = 39,
   CX = 21.4,
   CY = 25.75;
 const s = CUBE / Math.max(w, h);
-const cube = loops0.map((l) =>
-  l.map(([x, y]) => [CX + (x - ax - w / 2) * s, CY + (y - ay - h / 2) * s]),
-);
+const cube = loops0.map((l) => l.map(([x, y]) => [CX + (x - ax - w / 2) * s, CY + (y - ay - h / 2) * s]));
 
 // Badge: up and to the right of centre, so the pair reads on the diagonal.
 // Sized so its right edge stays inside the canvas at this x.
@@ -99,17 +96,17 @@ const badge = [
     );
   const c = ext(cube.flat());
   const b = ext(badge.flat(), SW / 2);
-  const fmt = (v) => v.map((n) => n.toFixed(1)).join(' .. ');
-  console.log('mark  x', fmt([c[0], c[2]]), ' y', fmt([c[1], c[3]]));
-  console.log('badge x', fmt([b[0], b[2]]), ' y', fmt([b[1], b[3]]));
+  const fmt = (v) => v.map((n) => n.toFixed(1)).join(" .. ");
+  console.log("mark  x", fmt([c[0], c[2]]), " y", fmt([c[1], c[3]]));
+  console.log("badge x", fmt([b[0], b[2]]), " y", fmt([b[1], b[3]]));
   console.log(
-    'free  left',
+    "free  left",
     Math.min(c[0], b[0]).toFixed(1),
-    ' right',
+    " right",
     (CW - Math.max(c[2], b[2])).toFixed(1),
-    ' top',
+    " top",
     Math.min(c[1], b[1]).toFixed(1),
-    ' bottom',
+    " bottom",
     (CH - Math.max(c[3], b[3])).toFixed(1),
   );
 }
@@ -129,16 +126,11 @@ for (let y = 0; y < H; y++) {
       const [x1, y1] = poly[i],
         [x2, y2] = poly[(i + 1) % poly.length];
       if (y1 === y2) continue;
-      if (sy >= Math.min(y1, y2) && sy < Math.max(y1, y2))
-        xs.push(x1 + ((sy - y1) / (y2 - y1)) * (x2 - x1));
+      if (sy >= Math.min(y1, y2) && sy < Math.max(y1, y2)) xs.push(x1 + ((sy - y1) / (y2 - y1)) * (x2 - x1));
     }
   xs.sort((a, b) => a - b);
   for (let i = 0; i + 1 < xs.length; i += 2)
-    for (
-      let x = Math.max(0, Math.ceil(xs[i] * S - 0.5));
-      x <= Math.min(W - 1, Math.floor(xs[i + 1] * S - 0.5));
-      x++
-    )
+    for (let x = Math.max(0, Math.ceil(xs[i] * S - 0.5)); x <= Math.min(W - 1, Math.floor(xs[i + 1] * S - 0.5)); x++)
       grid[y * W + x] = 1;
 }
 const KNOCK = SW + 3.0;
@@ -162,17 +154,15 @@ for (const poly of badge)
 // The grid above is only used to preview the result; the shipped path stays the
 // crisp original trace and the cut-out is expressed as a mask, so no edge is
 // rasterised and retraced.
-const d = cube
-  .map((l) => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z')
-  .join('');
+const d = cube.map((l) => "M" + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L") + "Z").join("");
 console.log(
-  'mark:',
+  "mark:",
   cube.length,
-  'loops,',
+  "loops,",
   cube.reduce((n, l) => n + l.length, 0),
-  'points,',
+  "points,",
   d.length,
-  'chars',
+  "chars",
 );
 
 const BADGE = `    <ellipse cx="12" cy="5" rx="9" ry="3"/>
@@ -190,23 +180,23 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${CW}" height="${CH}
        see THIRD-PARTY-NOTICES.md. -->
   <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="${CW}" height="${CH}">
     <rect width="${CW}" height="${CH}" fill="#ffffff"/>
-    ${gOpen('#000000', KNOCK)}
+    ${gOpen("#000000", KNOCK)}
 ${BADGE}
     </g>
   </mask>
   <path fill="#10181d" fill-rule="evenodd" mask="url(#fc-cut)" d="${d}"/>
-  ${gOpen('#0b6a70', SW)}
+  ${gOpen("#0b6a70", SW)}
 ${BADGE}
   </g>
 </svg>
 `;
-writeFileSync(new URL('../nodes/icons/fromcubes-db.svg', import.meta.url), svg);
-console.log('svg', svg.length, 'bytes');
+writeFileSync(new URL("../nodes/icons/fromcubes-db.svg", import.meta.url), svg);
+console.log("svg", svg.length, "bytes");
 
 // ---- preview on two very different backgrounds ----
 for (const [bg, name] of [
-  [[0xaf, 0xca, 0xd8], 'node'],
-  [[0xff, 0xff, 0xff], 'white'],
+  [[0xaf, 0xca, 0xd8], "node"],
+  [[0xff, 0xff, 0xff], "white"],
 ]) {
   const px = Buffer.alloc(W * H * 4);
   for (let i = 0; i < W * H; i++) {
@@ -271,4 +261,4 @@ for (const [bg, name] of [
     }
   writeFileSync(new URL(`preview-${name}-small.png`, import.meta.url), encodePng(sw, sh, sm));
 }
-console.log('previews written');
+console.log("previews written");

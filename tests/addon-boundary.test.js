@@ -6,12 +6,16 @@
  * export — never a deep path, never a relative path into another package,
  * never another add-on. The core never requires an add-on: it finds them
  * through RED.plugins. And each package must publish every file it loads.
+ *
+ * A standalone package (@aaqu/fromcubes-db) ships Node-RED nodes of its own and
+ * has nothing to do with the core: it must not require it, peer-depend on it,
+ * or be required by it.
  */
 
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { builtinModules } = require("module");
+const { isBuiltin } = require("module");
 
 const ROOT = path.join(__dirname, "..");
 const PACKAGES = path.join(ROOT, "packages");
@@ -21,16 +25,19 @@ const CORE_API = CORE + "/api";
 
 const readPkg = (dir) => JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
 
+const STANDALONE = ["fromcubes-db"];
+
 const addonDirs = fs
   .readdirSync(PACKAGES, { withFileTypes: true })
-  .filter((e) => e.isDirectory() && e.name !== "fromcubes-react")
+  .filter((e) => e.isDirectory() && e.name !== "fromcubes-react" && !STANDALONE.includes(e.name))
   .map((e) => path.join(PACKAGES, e.name));
+const standaloneDirs = STANDALONE.map((name) => path.join(PACKAGES, name));
 
 // Shipped source files of a package (tests and node_modules excluded).
 function sourceFiles(dir, exts = [".js"]) {
   const out = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === "node_modules" || e.name === "tests" || e.name === "tools") continue;
+    if (e.name === "node_modules" || e.name === "tests" || e.name === "tools" || e.name.startsWith(".")) continue;
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...sourceFiles(p, exts));
     else if (exts.some((x) => e.name.endsWith(x))) out.push(p);
@@ -58,7 +65,8 @@ test("the expected packages are there", () => {
     "fromcubes-auth-headers",
     "fromcubes-tailwind",
   ]);
-  for (const dir of [CORE_DIR, ...addonDirs]) {
+  expect(fs.readdirSync(PACKAGES).filter((n) => STANDALONE.includes(n))).toEqual(STANDALONE);
+  for (const dir of [CORE_DIR, ...addonDirs, ...standaloneDirs]) {
     expect(readPkg(dir).name).toBe("@aaqu/" + path.basename(dir));
   }
 });
@@ -86,7 +94,7 @@ describe.each(addonDirs.map((d) => [path.basename(d), d]))("add-on %s", (_name, 
           expect(spec, where).toBe(CORE_API);
         } else {
           const name = pkgNameOf(spec);
-          expect(builtinModules.includes(name) || deps.has(name), where).toBe(true);
+          expect(isBuiltin(spec) || deps.has(name), where).toBe(true);
         }
       }
     }
@@ -129,6 +137,48 @@ describe.each(addonDirs.map((d) => [path.basename(d), d]))("add-on %s", (_name, 
   });
 });
 
+describe.each(standaloneDirs.map((d) => [path.basename(d), d]))("standalone package %s", (_name, dir) => {
+  const pkg = readPkg(dir);
+
+  test("requires only its own files, Node built-ins or its dependencies — never the core", () => {
+    const deps = new Set(Object.keys(pkg.dependencies || {}));
+    for (const file of sourceFiles(dir)) {
+      for (const spec of requires(file)) {
+        const where = `${path.relative(ROOT, file)} requires "${spec}"`;
+        if (spec.startsWith(".")) {
+          expect(path.resolve(path.dirname(file), spec).startsWith(dir + path.sep), where).toBe(true);
+        } else {
+          const name = pkgNameOf(spec);
+          expect(isBuiltin(spec) || deps.has(name), where).toBe(true);
+        }
+      }
+    }
+  });
+
+  test("does not depend on the core in any way", () => {
+    for (const field of ["dependencies", "peerDependencies", "optionalDependencies"]) {
+      expect(pkg[field]?.[CORE], field).toBeUndefined();
+    }
+  });
+
+  test("its Node-RED node entries exist", () => {
+    const entries = Object.values(pkg["node-red"].nodes || {});
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) expect(fs.existsSync(path.join(dir, entry)), entry).toBe(true);
+  });
+
+  test("publishes every file it ships", () => {
+    const files = pkg.files;
+    const covered = (rel) => files.some((f) => rel === f || rel.startsWith(f + "/"));
+    for (const file of sourceFiles(dir, [".js", ".html", ".svg"])) {
+      expect(covered(path.relative(dir, file)), path.relative(ROOT, file)).toBe(true);
+    }
+    for (const doc of ["README.md", "LICENSE"]) {
+      expect(covered(doc) && fs.existsSync(path.join(dir, doc)), doc).toBe(true);
+    }
+  });
+});
+
 test("the core does not depend on any add-on — installing it gives the core alone", () => {
   const core = readPkg(CORE_DIR);
   const addonNames = addonDirs.map((d) => readPkg(d).name);
@@ -138,7 +188,7 @@ test("the core does not depend on any add-on — installing it gives the core al
 });
 
 test("the core never requires an add-on or reaches outside its package", () => {
-  const addonNames = new Set(addonDirs.map((d) => readPkg(d).name));
+  const addonNames = new Set([...addonDirs, ...standaloneDirs].map((d) => readPkg(d).name));
   for (const file of sourceFiles(path.join(CORE_DIR, "nodes"))) {
     for (const spec of requires(file)) {
       const where = `${path.relative(ROOT, file)} requires "${spec}"`;

@@ -1,15 +1,25 @@
-name: Integration
+name: DB integration
 
-# The real databases, in Docker, through testcontainers. Every push and pull
-# request: the contract suite is what says a query behaves the same on all seven
+# @aaqu/fromcubes-db against real databases, in Docker, through testcontainers.
+# Every push and pull request that touches the package: the contract suite is what says a query behaves the same on all seven
 # products, and a claim nobody runs before merging is not a claim.
 #
 # Runs on the self-hosted runner. Its image cache is the whole point — a warm
 # MySQL suite finishes in seconds where a cold runner spends minutes pulling.
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
+    paths:
+      - "packages/fromcubes-db/**"
+      - ".github/workflows/db-integration.yml"
+      - "vitest.config.js"
+      - "package-lock.json"
   pull_request:
+    paths:
+      - "packages/fromcubes-db/**"
+      - ".github/workflows/db-integration.yml"
+      - "vitest.config.js"
+      - "package-lock.json"
   schedule:
     - cron: '0 3 * * *'
   workflow_dispatch:
@@ -46,7 +56,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npx vitest run --project integration test/integration/${{ matrix.suite }}.test.js
+      - run: npx vitest run --project db-integration packages/fromcubes-db/tests/integration/${{ matrix.suite }}.test.js
       # Ryuk is left enabled on purpose. A cloud runner is destroyed after the
       # job and needs no reaper; this machine lives on, so a container a killed
       # job leaked has to be cleaned up by something.
