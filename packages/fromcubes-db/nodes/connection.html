@@ -137,8 +137,17 @@
         // SQLite
         sqliteFile: {
           value: "",
+          // A plain name, mirroring lib/sqlite-files.js: the file lives in
+          // <userDir>/fromcubes-db and a path is refused there anyway.
           validate: function (v) {
-            return this.dialect !== "sqlite" || (v || "").trim() !== "";
+            if (this.dialect !== "sqlite") return true;
+            const name = (v || "").trim();
+            if (name === ":memory:") return true;
+            return (
+              /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/.test(name) &&
+              name.indexOf("..") === -1 &&
+              !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name)
+            );
           },
         },
         sqliteReadOnly: { value: false },
@@ -187,6 +196,32 @@
       },
       oneditprepare: function () {
         const node = this;
+
+        // SQLite: offer the databases already in <userDir>/fromcubes-db and say
+        // where the one typed will live. Typing a new name creates it.
+        let sqliteDir = "";
+        function showSqliteTarget() {
+          const name = ($("#node-config-input-sqliteFile").val() || "").trim();
+          let text = "";
+          if (name === ":memory:") text = "In memory — gone on every redeploy and restart.";
+          else if (name && sqliteDir) {
+            const file = /\.(db|sqlite|sqlite3)$/i.test(name) ? name : name + ".db";
+            text = sqliteDir + "/" + file;
+          } else if (sqliteDir) text = "Databases live in " + sqliteDir;
+          $("#fromcubes-db-sqlite-target").text(text);
+        }
+        $.getJSON("fromcubes-db/sqlite/databases")
+          .done(function (list) {
+            sqliteDir = list.directory || "";
+            const options = $("#fromcubes-db-sqlite-list").empty();
+            (list.databases || []).forEach(function (db) {
+              const kb = Math.max(1, Math.round(db.size / 1024));
+              options.append($("<option/>", { value: db.name }).text(db.file + " — " + kb + " KB"));
+            });
+            showSqliteTarget();
+          })
+          .fail(showSqliteTarget);
+        $("#node-config-input-sqliteFile").on("input change", showSqliteTarget);
 
         fillPicker(node.dialect);
         // The list may still be in flight on the first dialog after a reload.
@@ -442,8 +477,19 @@
   <div data-dialect="sqlite" style="display: none">
     <hr />
     <div class="form-row">
-      <label for="node-config-input-sqliteFile"><i class="fa fa-file-o"></i> File</label>
-      <input type="text" id="node-config-input-sqliteFile" placeholder="/data/app.db or :memory:" />
+      <label for="node-config-input-sqliteFile"><i class="fa fa-database"></i> Database</label>
+      <input
+        type="text"
+        id="node-config-input-sqliteFile"
+        list="fromcubes-db-sqlite-list"
+        placeholder="sensors or :memory:"
+        autocomplete="off"
+      />
+      <datalist id="fromcubes-db-sqlite-list"></datalist>
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" id="fromcubes-db-sqlite-target" style="display: inline-block; max-width: 70%"></span>
     </div>
     <div class="form-row">
       <label for="node-config-input-sqliteReadOnly">&nbsp;</label>
@@ -570,8 +616,14 @@
 
   <h3>SQLite</h3>
   <dl class="message-properties">
-    <dt>File</dt>
-    <dd>Path to the database file, or <code>:memory:</code> for a throwaway one. There is no host and no login.</dd>
+    <dt>Database</dt>
+    <dd>
+      A name, not a path: <code>sensors</code> is <code>&lt;userDir&gt;/fromcubes-db/sensors.db</code>. The folder and
+      the file are created on the first query if they are missing, and the field lists the databases already there.
+      Several connections can each name their own database. Letters, digits and <code>. _ -</code>;
+      <code>.sqlite</code>/<code>.sqlite3</code> are kept, anything else gets <code>.db</code>. <code>:memory:</code>
+      is a throwaway database. There is no host and no login.
+    </dd>
     <dt>WAL journal</dt>
     <dd>Lets readers work while a writer holds the file. Off for read-only databases.</dd>
     <dt>Busy timeout</dt>

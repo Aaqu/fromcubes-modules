@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const require = createRequire(import.meta.url);
 const helper = require("node-red-node-test-helper");
@@ -14,7 +17,13 @@ helper.init(require.resolve("node-red"));
  * falls back to less than it should offer, and no other test would notice.
  */
 describe("the admin endpoints the edit dialog reads", () => {
+  let userDir;
+
   beforeAll(async () => {
+    userDir = mkdtempSync(join(tmpdir(), "fromcubes-endpoints-"));
+    mkdirSync(join(userDir, "fromcubes-db"));
+    writeFileSync(join(userDir, "fromcubes-db", "sensors.db"), "");
+    helper.settings({ userDir });
     await helper.startServer();
     await helper.load([connectionNode], []);
   });
@@ -24,6 +33,13 @@ describe("the admin endpoints the edit dialog reads", () => {
   afterAll(async () => {
     await helper.unload();
     await helper.stopServer();
+    rmSync(userDir, { recursive: true, force: true });
+  });
+
+  it("lists the SQLite databases in <userDir>/fromcubes-db", async () => {
+    const res = await helper.request().get("/fromcubes-db/sqlite/databases").expect(200);
+    expect(res.body.directory).toBe(join(userDir, "fromcubes-db"));
+    expect(res.body.databases.map((d) => d.name)).toEqual(["sensors"]);
   });
 
   it("lists every product with its engine and default port", async () => {

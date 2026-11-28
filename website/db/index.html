@@ -1178,11 +1178,20 @@ LIMIT :limit OFFSET :offset</code></pre>
             </tr>
             <tr>
               <td>SQLite</td>
-              <td>database file or <code>:memory:</code>, read only, WAL journal, foreign keys, busy timeout</td>
+              <td>database name or <code>:memory:</code>, read only, WAL journal, foreign keys, busy timeout</td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <p>
+        <strong>SQLite takes a name, not a path.</strong> <code>sensors</code> is
+        <code>&lt;userDir&gt;/fromcubes-db/sensors.db</code> — usually <code>~/.node-red/fromcubes-db/</code> — and the
+        folder and file are created on the first query. The field lists the databases already there, so each
+        connection can name its own and the same flow finds the same file however Node-RED was started. Names are
+        letters, digits and <code>. _ -</code>; a path, or a database file replaced by a link, is refused. Back up that
+        one folder and every database is in it.
+      </p>
 
       <p>
         All of them also carry pool size, connect / query / idle timeouts and a queue limit. The defaults suit a flow

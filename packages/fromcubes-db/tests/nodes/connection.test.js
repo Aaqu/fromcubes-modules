@@ -18,7 +18,12 @@ const UNREACHABLE = {
   connectTimeoutMs: 500,
 };
 
-beforeAll(() => helper.startServer());
+const USER_DIR = "/srv/node-red";
+
+beforeAll(() => {
+  helper.settings({ userDir: USER_DIR });
+  return helper.startServer();
+});
 afterAll(() => helper.stopServer());
 afterEach(() => helper.unload());
 
@@ -209,16 +214,17 @@ describe("fromcubes-db-connection — per-dialect settings", () => {
     expect(withSsl.options.ssl).toEqual({ rejectUnauthorized: true });
   });
 
-  it("configures SQLite from the file field, with no host or login", async () => {
+  it("configures SQLite from a database name, with no host or login", async () => {
     const config = await configFor({
       dialect: "sqlite",
-      sqliteFile: "/tmp/app.db",
+      sqliteFile: "app",
       sqliteReadOnly: true,
       sqliteWal: false,
       sqliteBusyTimeoutMs: 250,
     });
 
-    expect(config.file).toBe("/tmp/app.db");
+    expect(config.file).toBe(`${USER_DIR}/fromcubes-db/app.db`);
+    expect(config.directory).toBe(`${USER_DIR}/fromcubes-db`);
     expect(config.readOnly).toBe(true);
     expect(config.wal).toBe(false);
     expect(config.foreignKeys).toBe(true);

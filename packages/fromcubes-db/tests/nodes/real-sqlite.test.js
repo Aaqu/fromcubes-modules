@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,7 @@ const helper = require("node-red-node-test-helper");
 const connectionNode = require("../../nodes/connection.js");
 const queryNode = require("../../nodes/query.js");
 const { ManagedPool } = require("../../lib/pool.js");
+const { resolveDatabase } = require("../../lib/sqlite-files.js");
 
 helper.init(require.resolve("node-red"));
 
@@ -41,16 +42,19 @@ const NODES = [connectionNode, queryNode];
 let dir;
 let counter = 0;
 
-/** A fresh database file per test, so nothing carries over between them. */
+/**
+ * A fresh database per test, so nothing carries over between them. Created in
+ * <userDir>/fromcubes-db, where the connection node will look for it by name.
+ */
 async function freshDatabase() {
-  const file = join(dir, `flow-${counter++}.db`);
-  const pool = new ManagedPool({ dialect: "sqlite", file });
+  const name = `flow-${counter++}`;
+  const pool = new ManagedPool({ dialect: "sqlite", ...resolveDatabase(name, dir) });
   try {
     await pool.query(CREATE_TABLE, {});
   } finally {
     await pool.close();
   }
-  return file;
+  return name;
 }
 
 /**
@@ -58,9 +62,9 @@ async function freshDatabase() {
  * `sqliteFile`, not a driver option — because that path is what this suite is
  * here to exercise.
  */
-function flow(file, queries) {
+function flow(name, queries) {
   return [
-    { id: "c1", type: "fromcubes-db-connection", dialect: "sqlite", sqliteFile: file },
+    { id: "c1", type: "fromcubes-db-connection", dialect: "sqlite", sqliteFile: name },
     ...queries.map((query) => ({
       type: "fromcubes-db-query",
       connection: "c1",
@@ -113,6 +117,7 @@ function waitFor(predicate, timeoutMs = 5000) {
 describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "fromcubes-nodes-sqlite-"));
+    helper.settings({ userDir: dir });
     await helper.startServer();
   });
 
@@ -123,10 +128,25 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
 
   afterEach(() => helper.unload());
 
+  it("creates a named database in <userDir>/fromcubes-db, making the folder", async () => {
+    await helper.load(NODES, flow("fresh", [{ id: "q", sql: "CREATE TABLE t (x INTEGER)" }]));
+    const out = helper.getNode("out");
+    const got = new Promise((resolve) => out.on("input", resolve));
+    helper.getNode("q").receive({ payload: null });
+    await got;
+    expect(existsSync(join(dir, "fromcubes-db", "fresh.db"))).toBe(true);
+  });
+
+  it("refuses a path where a database name belongs", async () => {
+    await helper.load(NODES, flow("../outside", []));
+    expect(helper.getNode("c1").pool).toBeUndefined();
+    expect(existsSync(join(dir, "outside.db"))).toBe(false);
+  });
+
   it("writes a row and reads it back", async () => {
-    const file = await freshDatabase();
+    const db = await freshDatabase();
     await helper.load(NODES, [
-      ...flow(file, [
+      ...flow(db, [
         { id: "ins", ...INSERT },
         {
           id: "sel",
@@ -150,11 +170,11 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
   });
 
   it("stores a hostile value as text and keeps the table", async () => {
-    const file = await freshDatabase();
+    const db = await freshDatabase();
     const payload = "'; DROP TABLE users; --";
     await helper.load(
       NODES,
-      flow(file, [
+      flow(db, [
         { id: "ins", ...INSERT },
         { id: "all", sql: "SELECT name FROM users", params: [] },
       ]),
@@ -173,10 +193,10 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
   });
 
   it("passes on the key SQLite generated, and nothing on an UPDATE", async () => {
-    const file = await freshDatabase();
+    const db = await freshDatabase();
     await helper.load(
       NODES,
-      flow(file, [
+      flow(db, [
         { id: "ins", ...INSERT, output: "count" },
         {
           id: "upd",
@@ -207,8 +227,8 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
   });
 
   it("reports a database error instead of sending a message", async () => {
-    const file = await freshDatabase();
-    await helper.load(NODES, flow(file, [{ id: "bad", sql: "SELECT * FROM nosuchtable" }]));
+    const db = await freshDatabase();
+    await helper.load(NODES, flow(db, [{ id: "bad", sql: "SELECT * FROM nosuchtable" }]));
     const bad = helper.getNode("bad");
     const errors = captureErrors(bad);
 
@@ -223,10 +243,10 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
     // SQLite accepts VARCHAR(5) and then stores anything at all in it. The
     // check a flow gets here is ours, and it is the same one the same flow
     // would get on PostgreSQL — which is the point of declaring the type.
-    const file = await freshDatabase();
+    const db = await freshDatabase();
     await helper.load(
       NODES,
-      flow(file, [
+      flow(db, [
         {
           id: "ins",
           sql: "INSERT INTO users (name) VALUES (:name)",
@@ -254,12 +274,12 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
   });
 
   it("keeps working across redeploys, holding one pool per deploy", async () => {
-    const file = await freshDatabase();
+    const db = await freshDatabase();
 
     for (let i = 0; i < 5; i++) {
       await helper.load(
         NODES,
-        flow(file, [
+        flow(db, [
           { id: "ins", ...INSERT },
           { id: "all", sql: "SELECT name FROM users", params: [] },
         ]),

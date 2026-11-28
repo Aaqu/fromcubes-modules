@@ -137,6 +137,15 @@ name: MySQL's prepared statements keep the parameter type of the column they
 were first prepared against, so reusing one name across types gives false
 failures.
 
+**A SQLite connection names a database, never a path.** `lib/sqlite-files.js`
+turns `sensors` into `<userDir>/fromcubes-db/sensors.db`, creates the folder
+(0700) on first use, refuses anything that is not a plain name and a database
+file that is a link. `sqliteFile` is still the saved field's key — renaming it
+would break saved flows — but it holds a name. The adapter's `file` stays a
+plain path for library use; only the node goes through the name. The dialog's
+picker reads `GET fromcubes-db/sqlite/databases`; keep its name regex in step
+with `NAME` in `lib/sqlite-files.js`.
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.

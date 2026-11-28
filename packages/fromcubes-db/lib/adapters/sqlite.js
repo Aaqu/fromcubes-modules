@@ -11,6 +11,7 @@ const {
 } = require("../errors");
 
 const { Bound } = require("../bound");
+const { prepareDatabase } = require("../sqlite-files");
 
 const DIALECT = "sqlite";
 
@@ -57,6 +58,9 @@ async function createPool(config) {
   if (!file) {
     throw new ConnectionError("SQLite needs a database file (or :memory:)", { dialect: DIALECT });
   }
+  // From a connection node: create <userDir>/fromcubes-db if it is missing,
+  // and refuse a database that has been replaced by a link.
+  if (config.directory) prepareDatabase({ file, directory: config.directory });
 
   const db = new DatabaseSync(file, {
     readOnly: config.readOnly === true,

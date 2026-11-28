@@ -188,29 +188,61 @@ describe("FIELDS", () => {
 });
 
 describe("driverConfigFor — SQLite", () => {
-  it("takes the file path and turns the switches on by default", () => {
-    const c = driverConfigFor("sqlite", { sqliteFile: "/data/app.db" });
-    expect(c.file).toBe("/data/app.db");
+  const ctx = { userDir: "/srv/node-red" };
+  const lite = (config) => driverConfigFor("sqlite", config, undefined, ctx);
+
+  it("puts a named database in <userDir>/fromcubes-db and turns the switches on by default", () => {
+    const c = lite({ sqliteFile: "app" });
+    expect(c.file).toBe("/srv/node-red/fromcubes-db/app.db");
+    expect(c.directory).toBe("/srv/node-red/fromcubes-db");
     expect(c.readOnly).toBe(false);
     expect(c.wal).toBe(true);
     expect(c.foreignKeys).toBe(true);
     expect(c.busyTimeoutMs).toBe(5000);
   });
 
-  it("accepts :memory:", () => {
-    expect(driverConfigFor("sqlite", { sqliteFile: ":memory:" }).file).toBe(":memory:");
+  it("keeps an extension it knows, and adds .db otherwise", () => {
+    expect(lite({ sqliteFile: "logs.sqlite" }).file).toBe("/srv/node-red/fromcubes-db/logs.sqlite");
+    expect(lite({ sqliteFile: "v1.2" }).file).toBe("/srv/node-red/fromcubes-db/v1.2.db");
+  });
+
+  it("accepts :memory:, which needs no folder", () => {
+    expect(lite({ sqliteFile: ":memory:" })).toMatchObject({ file: ":memory:", directory: undefined });
   });
 
   it("falls back to the database field", () => {
-    expect(driverConfigFor("sqlite", { database: "/data/app.db" }).file).toBe("/data/app.db");
+    expect(lite({ database: "app" }).file).toBe("/srv/node-red/fromcubes-db/app.db");
   });
 
-  it("needs a file", () => {
-    expect(() => driverConfigFor("sqlite", {})).toThrow(/needs a database file/);
+  it("needs a name", () => {
+    expect(() => lite({})).toThrow(/needs a database name/);
+  });
+
+  it("refuses anything that is not a plain name", () => {
+    for (const name of [
+      "/data/app.db",
+      "../app",
+      "sub/app",
+      "sub\\app",
+      ".hidden",
+      "a..b",
+      "app.",
+      "con",
+      "NUL.db",
+      "C:app",
+      "a b",
+      "x".repeat(101),
+    ]) {
+      expect(() => lite({ sqliteFile: name }), name).toThrow(ParameterError);
+    }
+  });
+
+  it("needs to know Node-RED's userDir", () => {
+    expect(() => driverConfigFor("sqlite", { sqliteFile: "app" })).toThrow(/userDir/);
   });
 
   it("honours the switches when turned off", () => {
-    const c = driverConfigFor("sqlite", {
+    const c = lite({
       sqliteFile: "x.db",
       sqliteReadOnly: true,
       sqliteWal: false,

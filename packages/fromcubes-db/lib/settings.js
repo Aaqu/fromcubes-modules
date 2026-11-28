@@ -1,5 +1,6 @@
 "use strict";
 
+const { resolveDatabase } = require("./sqlite-files");
 const { ParameterError } = require("./errors");
 const { byDatabase } = require("./sql/dialect");
 
@@ -78,7 +79,7 @@ const FIELDS = {
       label: "Database file",
       type: "text",
       default: "",
-      placeholder: "/data/app.db or :memory:",
+      placeholder: "sensors or :memory:",
     },
     { key: "sqliteReadOnly", label: "Read only", type: "checkbox", default: false },
     { key: "sqliteWal", label: "WAL journal", type: "checkbox", default: true },
@@ -211,16 +212,22 @@ function oracle(config) {
   return { connectString: `${host}:${port}${separator}${identifier}` };
 }
 
-function sqlite(config) {
-  const file = text(config.sqliteFile) || text(config.database);
-  if (!file) {
-    throw new ParameterError("SQLite needs a database file (or :memory:)", { dialect: "sqlite" });
+/**
+ * The dialog names a database, not a file: `sensors` is
+ * `<userDir>/fromcubes-db/sensors.db` (see lib/sqlite-files.js).
+ */
+function sqlite(config, context = {}) {
+  const name = text(config.sqliteFile) || text(config.database);
+  if (!name) {
+    throw new ParameterError("SQLite needs a database name (or :memory:)", { dialect: "sqlite" });
   }
+  const { file, directory } = resolveDatabase(name, context.userDir);
 
   const busy = Number(config.sqliteBusyTimeoutMs);
 
   return {
     file,
+    directory,
     readOnly: truthy(config.sqliteReadOnly),
     // The checkboxes default to on, so only an explicit false turns them off.
     wal: config.sqliteWal !== false && config.sqliteWal !== "false",
@@ -242,12 +249,13 @@ const BUILDERS = { postgres, mysql, mssql, oracle, sqlite };
  * @param {string} dialect
  * @param {Record<string, unknown>} config  the node's configuration
  * @param {Record<string, unknown>} [advanced]  parsed Advanced JSON
+ * @param {{ userDir?: string }} [context]  where Node-RED keeps its files (SQLite)
  */
-function driverConfigFor(dialect, config, advanced) {
+function driverConfigFor(dialect, config, advanced, context = {}) {
   const build = byDatabase(BUILDERS, dialect);
   if (!build) throw new ParameterError(`Unknown dialect: ${dialect}`);
 
-  const base = build(config);
+  const base = build(config, context);
   if (!advanced || Object.keys(advanced).length === 0) return base;
 
   // Advanced JSON *is* driver configuration — the same shape each driver's own

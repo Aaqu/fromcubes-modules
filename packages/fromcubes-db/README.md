@@ -215,7 +215,17 @@ expecting you to know each driver's config shape.
 | MySQL      | SSL, verify certificate, charset, timezone                                   |
 | SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
 | Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
-| SQLite     | database file (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |
+| SQLite     | database name (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |
+
+### SQLite databases
+
+A SQLite connection names a database, not a file: `sensors` is
+`<userDir>/fromcubes-db/sensors.db` (usually `~/.node-red/fromcubes-db/`). The folder and the file
+are created on the first query, and the dialog lists the databases already there, so several
+connections can each use their own. Names are letters, digits and `. _ -`; `.sqlite` and
+`.sqlite3` are kept, anything else gets `.db`. A path is refused, as is a database file replaced by
+a link — nothing a connection names can be outside that folder. Back up the folder, back up every
+database. Used as a library (below), `file` is still a plain path of your choosing.
 
 ### User and password
 

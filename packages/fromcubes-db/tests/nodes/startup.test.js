@@ -47,7 +47,7 @@ function connections() {
       oraMode: "easy",
       oraIdentifier: "service",
     },
-    { id: "lite", dialect: "sqlite", sqliteFile: join(dir, "startup.db") },
+    { id: "lite", dialect: "sqlite", sqliteFile: "startup" },
   ].map((connection) => ({ type: "fromcubes-db-connection", ...connection }));
 }
 
@@ -85,6 +85,7 @@ function waitFor(predicate, timeoutMs = 15_000) {
 describe("starting Node-RED with a flow full of database nodes", () => {
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "fromcubes-startup-"));
+    helper.settings({ userDir: dir });
     await helper.startServer();
   });
 

@@ -4,6 +4,7 @@ const { ManagedPool } = require("../lib/pool");
 const { isProduct, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { typesFor } = require("../lib/sql/types");
 const { driverConfigFor } = require("../lib/settings");
+const { listDatabases } = require("../lib/sqlite-files");
 
 module.exports = function (RED) {
   // The edit dialog builds its database picker from this rather than carrying
@@ -45,6 +46,18 @@ module.exports = function (RED) {
     );
   });
 
+  // The SQLite databases already in <userDir>/fromcubes-db, for the dialog's
+  // picker. Names and sizes only — never a file's contents, never a path
+  // outside that folder.
+  RED.httpAdmin.get("/fromcubes-db/sqlite/databases", RED.auth.needsPermission("nodes.read"), function (req, res) {
+    try {
+      res.json(listDatabases(RED.settings.userDir));
+    } catch (err) {
+      RED.log.warn(`fromcubes-db: cannot list SQLite databases: ${err.message}`);
+      res.status(500).json({ error: "Cannot list SQLite databases" });
+    }
+  });
+
   /**
    * Holds one connection pool shared by every query node that points at it.
    * The pool itself connects lazily, so an unused connection costs nothing.
@@ -75,7 +88,7 @@ module.exports = function (RED) {
     // Advanced JSON is merged on top for anything no field covers.
     let driverConfig;
     try {
-      driverConfig = driverConfigFor(config.dialect, config, advanced);
+      driverConfig = driverConfigFor(config.dialect, config, advanced, { userDir: RED.settings.userDir });
     } catch (err) {
       node.error(err.message);
       return;
