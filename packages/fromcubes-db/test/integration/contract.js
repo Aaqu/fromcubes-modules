@@ -1,0 +1,548 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { ManagedPool } = require('../../lib/pool.js');
+const { DbError, UniqueViolationError, PoolClosedError } = require('../../lib/errors.js');
+const { typesFor } = require('../../lib/sql/types.js');
+
+/**
+ * Reads a column whatever case the server reported it in. A key lookup rather
+ * than `row.a ?? row.A`, which would skip over a genuine null.
+ */
+function col(row, name) {
+  if (Object.prototype.hasOwnProperty.call(row, name)) return row[name];
+  const upper = name.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(row, upper)) return row[upper];
+  throw new Error(`No column ${name} in row: ${JSON.stringify(row)}`);
+}
+
+/**
+ * One suite, run against every database. Whatever differs here is a real
+ * portability bug in an adapter, not a quirk to work around in a flow.
+ *
+ * @param {object} spec
+ * @param {string} spec.dialect
+ * @param {() => Promise<object>} spec.start  boots the container, returns pool config
+ * @param {() => Promise<void>} spec.stop
+ * @param {string} spec.createTable
+ * @param {string} spec.dropTable
+ * @param {boolean} [spec.reportsInsertId]  true for the drivers that hand back
+ *   a generated key at all — mysql2 and node:sqlite. Everywhere else the field
+ *   must simply be absent.
+ * @param {string} spec.createTypes  a `misc` table: label, n_val, dec_val,
+ *   ts_val, bin_val. The column types are the product's own; the values that go
+ *   in and come out are not allowed to differ.
+ * @param {string} spec.dropTypes
+ * @param {boolean} [spec.emptyStringIsNull]  Oracle stores '' as NULL. Nothing
+ *   we can fix, so it is pinned here rather than discovered in a flow.
+ */
+export function runContract(spec) {
+  // spec.name lets a product that reuses a dialect (MariaDB on mysql,
+  // CockroachDB on postgres) show up under its own name.
+  describe(`contract: ${spec.name || spec.dialect}`, () => {
+    /** @type {InstanceType<typeof ManagedPool>} */
+    let pool;
+
+    beforeAll(async () => {
+      const config = await spec.start();
+      pool = new ManagedPool({ dialect: spec.dialect, ...config });
+      await pool.query(spec.dropTable, {}).catch(() => {});
+      await pool.query(spec.createTable, {});
+      await pool.query(spec.dropTypes, {}).catch(() => {});
+      await pool.query(spec.createTypes, {});
+    });
+
+    afterAll(async () => {
+      if (pool) await pool.close();
+      await spec.stop();
+    });
+
+    const insert = 'INSERT INTO users (name, full_name, age) VALUES (:name, :full, :age)';
+    const clear = 'DELETE FROM users';
+
+    it('round-trips a row', async () => {
+      await pool.query(clear, {});
+      const written = await pool.query(insert, { name: 'ann', full: 'Ann Lee', age: 30 });
+      expect(written.rowCount).toBe(1);
+
+      const read = await pool.query('SELECT name, age FROM users WHERE name = :name', {
+        name: 'ann',
+      });
+      expect(read.rows).toHaveLength(1);
+      expect(col(read.rows[0], 'name')).toBe('ann');
+      expect(Number(col(read.rows[0], 'age'))).toBe(30);
+    });
+
+    it('stores a SQL injection payload as plain text and keeps the table', async () => {
+      await pool.query(clear, {});
+      const payload = "'; DROP TABLE users; --";
+
+      await pool.query(insert, { name: payload, full: payload, age: 1 });
+
+      const read = await pool.query('SELECT name FROM users WHERE name = :name', {
+        name: payload,
+      });
+      expect(read.rows).toHaveLength(1);
+      expect(col(read.rows[0], 'name')).toBe(payload);
+
+      // The table is still there — the payload never reached the parser.
+      const all = await pool.query('SELECT name FROM users', {});
+      expect(all.rows).toHaveLength(1);
+    });
+
+    it('binds a UNION injection attempt as a value', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'ann', full: 'Ann', age: 30 });
+
+      const read = await pool.query('SELECT name FROM users WHERE name = :name', {
+        name: "x' OR '1'='1",
+      });
+      expect(read.rows).toHaveLength(0);
+    });
+
+    it('expands a spread list', async () => {
+      await pool.query(clear, {});
+      for (const name of ['a', 'b', 'c']) {
+        await pool.query(insert, { name, full: name, age: 1 });
+      }
+
+      const read = await pool.query('SELECT name FROM users WHERE name IN (:...names)', {
+        names: ['a', 'c'],
+      });
+      expect(read.rows).toHaveLength(2);
+    });
+
+    it('matches nothing for an empty spread list', async () => {
+      const read = await pool.query('SELECT name FROM users WHERE name IN (:...names)', {
+        names: [],
+      });
+      expect(read.rows).toHaveLength(0);
+    });
+
+    it('reuses a repeated placeholder', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'dup', full: 'dup', age: 5 });
+
+      const read = await pool.query(
+        'SELECT name FROM users WHERE name = :name OR full_name = :name',
+        { name: 'dup' },
+      );
+      expect(read.rows).toHaveLength(1);
+    });
+
+    it('binds null', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'nullish', full: null, age: null });
+
+      const read = await pool.query('SELECT full_name, age FROM users WHERE name = :name', {
+        name: 'nullish',
+      });
+      const row = read.rows[0];
+      expect(col(row, 'full_name')).toBeNull();
+      expect(col(row, 'age')).toBeNull();
+    });
+
+    it('round-trips unicode', async () => {
+      await pool.query(clear, {});
+      const text = 'żółć — 漢字 — 🙈';
+      await pool.query(insert, { name: text, full: text, age: 1 });
+
+      const read = await pool.query('SELECT name FROM users WHERE name = :name', { name: text });
+      expect(col(read.rows[0], 'name')).toBe(text);
+    });
+
+    it('reports rows affected by UPDATE and DELETE', async () => {
+      await pool.query(clear, {});
+      for (const name of ['x', 'y']) {
+        await pool.query(insert, { name, full: name, age: 1 });
+      }
+
+      const updated = await pool.query('UPDATE users SET age = :age WHERE age = :old', {
+        age: 2,
+        old: 1,
+      });
+      expect(updated.rowCount).toBe(2);
+
+      const deleted = await pool.query('DELETE FROM users WHERE age = :age', { age: 2 });
+      expect(deleted.rowCount).toBe(2);
+    });
+
+    it('reports a generated key only for a statement that inserts', async () => {
+      await pool.query(clear, {});
+      const inserted = await pool.query(insert, { name: 'keyed', full: 'keyed', age: 1 });
+
+      const read = await pool.query('SELECT id FROM users WHERE name = :name', { name: 'keyed' });
+      const id = Number(col(read.rows[0], 'id'));
+
+      if (spec.reportsInsertId) {
+        // The key of the row this very statement wrote, not merely some number.
+        expect(Number(inserted.insertId)).toBe(id);
+      } else {
+        expect(inserted.insertId).toBeUndefined();
+      }
+
+      // What the adapters filter: MySQL answers 0 for an UPDATE, and SQLite
+      // keeps reporting the id from the INSERT above. A plausible wrong number
+      // is worse than no number, so the field has to be gone entirely.
+      const updated = await pool.query('UPDATE users SET age = :age WHERE name = :name', {
+        age: 2,
+        name: 'keyed',
+      });
+      expect(updated.rowCount).toBe(1);
+      expect(updated.insertId).toBeUndefined();
+
+      const selected = await pool.query('SELECT name FROM users', {});
+      expect(selected.insertId).toBeUndefined();
+
+      const deleted = await pool.query('DELETE FROM users WHERE name = :name', { name: 'keyed' });
+      expect(deleted.rowCount).toBe(1);
+      expect(deleted.insertId).toBeUndefined();
+    });
+
+    it('maps a unique violation to one error type', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'once', full: 'once', age: 1 });
+
+      await expect(
+        pool.query(insert, { name: 'once', full: 'once', age: 2 }),
+      ).rejects.toBeInstanceOf(UniqueViolationError);
+    });
+
+    it('serves concurrent queries from a bounded pool', async () => {
+      await pool.query(clear, {});
+      const names = Array.from({ length: 40 }, (_, i) => `bulk${i}`);
+
+      await Promise.all(names.map((name) => pool.query(insert, { name, full: name, age: 1 })));
+
+      const read = await pool.query('SELECT name FROM users', {});
+      expect(read.rows).toHaveLength(40);
+    });
+
+    it('binds a LIKE pattern as a value', async () => {
+      await pool.query(clear, {});
+      for (const name of ['ann', 'bob']) {
+        await pool.query(insert, { name, full: name, age: 1 });
+      }
+
+      const read = await pool.query('SELECT name FROM users WHERE name LIKE :pattern', {
+        pattern: '%nn%',
+      });
+      expect(read.rows).toHaveLength(1);
+      expect(col(read.rows[0], 'name')).toBe('ann');
+    });
+
+    it('treats a wildcard inside a value as text under =', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: '%', full: '%', age: 1 });
+      await pool.query(insert, { name: 'ann', full: 'ann', age: 1 });
+
+      const read = await pool.query('SELECT name FROM users WHERE name = :name', { name: '%' });
+      expect(read.rows).toHaveLength(1);
+      expect(col(read.rows[0], 'name')).toBe('%');
+    });
+
+    it('expands a wide spread list', async () => {
+      await pool.query(clear, {});
+      const names = Array.from({ length: 200 }, (_, i) => `n${i}`);
+      for (const name of names) await pool.query(insert, { name, full: name, age: 1 });
+
+      // 200 placeholders in one IN list: under Oracle's 1000-element limit and
+      // SQL Server's 2100 parameters, which is the point of choosing 200.
+      const read = await pool.query('SELECT name FROM users WHERE name IN (:...names)', { names });
+      expect(read.rows).toHaveLength(200);
+    });
+
+    it('keeps an empty string distinct from null — except on Oracle', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'empty', full: '', age: 1 });
+
+      const read = await pool.query('SELECT full_name FROM users WHERE name = :name', {
+        name: 'empty',
+      });
+      const value = col(read.rows[0], 'full_name');
+
+      if (spec.emptyStringIsNull) expect(value).toBeNull();
+      else expect(value).toBe('');
+    });
+
+    it('binds integer bounds and zero', async () => {
+      await pool.query(clear, {});
+      const cases = [
+        ['zero', 0],
+        ['low', -2147483648],
+        ['high', 2147483647],
+      ];
+      for (const [name, age] of cases) await pool.query(insert, { name, full: name, age });
+
+      for (const [name, age] of cases) {
+        const read = await pool.query('SELECT age FROM users WHERE name = :name', { name });
+        expect(Number(col(read.rows[0], 'age'))).toBe(age);
+      }
+    });
+
+    describe('value types', () => {
+      const insertMisc = `INSERT INTO misc (label, t_val, n_val, dec_val, ts_val, bin_val, b_val)
+        VALUES (:label, :t, :n, :dec, :ts, :bin, :b)`;
+      const clearMisc = 'DELETE FROM misc';
+      const when = new Date('2026-08-04T10:00:00.000Z');
+      const bytes = Buffer.from([0, 1, 2, 127, 128, 254, 255, 65]);
+      const defaults = { t: 'x', n: 1, dec: 1, ts: when, bin: bytes, b: false };
+
+      /** Drivers report a timestamp as a Date; node:sqlite as the ISO text it stored. */
+      function epochOf(value) {
+        return value instanceof Date ? value.getTime() : new Date(String(value)).getTime();
+      }
+
+      it('round-trips a long multi-byte string', async () => {
+        await pool.query(clearMisc, {});
+        // 800 characters, 1500 bytes in UTF-8 — inside Oracle's 4000-byte
+        // VARCHAR2 and well past anything a VARCHAR(200) column would take.
+        const long = 'ą'.repeat(300) + 'x'.repeat(300) + '漢'.repeat(200);
+
+        await pool.query(insertMisc, { ...defaults, label: 'long', t: long });
+        const read = await pool.query('SELECT t_val FROM misc WHERE label = :label', {
+          label: 'long',
+        });
+
+        expect(col(read.rows[0], 't_val')).toBe(long);
+      });
+
+      it('round-trips a Date without shifting it', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'ts' });
+
+        const read = await pool.query('SELECT ts_val FROM misc WHERE label = :label', {
+          label: 'ts',
+        });
+        expect(epochOf(col(read.rows[0], 'ts_val'))).toBe(when.getTime());
+      });
+
+      it('round-trips binary data byte for byte', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'bin' });
+
+        const read = await pool.query('SELECT bin_val FROM misc WHERE label = :label', {
+          label: 'bin',
+        });
+        const value = col(read.rows[0], 'bin_val');
+        expect(Buffer.from(value).equals(bytes)).toBe(true);
+      });
+
+      it('round-trips a decimal, whatever type the driver reports it as', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'dec', dec: 1234.56 });
+
+        const read = await pool.query('SELECT dec_val FROM misc WHERE label = :label', {
+          label: 'dec',
+        });
+        // pg and mysql2 hand back a string for exact numerics so no precision is
+        // lost on the way. Number() is the flow's problem, not a bug here.
+        expect(Number(col(read.rows[0], 'dec_val'))).toBe(1234.56);
+      });
+
+      it('round-trips a boolean, however the product spells one', async () => {
+        await pool.query(clearMisc, {});
+        await pool.query(insertMisc, { ...defaults, label: 'yes', b: true });
+        await pool.query(insertMisc, { ...defaults, label: 'no', b: false });
+
+        const read = await pool.query(
+          'SELECT label, b_val FROM misc WHERE label IN (:...labels) ORDER BY label',
+          { labels: ['no', 'yes'] },
+        );
+        // BOOLEAN on Postgres, BIT on SQL Server, a small number everywhere
+        // else — the truth of it has to survive whichever it is.
+        expect(Boolean(col(read.rows[0], 'b_val'))).toBe(false);
+        expect(Boolean(col(read.rows[1], 'b_val'))).toBe(true);
+      });
+    });
+
+    describe('the column type catalogue', () => {
+      // lib/sql/types.js is written from documentation, and documentation is
+      // not the server. Every type it offers gets a column of its own here, so
+      // a name that does not exist fails as a test rather than as an error in
+      // somebody's flow.
+      const types = typesFor(spec.dialect);
+
+      // Types the server we test against does not have yet. Each one is real,
+      // just newer than the container, so it stays in the catalogue.
+      const NEWER_THAN_THE_CONTAINER = {
+        mssql: ['json', 'vector'], // SQL Server 2025; the container is 2022
+      };
+      const skipped = NEWER_THAN_THE_CONTAINER[spec.dialect] || [];
+
+      // MySQL's ENUM and SET are the only types whose declaration needs more
+      // than a size.
+      const DECLARATION = {
+        mysql: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+        mariadb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+      };
+
+      function declarationFor(name) {
+        const override = (DECLARATION[spec.dialect] || {})[name];
+        if (override) return override;
+        const type = types[name];
+        if (type.args === 'length') return `${name}(10)`;
+        // Fractional-second precision is written inside the name on some
+        // products (`time(3) with time zone`), so the bare type is the only
+        // spelling that is portable — and precision is not what is under test.
+        if (type.args === 'precision' && type.category === 'number') {
+          return type.maxScale === undefined ? `${name}(10)` : `${name}(10,2)`;
+        }
+        return name;
+      }
+
+      const names = Object.keys(types).filter((name) => !skipped.includes(name));
+
+      it(`names ${names.length} types the server accepts`, async () => {
+        const rejected = [];
+        for (const name of names) {
+          const table = `types_probe_${name.replace(/[^a-z0-9]/g, '_')}`;
+          await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+          try {
+            await pool.query(`CREATE TABLE ${table} (c ${declarationFor(name)})`, {});
+          } catch (err) {
+            rejected.push(`${name}: ${err.message}`);
+          } finally {
+            await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+          }
+        }
+        expect(rejected).toEqual([]);
+      });
+
+      if (skipped.length) {
+        it.skip(`skips ${skipped.join(', ')} — newer than the container`, () => {});
+      }
+
+      if (spec.measureUndocumentedLimits) {
+        // CockroachDB documents no maximum for STRING(n) or DECIMAL(p), so the
+        // catalogue carries none. Rather than guess one, ask the server: if a
+        // limit does exist, this is where it gets found, and the catalogue can
+        // then record it as measured.
+        async function largestAccepted(declaration, hi) {
+          let low = 1;
+          let high = hi;
+          const accepts = async (n) => {
+            const table = 'types_limit_probe';
+            await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+            try {
+              await pool.query(`CREATE TABLE ${table} (c ${declaration(n)})`, {});
+              return true;
+            } catch {
+              return false;
+            } finally {
+              await pool.query(`DROP TABLE ${table}`, {}).catch(() => {});
+            }
+          };
+          if (await accepts(high)) return high;
+          while (low < high) {
+            const mid = Math.floor((low + high + 1) / 2);
+            if (await accepts(mid)) low = mid;
+            else high = mid - 1;
+          }
+          return low;
+        }
+
+        it('measures the limits nobody documented', async () => {
+          const string = await largestAccepted((n) => `STRING(${n})`, 2 ** 31 - 1);
+          const decimal = await largestAccepted((n) => `DECIMAL(${n})`, 2 ** 31 - 1);
+          console.log(
+            `measured on ${spec.name}: STRING(n) up to ${string}, DECIMAL(p) up to ${decimal}`,
+          );
+
+          // The catalogue may only claim a limit it can back up with this.
+          if (types.varchar.maxLength !== undefined) expect(types.varchar.maxLength).toBe(string);
+          if (types.decimal.maxPrecision !== undefined)
+            expect(types.decimal.maxPrecision).toBe(decimal);
+          expect(string).toBeGreaterThan(0);
+          expect(decimal).toBeGreaterThan(0);
+        }, 120_000);
+
+        it('asks the server where INT8 really stops', async () => {
+          // The reference gives a symmetric range, one short of a Go int64 at
+          // the bottom, and the catalogue follows it. Whether the server agrees
+          // is not something documentation can settle.
+          await pool.query('DROP TABLE int8_edge', {}).catch(() => {});
+          await pool.query('CREATE TABLE int8_edge (v INT8)', {});
+          try {
+            const accepted = await pool
+              .query('INSERT INTO int8_edge (v) VALUES (:v)', { v: '-9223372036854775808' })
+              .then(() => true)
+              .catch(() => false);
+
+            expect(types.int8.min).toBe(accepted ? -9223372036854775808n : -9223372036854775807n);
+          } finally {
+            await pool.query('DROP TABLE int8_edge', {}).catch(() => {});
+          }
+        });
+      }
+    });
+
+    it('commits each statement on its own — no transaction spans two queries', async () => {
+      await pool.query(clear, {});
+      await pool.query(insert, { name: 'committed', full: 'committed', age: 1 });
+
+      // A second pool is a second connection: it can only see what was committed.
+      const other = new ManagedPool({
+        dialect: spec.dialect,
+        ...(await spec.start()),
+        poolMax: 2,
+      });
+      try {
+        const read = await other.query('SELECT name FROM users WHERE name = :name', {
+          name: 'committed',
+        });
+        expect(read.rows).toHaveLength(1);
+      } finally {
+        await other.close();
+      }
+    });
+
+    it('stays usable after a statement the server rejects', async () => {
+      await expect(pool.query('SELECT * FROM no_such_table_here', {})).rejects.toBeInstanceOf(
+        DbError,
+      );
+
+      const read = await pool.query('SELECT name FROM users', {});
+      expect(Array.isArray(read.rows)).toBe(true);
+    });
+
+    it('binds undefined as null only when the connection says so', async () => {
+      await pool.query(clear, {});
+      await expect(
+        pool.query(insert, { name: 'u', full: undefined, age: 1 }),
+      ).rejects.toBeInstanceOf(DbError);
+
+      const lenient = new ManagedPool({
+        dialect: spec.dialect,
+        ...(await spec.start()),
+        poolMax: 2,
+        undefinedAsNull: true,
+      });
+      try {
+        await lenient.query(insert, { name: 'u', full: undefined, age: 1 });
+        const read = await lenient.query('SELECT full_name FROM users WHERE name = :name', {
+          name: 'u',
+        });
+        expect(col(read.rows[0], 'full_name')).toBeNull();
+      } finally {
+        await lenient.close();
+      }
+    });
+
+    it('closes without leaking sessions and refuses further work', async () => {
+      const throwaway = new ManagedPool({
+        dialect: spec.dialect,
+        ...(await spec.start()),
+        poolMax: 3,
+      });
+      await throwaway.query('SELECT name FROM users', {});
+      await throwaway.close();
+
+      expect(throwaway.state).toBe('closed');
+      await expect(throwaway.query('SELECT name FROM users', {})).rejects.toBeInstanceOf(
+        PoolClosedError,
+      );
+    });
+  });
+}

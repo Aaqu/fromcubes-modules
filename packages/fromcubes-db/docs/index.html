@@ -1,0 +1,1472 @@
+<!-- Without these the page is UTF-8 that nobody was told about: opened from
+     disk, or served without a charset, the em dashes and quotes turn into â€".
+     Both must stay inside the first kilobyte to count. -->
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>@aaqu/fromcubes-portal-db — user guide</title>
+
+<style>
+  :root {
+    color-scheme: light dark;
+
+    --paper: #f6f9fa;
+    --panel: #ffffff;
+    --sunk: #eef3f5;
+    --ink: #10181d;
+    --ink-soft: #48595f;
+    --ink-faint: #74868c;
+    --rule: #d9e3e6;
+    --accent: #0b6a70;
+    --accent-soft: #e2f0f0;
+    --danger: #a8322d;
+    --danger-soft: #f8e9e7;
+    --good: #2f6b47;
+
+    --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+    --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+    --measure: 68ch;
+    --rail: 236px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0c1316;
+      --panel: #121b1f;
+      --sunk: #162126;
+      --ink: #e6eef0;
+      --ink-soft: #a3b4b9;
+      --ink-faint: #7b8c92;
+      --rule: #24343a;
+      --accent: #58c3c6;
+      --accent-soft: #102c2e;
+      --danger: #e8837c;
+      --danger-soft: #2d1917;
+      --good: #7cc79b;
+    }
+  }
+
+  :root[data-theme='dark'] {
+    --paper: #0c1316;
+    --panel: #121b1f;
+    --sunk: #162126;
+    --ink: #e6eef0;
+    --ink-soft: #a3b4b9;
+    --ink-faint: #7b8c92;
+    --rule: #24343a;
+    --accent: #58c3c6;
+    --accent-soft: #102c2e;
+    --danger: #e8837c;
+    --danger-soft: #2d1917;
+    --good: #7cc79b;
+  }
+
+  :root[data-theme='light'] {
+    --paper: #f6f9fa;
+    --panel: #ffffff;
+    --sunk: #eef3f5;
+    --ink: #10181d;
+    --ink-soft: #48595f;
+    --ink-faint: #74868c;
+    --rule: #d9e3e6;
+    --accent: #0b6a70;
+    --accent-soft: #e2f0f0;
+    --danger: #a8322d;
+    --danger-soft: #f8e9e7;
+    --good: #2f6b47;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .shell {
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    gap: 48px;
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 0 32px 96px;
+  }
+
+  .rail {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    max-height: 100vh;
+    overflow-y: auto;
+    padding: 40px 0;
+  }
+
+  .rail-mark {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin-bottom: 16px;
+  }
+
+  .rail nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    border-left: 1px solid var(--rule);
+  }
+
+  .rail a {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--ink-soft);
+    text-decoration: none;
+    padding: 5px 0 5px 14px;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    transition:
+      color 0.12s,
+      border-color 0.12s;
+  }
+
+  .rail a:hover,
+  .rail a:focus-visible {
+    color: var(--accent);
+    border-left-color: var(--accent);
+  }
+
+  main {
+    padding: 40px 0;
+    min-width: 0;
+  }
+
+  .masthead {
+    padding-bottom: 36px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .pkg {
+    font-family: var(--mono);
+    font-size: clamp(20px, 3.4vw, 29px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .pkg .scope {
+    color: var(--ink-faint);
+    font-weight: 400;
+  }
+
+  .thesis {
+    font-size: clamp(18px, 2.4vw, 21px);
+    line-height: 1.5;
+    max-width: 46ch;
+    margin: 0 0 22px;
+    text-wrap: balance;
+    color: var(--ink-soft);
+  }
+
+  .thesis em {
+    font-style: normal;
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chip {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+    color: var(--ink-soft);
+    background: var(--sunk);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 3px 8px;
+  }
+
+  section {
+    padding-top: 52px;
+    scroll-margin-top: 20px;
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 10px;
+  }
+
+  h2 {
+    font-family: var(--mono);
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    margin: 0 0 16px;
+    text-wrap: balance;
+  }
+
+  h3 {
+    font-family: var(--mono);
+    font-size: 14.5px;
+    font-weight: 600;
+    margin: 30px 0 10px;
+  }
+
+  p,
+  li {
+    max-width: var(--measure);
+  }
+
+  p {
+    margin: 0 0 15px;
+  }
+
+  ul {
+    margin: 0 0 15px;
+    padding-left: 20px;
+  }
+
+  li {
+    margin-bottom: 6px;
+  }
+
+  a {
+    color: var(--accent);
+    text-underline-offset: 2px;
+  }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.885em;
+    background: var(--sunk);
+    border-radius: 3px;
+    padding: 1px 5px;
+  }
+
+  strong {
+    font-weight: 650;
+  }
+
+  .code {
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 0 0 18px;
+  }
+
+  .code pre {
+    margin: 0;
+    padding: 14px 16px;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+
+  .code code {
+    background: none;
+    padding: 0;
+    font-size: inherit;
+  }
+
+  .cap {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--sunk);
+  }
+
+  /* steps — a real sequence, so numbering carries meaning */
+
+  .steps {
+    list-style: none;
+    counter-reset: step;
+    padding: 0;
+    margin: 0 0 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .steps > li {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 14px;
+    max-width: none;
+    margin: 0;
+  }
+
+  .steps > li::before {
+    content: counter(step);
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 50%;
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    margin-top: 2px;
+  }
+
+  .steps h3 {
+    margin: 0 0 6px;
+  }
+
+  .steps p:last-child,
+  .steps .code:last-child,
+  .steps .paramrow:last-child {
+    margin-bottom: 0;
+  }
+
+  /* a parameter row, as it looks in the dialog */
+
+  .paramrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    padding: 8px 10px;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    margin-bottom: 15px;
+  }
+
+  .paramrow .colon {
+    color: var(--ink-faint);
+  }
+
+  .paramrow .box {
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 2px 8px;
+    background: var(--sunk);
+  }
+
+  .paramrow .box.src {
+    color: var(--accent);
+  }
+
+  .compile {
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 22px;
+    background: var(--panel);
+  }
+
+  .compile-typed {
+    padding: 14px 16px;
+  }
+
+  .compile-typed pre {
+    margin: 0;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+
+  .compile-out {
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    font-family: var(--mono);
+    font-size: 12.5px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .compile-db {
+    padding: 8px 16px;
+    color: var(--ink-faint);
+    background: var(--sunk);
+    border-right: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+
+  .compile-sql {
+    padding: 8px 16px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  .bind {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .tablewrap {
+    overflow-x: auto;
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    margin-bottom: 18px;
+    background: var(--panel);
+  }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    text-align: left;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--rule);
+    vertical-align: top;
+  }
+
+  th {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 500;
+    background: var(--sunk);
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .no {
+    color: var(--danger);
+  }
+
+  .note {
+    border-left: 2px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 13px 18px;
+    border-radius: 0 4px 4px 0;
+    margin-bottom: 18px;
+  }
+
+  .note p:last-child {
+    margin-bottom: 0;
+  }
+
+  .note.warn {
+    border-left-color: var(--danger);
+    background: var(--danger-soft);
+  }
+
+  .lede {
+    font-size: 17px;
+    color: var(--ink-soft);
+    max-width: 62ch;
+  }
+
+  /* troubleshooting: the message you saw, then what to do */
+
+  .fault {
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    background: var(--panel);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+
+  .fault-msg {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    padding: 10px 16px;
+    background: var(--sunk);
+    border-bottom: 1px solid var(--rule);
+    overflow-x: auto;
+  }
+
+  .fault-fix {
+    padding: 12px 16px;
+  }
+
+  .fault-fix p {
+    margin: 0;
+    max-width: none;
+  }
+
+  footer {
+    margin-top: 68px;
+    padding-top: 22px;
+    border-top: 1px solid var(--rule);
+    font-size: 13.5px;
+    color: var(--ink-soft);
+  }
+
+  footer p {
+    max-width: var(--measure);
+  }
+
+  @media (max-width: 860px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+      padding: 0 22px 64px;
+    }
+
+    .rail {
+      position: static;
+      max-height: none;
+      padding: 26px 0 0;
+    }
+
+    .rail nav {
+      flex-direction: row;
+      flex-wrap: wrap;
+      border-left: none;
+    }
+
+    .rail a {
+      border-left: none;
+      padding: 4px 14px 4px 0;
+    }
+
+    .compile-out {
+      grid-template-columns: 92px minmax(0, 1fr);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+    }
+  }
+</style>
+
+<div class="shell">
+  <aside class="rail">
+    <div class="rail-mark">User guide</div>
+    <nav>
+      <a href="#install">Install</a>
+      <a href="#quickstart">Your first query</a>
+      <a href="#queries">Writing queries</a>
+      <a href="#types">Parameter types</a>
+      <a href="#recipes">Recipes</a>
+      <a href="#connection">Connection settings</a>
+      <a href="#errors">Errors</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+      <a href="#limits">What it will not do</a>
+      <a href="#redeploy">Redeploys</a>
+      <a href="#library">Outside Node-RED</a>
+      <a href="#licence">Licence</a>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="masthead">
+      <h1 class="pkg"><span class="scope">@aaqu/</span>fromcubes-portal-db</h1>
+      <p class="thesis">
+        Query PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite and CockroachDB from Node-RED.
+        <em>You write the SQL; values are always bound as parameters</em> — so no message can change what a statement
+        does.
+      </p>
+      <div class="chips">
+        <span class="chip">7 databases</span>
+        <span class="chip">Node-RED ≥ 5</span>
+        <span class="chip">Node ≥ 24</span>
+        <span class="chip">Apache-2.0</span>
+      </div>
+    </header>
+
+    <section id="install">
+      <p class="eyebrow">Step one</p>
+      <h2>Install</h2>
+      <p>
+        In the editor: <strong>menu → Manage palette → Install</strong>, then search for
+        <code>@aaqu/fromcubes-portal-db</code>. Or from a terminal:
+      </p>
+      <div class="code">
+        <pre><code>cd ~/.node-red
+npm install @aaqu/fromcubes-portal-db</code></pre>
+      </div>
+      <p>Restart Node-RED. Two nodes appear under <strong>storage</strong> in the palette:</p>
+      <ul>
+        <li><strong>db query</strong> — the node you drop on a flow.</li>
+        <li>
+          <strong>db connection</strong> — a configuration node holding the connection. You create it from inside the
+          query node, and several query nodes can share one.
+        </li>
+      </ul>
+      <p>
+        Every driver ships with the package: nothing else to install, nothing to compile. Oracle runs in Thin mode, so
+        no Oracle Instant Client is needed, and SQLite uses <code>node:sqlite</code> from Node itself. The package wants
+        <strong>Node 24 or newer and Node-RED 5 or newer</strong> — the combination its test suites run against.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Your database</th>
+              <th>Choose in the dialog</th>
+              <th>Usual port</th>
+              <th>Driver today</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PostgreSQL</td>
+              <td>PostgreSQL</td>
+              <td>5432</td>
+              <td><code>pg</code></td>
+            </tr>
+            <tr>
+              <td>CockroachDB</td>
+              <td>CockroachDB</td>
+              <td>26257</td>
+              <td><code>pg</code></td>
+            </tr>
+            <tr>
+              <td>MySQL</td>
+              <td>MySQL</td>
+              <td>3306</td>
+              <td><code>mysql2</code></td>
+            </tr>
+            <tr>
+              <td>MariaDB</td>
+              <td>MariaDB</td>
+              <td>3306</td>
+              <td><code>mysql2</code></td>
+            </tr>
+            <tr>
+              <td>Microsoft SQL Server</td>
+              <td>Microsoft SQL Server</td>
+              <td>1433</td>
+              <td><code>mssql</code></td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td>Oracle</td>
+              <td>1521</td>
+              <td><code>oracledb</code></td>
+            </tr>
+            <tr>
+              <td>SQLite</td>
+              <td>SQLite</td>
+              <td>— it is a file</td>
+              <td><code>node:sqlite</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Each database is its own entry, not a shared one: CockroachDB is not filed under PostgreSQL, and MariaDB is not
+        filed under MySQL. Two of them run on the same driver today, which is a fact about today — picking the one you
+        actually run means the day it needs its own handling, your flows already say so.
+      </p>
+    </section>
+
+    <section id="quickstart">
+      <p class="eyebrow">Five minutes</p>
+      <h2>Your first query</h2>
+      <p class="lede">Reading one user by id, from an inject node to a debug node.</p>
+
+      <ol class="steps">
+        <li>
+          <div>
+            <h3>Drop a db query node</h3>
+            <p>Drag <strong>db query</strong> onto the canvas and double-click it.</p>
+          </div>
+        </li>
+
+        <li>
+          <div>
+            <h3>Create the connection</h3>
+            <p>
+              The dialog has two tabs: <strong>Query</strong> for the statement and its parameters,
+              <strong>Connection</strong> for where it runs and what comes back. On the <strong>Connection</strong> tab,
+              click the pencil next to <strong>Connection</strong>. Choose your database first — the rest of that dialog
+              then shows only the settings that database accepts. Fill in host, port, database, user and password, then
+              <strong>Add</strong>.
+            </p>
+            <p>
+              The user and password go into Node-RED's encrypted credential file, never the flow file, so an exported
+              flow carries no secrets. If the login only exists on the machine that will run the flow, switch either of
+              them to <strong>environment variable</strong> and name it instead — see
+              <a href="#connection-settings-login">User and password</a>.
+            </p>
+          </div>
+        </li>
+
+        <li>
+          <div>
+            <h3>Type the SQL</h3>
+            <p>Write the statement with <code>:name</code> wherever a value belongs:</p>
+            <div class="code">
+              <pre><code>SELECT id, name, email
+FROM users
+WHERE id = <span class="bind">:id</span></code></pre>
+            </div>
+          </div>
+        </li>
+
+        <li>
+          <div>
+            <h3>Point each placeholder at a value</h3>
+            <p>
+              Add a row per placeholder under <strong>Parameters</strong>. Each row is a standard Node-RED typedInput,
+              so it can read from <code>msg</code>, <code>flow</code>, <code>global</code>, <code>env</code>, a JSONata
+              expression, or hold a literal. The last box declares the expected type. The hint under the list names
+              every placeholder still without a value, and every value no placeholder uses.
+            </p>
+            <div class="paramrow">
+              <span class="colon">:</span>
+              <span class="box">id</span>
+              <span class="box src">msg. payload.userId</span>
+              <span class="box">integer</span>
+            </div>
+          </div>
+        </li>
+
+        <li>
+          <div>
+            <h3>Wire it up and deploy</h3>
+            <p>
+              inject → db query → debug. Rows arrive on <code>msg.payload</code> with <code>msg.rowCount</code> beside
+              them. The node's status reads <code>1 row</code> in green, or shows the error in red.
+            </p>
+            <p>
+              A filled <strong>dot</strong> is always this node's own doing. A hollow <strong>ring</strong> is the
+              connection it shares: add a second query node on the same connection and both will show
+              <code>connected</code> as soon as either one opens it, since they share a single pool.
+            </p>
+          </div>
+        </li>
+      </ol>
+
+      <div class="note">
+        <p>
+          <strong>Pick the result shape.</strong> On the <strong>Connection</strong> tab, the
+          <strong>Result</strong> select decides what lands on <code>msg.payload</code>: all rows as an array, the first
+          row only, the affected row count, or one message per row. The box beside it names the message property, with
+          the <code>msg.</code> already spelled out in front of it.
+        </p>
+      </div>
+    </section>
+
+    <section id="queries">
+      <p class="eyebrow">Reference</p>
+      <h2>Writing queries</h2>
+
+      <p>
+        Two forms. <code>:name</code> binds one value; <code>:...name</code> spreads an array into a list for
+        <code>IN</code>.
+      </p>
+
+      <div class="compile">
+        <div class="cap">What you type</div>
+        <div class="compile-typed">
+          <pre><code>SELECT * FROM users WHERE id = <span class="bind">:id</span> AND name = <span class="bind">:name</span></code></pre>
+        </div>
+        <div class="cap">What your database receives</div>
+        <div class="compile-out">
+          <div class="compile-db">PostgreSQL</div>
+          <div class="compile-sql">
+            … WHERE id = <span class="bind">$1</span> AND name = <span class="bind">$2</span>
+          </div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">SQL Server</div>
+          <div class="compile-sql">
+            … WHERE id = <span class="bind">@p1</span> AND name = <span class="bind">@p2</span>
+          </div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">Oracle</div>
+          <div class="compile-sql">
+            … WHERE id = <span class="bind">:p1</span> AND name = <span class="bind">:p2</span>
+          </div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">MySQL</div>
+          <div class="compile-sql">… WHERE id = <span class="bind">?</span> AND name = <span class="bind">?</span></div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">SQLite</div>
+          <div class="compile-sql">… WHERE id = <span class="bind">?</span> AND name = <span class="bind">?</span></div>
+        </div>
+      </div>
+
+      <p>
+        You never write those forms yourself — <code>:name</code> works everywhere. It also means the same query node
+        keeps working if you point it at a different database.
+      </p>
+
+      <h3>Why a value cannot break the query</h3>
+      <p>
+        The SQL sent to the server depends only on what you typed. Put
+        <code>'; DROP TABLE users; --</code> into <code>:name</code> and the statement does not change by a byte: the
+        string is looked up as a name, matches nothing, and the table is untouched.
+      </p>
+      <p>
+        Placeholders inside string literals, comments and quoted identifiers are left alone, so
+        <code>created::text</code> stays a Postgres cast and <code>[order:1]</code> stays a SQL Server column name.
+      </p>
+
+      <h3>Lists</h3>
+      <div class="code">
+        <pre><code>SELECT * FROM users WHERE id IN (<span class="bind">:...ids</span>)</code></pre>
+      </div>
+      <p>
+        Give <code>ids</code> an array and each element is bound separately. An empty array becomes
+        <code>IN (NULL)</code> — valid SQL matching nothing, rather than a syntax error.
+      </p>
+      <p>
+        Use a plain <code>:name</code> when the value <em>is</em> an array, such as a Postgres
+        <code>text[]</code> column. The spread form is spelled out precisely so both stay possible.
+      </p>
+    </section>
+
+    <section id="types">
+      <p class="eyebrow">Reference</p>
+      <h2>Parameter types</h2>
+      <p>
+        Left on <code>auto</code>, a value is bound as it arrives. Set a type and it is checked first — so a malformed
+        message fails naming the parameter, instead of arriving as a database error about a column you never mentioned.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Accepts</th>
+              <th>Rejects</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>string</code></td>
+              <td>strings, numbers, booleans, Dates (stored as ISO)</td>
+              <td>objects — use <code>json</code></td>
+            </tr>
+            <tr>
+              <td><code>number</code><br /><code>integer</code></td>
+              <td>numbers and numeric strings (<code>"42"</code> → <code>42</code>)</td>
+              <td><code>"abc"</code>, NaN, Infinity, booleans</td>
+            </tr>
+            <tr>
+              <td><code>boolean</code></td>
+              <td>
+                <code>true</code>/<code>false</code>, <code>"yes"</code>/<code>"no"</code>,
+                <code>"on"</code>/<code>"off"</code>, <code>1</code>/<code>0</code>
+              </td>
+              <td><code>"maybe"</code>, <code>2</code></td>
+            </tr>
+            <tr>
+              <td><code>date</code></td>
+              <td>a Date, an ISO string, an epoch number</td>
+              <td>anything unparseable</td>
+            </tr>
+            <tr>
+              <td><code>json</code></td>
+              <td>objects, arrays, or a JSON string (parsed first)</td>
+              <td>invalid JSON</td>
+            </tr>
+            <tr>
+              <td><code>buffer</code></td>
+              <td>Buffer, Uint8Array, base64 string</td>
+              <td>numbers</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>On a spread parameter the check runs per element and names the one that failed:</p>
+      <div class="code">
+        <pre><code>Parameter :ids[1] — expected an integer, got string "x"</code></pre>
+      </div>
+
+      <p>
+        <code>null</code> passes through as SQL NULL whatever the type. A <em>missing</em> value is an error by default
+        — a typo in <code>msg.payload.usreId</code> should not quietly become <code>WHERE id IS NULL</code>. Tick
+        <strong>Bind missing parameters as NULL</strong>
+        on the connection for the opposite behaviour.
+      </p>
+
+      <h3>Column types</h3>
+      <p>
+        Below those six the select also lists the column types of the database this node's connection points at, with a
+        small field beside it for the length or precision: <code>varchar</code> + <code>50</code>,
+        <code>numeric</code> + <code>10,2</code>. The value is then checked against that type as the product defines it.
+        Nothing about the declaration reaches the SQL text — it is read before binding and nowhere else.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Declared</th>
+              <th>On</th>
+              <th>Means</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>varchar(50)</code></td>
+              <td>PostgreSQL, MySQL, MariaDB, CockroachDB</td>
+              <td>50 characters</td>
+            </tr>
+            <tr>
+              <td><code>varchar(50)</code></td>
+              <td>SQL Server</td>
+              <td>50 <strong>bytes</strong> — <code>'ółć'</code> is six of them</td>
+            </tr>
+            <tr>
+              <td><code>nvarchar(50)</code></td>
+              <td>SQL Server</td>
+              <td>50 UTF-16 units</td>
+            </tr>
+            <tr>
+              <td><code>varchar2(50)</code></td>
+              <td>Oracle</td>
+              <td>50 bytes; write <code>varchar2(50 char)</code> for characters</td>
+            </tr>
+            <tr>
+              <td><code>tinyint</code></td>
+              <td>MySQL</td>
+              <td>−128…127, or 0…255 with <code>unsigned</code></td>
+            </tr>
+            <tr>
+              <td><code>tinyint</code></td>
+              <td>SQL Server</td>
+              <td>0…255</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        Length is only the visible half. The same check holds integers to their range, counts the digits a
+        <code>decimal(10,2)</code> has room for, and knows that <code>datetime</code> on SQL Server begins in 1753 while
+        MySQL's <code>TIMESTAMP</code> ends in 2038 — the sort of limit a flow meets years after it was written. Where a
+        type has a shape rather than a size, the shape is what is checked: <code>uuid</code>, <code>inet</code>,
+        <code>macaddr</code>, <code>bit</code>.
+      </p>
+
+      <div class="note">
+        <p>
+          <strong>Big numbers survive.</strong> A JavaScript double carries fifteen reliable digits;
+          <code>bigint</code> holds nineteen and Oracle's <code>NUMBER</code> thirty-eight.
+          <code>Number('9223372036854775807')</code> does not fail — it returns <code>9223372036854776000</code>, and
+          the row lands with an id nobody sent. So a BigInt stays a BigInt and a numeric string stays a string, both of
+          which every driver here binds, and the range check compares in BigInt rather than in doubles.
+        </p>
+      </div>
+
+      <p>
+        SQLite is the one to know about: it accepts <code>VARCHAR(5)</code> and then stores anything at all in it. The
+        length check there is this node's, not the database's — which is the reason it is worth having.
+      </p>
+      <p>
+        <a href="column-types.md">column-types.md</a> lists where each product documents its types and every limit
+        collected from it. The integration suite creates a column of every type in the catalogue on a real server, so a
+        name in the picker is a name the database has.
+      </p>
+    </section>
+
+    <section id="recipes">
+      <p class="eyebrow">How do I…</p>
+      <h2>Recipes</h2>
+
+      <h3>Insert and get the new id back</h3>
+      <p>Ask the database for it in the same statement, then set <strong>Result</strong> to <em>first row only</em>:</p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Database</th>
+              <th>Statement</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PostgreSQL<br />CockroachDB<br />SQLite<br />MariaDB 10.5+</td>
+              <td><code>INSERT INTO users (name) VALUES (:name) RETURNING id</code></td>
+            </tr>
+            <tr>
+              <td>SQL Server</td>
+              <td><code>INSERT INTO users (name) OUTPUT INSERTED.id VALUES (:name)</code></td>
+            </tr>
+            <tr>
+              <td>MySQL</td>
+              <td>
+                Has no <code>RETURNING</code> — read <code>msg.insertId</code> instead, which the driver reports with
+                the insert itself.
+              </td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td class="no">
+                <code>RETURNING INTO</code> needs output binds, which this node does not support. See the warning below.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        On MySQL, MariaDB and SQLite the generated key also arrives as <code>msg.insertId</code> after an
+        <code>INSERT</code>. It comes back in the same result as the insert, over the same connection, so it really is
+        the row you just created. It is left off entirely for other statements and other databases, rather than being
+        reported as a plausible-looking <code>0</code>.
+      </p>
+      <div class="note warn">
+        <p>
+          What you must <strong>not</strong> do — on any database — is follow the insert with a second query node
+          reading <code>LAST_INSERT_ID()</code> or <code>CURRVAL</code>. Those are per-session values, and the second
+          query may take a different connection from the pool and hand you someone else's id. On Oracle, use a key you
+          already know or generate a UUID in the flow.
+        </p>
+      </div>
+
+      <h3>Update only if something still matches</h3>
+      <p>Set <strong>Result</strong> to <em>affected row count</em> and branch on it:</p>
+      <div class="code">
+        <pre><code>UPDATE orders
+SET status = :status
+WHERE id = :id AND status = :expected</code></pre>
+      </div>
+      <p>
+        <code>msg.payload</code> is <code>0</code> when nothing matched — how you detect a lost race without reading the
+        row first.
+      </p>
+
+      <h3>Optional filters in one statement</h3>
+      <p>Instead of building different SQL per combination, let the database skip a filter whose parameter is NULL:</p>
+      <div class="code">
+        <pre><code>SELECT * FROM users
+WHERE (:name   IS NULL OR name   = :name)
+  AND (:status IS NULL OR status = :status)
+ORDER BY id</code></pre>
+      </div>
+
+      <h3>Search with a wildcard</h3>
+      <p>Put the wildcard in the value, not in the SQL — either way it stays data:</p>
+      <div class="code">
+        <pre><code>SELECT * FROM users WHERE name LIKE :pattern</code></pre>
+      </div>
+      <p>
+        Then set that parameter to a JSONata expression such as
+        <code>payload.query &amp; "%"</code>.
+      </p>
+
+      <h3>Page through a large table</h3>
+      <div class="code">
+        <pre><code>SELECT id, name FROM users
+ORDER BY id
+LIMIT :limit OFFSET :offset</code></pre>
+      </div>
+      <p>SQL Server and Oracle spell it <code>OFFSET :offset ROWS FETCH NEXT :limit ROWS ONLY</code>.</p>
+
+      <h3>Fan a result set out</h3>
+      <p>
+        Set <strong>Result</strong> to <em>one message per row</em>. Each message is a clone, so a downstream node
+        changing one row cannot corrupt the others.
+      </p>
+
+      <h3>Handle failures</h3>
+      <p>
+        Add a <strong>Catch</strong> node scoped to your query nodes. Failures arrive as <code>msg.error</code> with a
+        recognisable name — see below.
+      </p>
+    </section>
+
+    <section id="connection">
+      <p class="eyebrow">Reference</p>
+      <h2>Connection settings</h2>
+      <p>
+        The dialog asks for what the chosen database accepts, so you do not have to know each driver's configuration
+        format.
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Database</th>
+              <th>Settings</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>PostgreSQL</td>
+              <td>SSL mode, CA certificate, schema (sets <code>search_path</code>), application name</td>
+            </tr>
+            <tr>
+              <td>MySQL<br />MariaDB</td>
+              <td>SSL, verify certificate, charset, timezone</td>
+            </tr>
+            <tr>
+              <td>SQL Server</td>
+              <td>encrypt, trust server certificate, named instance, NTLM domain, application name</td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td>host + port + service name, or a full connect string / TNS alias; service name vs SID</td>
+            </tr>
+            <tr>
+              <td>SQLite</td>
+              <td>database file or <code>:memory:</code>, read only, WAL journal, foreign keys, busy timeout</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        All of them also carry pool size, connect / query / idle timeouts and a queue limit. The defaults suit a flow
+        doing a few queries a second; raise <strong>Pool max</strong> if you run many at once.
+      </p>
+      <p>
+        <strong>Pool max</strong> is a hard ceiling on connections to the server, and <strong>Queue limit</strong> caps
+        how many queries may wait for one. Past that they fail with <code>QueueOverflowError</code> rather than
+        accumulating in memory — the limit is applied by the node, so it means the same thing on every database,
+        including the ones whose own driver has no such setting.
+      </p>
+      <p>
+        <strong>Query timeout</strong> covers the whole wait, queueing included, and is a ceiling: a per-node timeout
+        can lower it but not raise it, because on PostgreSQL and Oracle it is applied to the connection itself.
+      </p>
+
+      <div class="note warn">
+        <p>
+          <strong>About SSL.</strong> <code>require</code> encrypts the connection but does not check the certificate —
+          it stops passive sniffing, not someone able to redirect your traffic. Only <code>verify-full</code> protects
+          against that. On SQL Server the equivalent is leaving <strong>Trust the server certificate</strong> unticked.
+        </p>
+      </div>
+
+      <h3 id="connection-settings-login">User and password</h3>
+      <p>
+        Each of the two is either a <strong>value</strong> — kept in Node-RED's encrypted credential file, outside the
+        flow file, so an exported flow carries no secret — or the name of an <strong>environment variable</strong>, read
+        when the node starts. Pick the source next to the field; when it is a variable, you type the name, not the
+        value.
+      </p>
+      <p>
+        The variable is for a flow built before the login it will use exists: an image that ships to a device
+        provisioned with its own password, handed to the container through <code>--env-file</code>. The <em>name</em> is
+        a normal setting and does travel in an exported flow; the value never does, because it belongs to the device
+        rather than to the flow.
+      </p>
+      <p>
+        Names are resolved the way every other environment reference in Node-RED is, so a variable set on the group or
+        the enclosing flow is found before the process one. If it is unset when the node starts, the node stops there —
+        an error, a red status and no pool — instead of connecting with an empty password and failing later in the
+        server's own words. The two are independent: a fixed user with the password from the environment is the usual
+        pairing.
+      </p>
+
+      <h3>On the canvas</h3>
+      <p>
+        Every query node using a connection carries that database's name in small type above the node —
+        <code>PostgreSQL</code>, <code>SQLite</code> — so a node shows both the name you gave it and where it goes. The
+        checkbox under the database picker turns that off for every node on that connection.
+      </p>
+
+      <h3>Advanced</h3>
+      <p>
+        For anything no field covers, <strong>Advanced</strong> takes JSON in the shape the driver's own documentation
+        uses. It merges over the fields above, so adding one option does not discard the rest.
+      </p>
+      <div class="code">
+        <pre><code>{ "keepAlive": true }</code></pre>
+      </div>
+    </section>
+
+    <section id="errors">
+      <p class="eyebrow">Reference</p>
+      <h2>Errors</h2>
+      <p>
+        Every failure reaches a <strong>Catch</strong> node. The same problem gets the same name whichever database
+        reported it, so one switch node covers all seven:
+      </p>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>msg.error.message begins with</th>
+              <th>Means</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>UniqueViolationError</code></td>
+              <td>Duplicate key — the row already exists.</td>
+            </tr>
+            <tr>
+              <td><code>ForeignKeyViolationError</code></td>
+              <td>A referenced row is missing, or something still references this one.</td>
+            </tr>
+            <tr>
+              <td><code>NotNullViolationError</code></td>
+              <td>A required column got NULL.</td>
+            </tr>
+            <tr>
+              <td><code>CheckViolationError</code></td>
+              <td>A CHECK constraint rejected the value.</td>
+            </tr>
+            <tr>
+              <td><code>ParameterError</code></td>
+              <td>A parameter is missing or the wrong type. The query never ran.</td>
+            </tr>
+            <tr>
+              <td><code>SqlSyntaxError</code></td>
+              <td>The SQL in the dialog could not be parsed — an unclosed quote or comment.</td>
+            </tr>
+            <tr>
+              <td><code>ConnectionError</code></td>
+              <td>Server unreachable, or credentials rejected.</td>
+            </tr>
+            <tr>
+              <td><code>TimeoutError</code></td>
+              <td>The query ran past its timeout.</td>
+            </tr>
+            <tr>
+              <td><code>PoolClosedError</code></td>
+              <td>A message arrived while the flow was being redeployed.</td>
+            </tr>
+            <tr>
+              <td><code>QueryError</code></td>
+              <td>Anything else the server rejected.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>
+        The database's own code stays on <code>msg.error.driverCode</code> — a SQLSTATE, an <code>ORA-</code> number, a
+        SQL Server number — and the original driver error on <code>msg.error.cause</code>, for when you need the detail.
+      </p>
+    </section>
+
+    <section id="troubleshooting">
+      <p class="eyebrow">When it does not work</p>
+      <h2>Troubleshooting</h2>
+
+      <div class="fault">
+        <div class="fault-msg">Missing value for parameter: :name</div>
+        <div class="fault-fix">
+          <p>
+            The SQL uses <code>:name</code> but no parameter row supplies it, or the row points at a property the
+            message does not have. Open the node — the hint under the parameter list names every placeholder without a
+            value, and every value no placeholder uses.
+          </p>
+        </div>
+      </div>
+
+      <div class="fault">
+        <div class="fault-msg">No database connection configured</div>
+        <div class="fault-fix">
+          <p>
+            The query node has no connection selected. Common after importing a flow without its configuration node —
+            open the node and pick or recreate the connection.
+          </p>
+        </div>
+      </div>
+
+      <div class="fault">
+        <div class="fault-msg">ConnectionError: self signed certificate</div>
+        <div class="fault-fix">
+          <p>
+            A local or containerised server using its own certificate. On SQL Server tick
+            <strong>Trust the server certificate</strong>; on PostgreSQL set SSL to <code>require</code>. Both give up
+            protection against redirected traffic — use them on a trusted network only.
+          </p>
+        </div>
+      </div>
+
+      <div class="fault">
+        <div class="fault-msg">ConnectionError: SQLite needs Node 22.5.0 or newer</div>
+        <div class="fault-fix">
+          <p>
+            SQLite support uses <code>node:sqlite</code>, which older Node releases do not carry. The package asks for
+            Node 24 or newer anyway, so this message means Node-RED is running on something older than the package
+            supports — upgrade Node.
+          </p>
+        </div>
+      </div>
+
+      <div class="fault">
+        <div class="fault-msg">ORA-12514 — listener does not currently know of service</div>
+        <div class="fault-fix">
+          <p>
+            The identifier is a SID, not a service name. Switch <strong>Identifier is</strong> to <em>SID</em>, or
+            choose <em>full connect string</em> and paste the descriptor.
+          </p>
+        </div>
+      </div>
+
+      <div class="fault">
+        <div class="fault-msg">Oracle returns FULL_NAME where I wrote full_name</div>
+        <div class="fault-fix">
+          <p>
+            That is Oracle folding unquoted identifiers to upper case. Rows are passed on exactly as the driver reports
+            them — nothing is renamed behind your back. Alias the columns for a fixed shape:
+            <code>SELECT full_name AS "fullName"</code>.
+          </p>
+        </div>
+      </div>
+
+      <div class="fault">
+        <div class="fault-msg">It still behaves the old way after I upgraded</div>
+        <div class="fault-fix">
+          <p>
+            Deploying reloads flows, not node code. After upgrading the package restart Node-RED, then reload the editor
+            with a hard refresh so the browser picks up the new dialog.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="limits">
+      <p class="eyebrow">Before you commit to it</p>
+      <h2>What this package will not do</h2>
+      <p class="lede">
+        These are deliberate choices rather than missing features, but they are the things most likely to send you
+        elsewhere — so they are stated plainly rather than buried.
+      </p>
+
+      <h3>SQL cannot come from a message</h3>
+      <p>
+        There is no “run <code>msg.topic</code> as SQL” option. That switch is precisely how injection reaches a
+        Node-RED flow, and leaving it out is what makes the guarantee on this page true. Queries whose
+        <em>shape</em> varies — a column chosen at runtime, an optional <code>ORDER BY</code> — need either separate
+        query nodes behind a switch node, or the NULL-guard pattern from the recipes.
+      </p>
+      <p>
+        Table and column names cannot be parameters in any database, in any library. If you truly need a dynamic one,
+        choose it from a fixed list in a function node and route to the matching query node.
+      </p>
+
+      <h3>No transactions across nodes</h3>
+      <p>
+        Each query node runs its statement on its own and commits. Two query nodes in a row are two independent
+        transactions: if the second fails, the first is <em>not</em> rolled back. Where you need atomicity, do the work
+        in one statement, or in a stored procedure the node calls.
+      </p>
+
+      <h3>One statement per node</h3>
+      <p>
+        A query node runs a single statement. Multi-statement batches are not supported, and on MySQL they are disabled
+        at the driver.
+      </p>
+
+      <h3>No streaming of huge results</h3>
+      <p>
+        A result set is read fully into memory before the message is sent. Page with
+        <code>LIMIT</code> / <code>OFFSET</code> for tables larger than your memory.
+      </p>
+
+      <h3>SQLite blocks while it runs</h3>
+      <p>
+        <code>node:sqlite</code> is synchronous, so a SQLite query holds the Node-RED event loop until it finishes. Fine
+        for local data, wrong for a multi-gigabyte table. The other six databases are fully asynchronous.
+      </p>
+    </section>
+
+    <section id="redeploy">
+      <p class="eyebrow">Operations</p>
+      <h2>Redeploying is safe</h2>
+      <p>
+        A redeploy destroys and rebuilds every node. A careless database node leaves its connections open each time,
+        until the server refuses new ones — and the failure shows up hours after the deploy that caused it.
+      </p>
+      <p>What happens here instead:</p>
+      <ul>
+        <li>Ten query nodes sharing one connection open <strong>one</strong> pool, not ten.</li>
+        <li>A connection nothing uses never connects at all.</li>
+        <li>On redeploy, queries in flight are awaited, then the pool closes — inside Node-RED's own timeout.</li>
+        <li>
+          If the server goes away, reconnection backs off instead of hammering it, and every node on that connection
+          turns red with the reason — without waiting for a message to find out.
+        </li>
+        <li>Under overload, queries fail with a clear error rather than queueing until memory runs out.</li>
+      </ul>
+      <p>
+        Tests hold it to that. One loads and unloads a flow twenty times and asserts twenty pools opened, twenty closed,
+        nothing left behind. Another starts a 92-node flow spread over all seven databases with none of them reachable,
+        and requires start-up to be immediate — pools connect on the first query, never at deploy. A third deploys the
+        real nodes against a real PostgreSQL and counts the server's own
+        <code>pg_stat_activity</code> across five restarts, because our own counters cannot prove the server got its
+        connections back.
+      </p>
+    </section>
+
+    <section id="library">
+      <p class="eyebrow">Beyond the editor</p>
+      <h2>Using it outside Node-RED</h2>
+      <p>The nodes are a thin layer over a plain module, usable from any Node.js code:</p>
+      <div class="code">
+        <pre><code>const { ManagedPool } = require('@aaqu/fromcubes-portal-db');
+
+const pool = new ManagedPool({
+  dialect: 'postgres',
+  host: 'localhost',
+  database: 'app',
+  user: 'app',
+  password: process.env.DB_PASSWORD,
+});
+
+const { rows } = await pool.query(
+  'SELECT * FROM users WHERE id = :id',
+  { id: 5 },
+);
+
+await pool.close();</code></pre>
+      </div>
+      <p>Same rule: the first argument is SQL, the second is values, and they never meet as text.</p>
+    </section>
+
+    <section id="licence">
+      <p class="eyebrow">Legal</p>
+      <h2>Licence</h2>
+      <p>Apache-2.0. Full text in <code>LICENSE</code>, notices in <code>NOTICE</code>.</p>
+      <p>
+        The node icon pairs the fromcubes cube with the <strong>database</strong> icon from
+        <a href="https://lucide.dev">Lucide</a>, used under the ISC License and recoloured for the palette. ISC requires
+        its notice to travel with every copy, so the full text ships in <code>THIRD-PARTY-NOTICES.md</code>.
+      </p>
+      <p>The database drivers are ordinary npm dependencies, each under its own licence.</p>
+    </section>
+
+    <footer>
+      <p>
+        Documentation for <code>@aaqu/fromcubes-portal-db</code>. Written by hand alongside the package — where this
+        page and the node's own help pane in the editor disagree, the help pane ships with the code you are actually
+        running.
+      </p>
+    </footer>
+  </main>
+</div>

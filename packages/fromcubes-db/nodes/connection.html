@@ -1,0 +1,628 @@
+<script type="text/javascript">
+  (function () {
+    /**
+     * The databases on offer come from the runtime — `lib/sql/dialect.js` is the
+     * only place a product is declared, and this dialog asks for the list rather
+     * than keeping a copy that could drift from it.
+     *
+     * Two products can share one engine (MariaDB on mysql, CockroachDB on
+     * postgres) and still be separate choices here: separate labels, separate
+     * ports, separate saved values. The field blocks below are keyed by engine,
+     * which is why `engineOf` exists.
+     */
+    const PRODUCTS = [];
+    const ENGINE_OF = {};
+    const DEFAULT_PORTS = {};
+
+    // The query node reads this to write the database name above its nodes.
+    const DIALECT_LABELS = {};
+
+    function engineOf(product) {
+      return ENGINE_OF[product] || product;
+    }
+
+    function absorb(list) {
+      PRODUCTS.length = 0;
+      for (const p of list) {
+        PRODUCTS.push(p);
+        ENGINE_OF[p.id] = p.engine;
+        DIALECT_LABELS[p.id] = p.label;
+        if (p.defaultPort) DEFAULT_PORTS[p.id] = p.defaultPort;
+      }
+    }
+
+    const loaded = $.getJSON('fromcubes-db/products')
+      .then(absorb)
+      .catch(function () {
+        /* No list means the picker falls back to whatever the node already has;
+           an editor that cannot reach its own runtime has bigger problems. */
+      });
+
+    /** Fills the picker, keeping whatever the node is set to. */
+    function fillPicker(selected) {
+      const select = $('#node-config-input-dialect');
+      if (PRODUCTS.length === 0) {
+        // Never leave the user with an empty picker: keep what they saved.
+        if (selected && select.find('option').length === 0) {
+          select.append($('<option/>').val(selected).text(selected));
+        }
+      } else {
+        select.empty();
+        for (const p of PRODUCTS) {
+          select.append($('<option/>').val(p.id).text(p.label));
+        }
+      }
+      if (selected) select.val(selected);
+    }
+
+    /**
+     * SQLite is a file, and Oracle in descriptor mode carries host, port and
+     * service in one string — neither shows the host/port/database fields.
+     */
+    function usesHostFields(node) {
+      if (node.dialect === 'sqlite') return false;
+      return !(node.dialect === 'oracle' && node.oraMode === 'descriptor');
+    }
+
+    RED.nodes.registerType('fromcubes-db-connection', {
+      category: 'config',
+      // Filled from the runtime's product list. The query node reads it through
+      // RED.nodes.getType to write the database name above its nodes, rather
+      // than holding a second copy that could drift.
+      dialectLabels: DIALECT_LABELS,
+      defaults: {
+        name: { value: '' },
+        dialect: { value: 'postgres', required: true },
+        showDialect: { value: true },
+        host: {
+          value: 'localhost',
+          validate: function (v) {
+            return !usesHostFields(this) || (v || '').trim() !== '';
+          },
+        },
+        port: { value: 5432, validate: RED.validators.number(true) },
+        database: {
+          value: '',
+          validate: function (v) {
+            return !usesHostFields(this) || (v || '').trim() !== '';
+          },
+        },
+
+        // Where the login comes from. 'cred' is the stored credential, which is
+        // what every flow saved before these fields existed has; 'env' names an
+        // environment variable, for an image built before the device it runs on
+        // has a password. The name is a normal property — only the secret is a
+        // credential, and a variable name is not a secret.
+        userSource: { value: 'cred' },
+        userEnv: {
+          value: '',
+          validate: function (v) {
+            return this.userSource !== 'env' || (v || '').trim() !== '';
+          },
+        },
+        passwordSource: { value: 'cred' },
+        passwordEnv: {
+          value: '',
+          validate: function (v) {
+            return this.passwordSource !== 'env' || (v || '').trim() !== '';
+          },
+        },
+
+        // pool and timeouts
+        poolMin: { value: 0, validate: RED.validators.number(true) },
+        poolMax: { value: 10, validate: RED.validators.number(true) },
+        idleTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
+        connectTimeoutMs: { value: 15000, validate: RED.validators.number(true) },
+        queryTimeoutMs: { value: 30000, validate: RED.validators.number(true) },
+        queueMax: { value: 100, validate: RED.validators.number(true) },
+        undefinedAsNull: { value: false },
+
+        // PostgreSQL
+        pgSsl: { value: 'disable' },
+        pgCa: { value: '' },
+        pgSchema: { value: '' },
+
+        // MySQL / MariaDB
+        mySsl: { value: false },
+        mySslVerify: { value: true },
+        myCharset: { value: '' },
+        myTimezone: { value: '' },
+
+        // SQL Server
+        msEncrypt: { value: true },
+        msTrustCert: { value: false },
+        msInstance: { value: '' },
+        msDomain: { value: '' },
+
+        // SQLite
+        sqliteFile: {
+          value: '',
+          validate: function (v) {
+            return this.dialect !== 'sqlite' || (v || '').trim() !== '';
+          },
+        },
+        sqliteReadOnly: { value: false },
+        sqliteWal: { value: true },
+        sqliteForeignKeys: { value: true },
+        sqliteBusyTimeoutMs: { value: 5000, validate: RED.validators.number(true) },
+
+        // Oracle
+        oraMode: { value: 'easy' },
+        oraConnectString: {
+          value: '',
+          validate: function (v) {
+            return this.dialect !== 'oracle' || this.oraMode !== 'descriptor' || (v || '').trim() !== '';
+          },
+        },
+        oraIdentifier: { value: 'service' },
+
+        // shared by PostgreSQL and SQL Server
+        appName: { value: '' },
+
+        options: {
+          value: '',
+          validate: function (v) {
+            if (!v || v.trim() === '') return true;
+            try {
+              JSON.parse(v);
+              return true;
+            } catch (e) {
+              return false;
+            }
+          },
+        },
+      },
+      credentials: {
+        user: { type: 'text' },
+        password: { type: 'password' },
+      },
+      label: function () {
+        if (this.name) return this.name;
+        if (this.dialect === 'sqlite') return 'sqlite:' + (this.sqliteFile || '?');
+        if (this.dialect === 'oracle' && this.oraMode === 'descriptor') {
+          return 'oracle://' + (this.oraConnectString || '?');
+        }
+        const db = this.database ? '/' + this.database : '';
+        return (this.dialect || 'db') + '://' + (this.host || '?') + db;
+      },
+      oneditprepare: function () {
+        const node = this;
+
+        fillPicker(node.dialect);
+        // The list may still be in flight on the first dialog after a reload.
+        loaded.then(function () {
+          fillPicker($('#node-config-input-dialect').val() || node.dialect);
+          refresh();
+        });
+
+        function refresh() {
+          const dialect = $('#node-config-input-dialect').val();
+          const engine = engineOf(dialect);
+
+          // Only the selected engine's block is shown, so the dialog lists what
+          // this database actually accepts and nothing else. Products sharing an
+          // engine share its fields until one of them declares its own.
+          $('[data-dialect]').each(function () {
+            $(this).toggle($(this).attr('data-dialect') === engine);
+          });
+
+          const file = engine === 'sqlite';
+          const descriptor = engine === 'oracle' && $('#node-config-input-oraMode').val() === 'descriptor';
+          $('#fromcubes-db-host-fields').toggle(!descriptor && !file);
+          $('#fromcubes-db-descriptor-fields').toggle(descriptor);
+          // A local file has no login.
+          $('#fromcubes-db-credentials').toggle(!file);
+          // Each of the two logins shows either its value or the name of the
+          // environment variable it is read from, never both.
+          const userEnv = $('#node-config-input-userSource').val() === 'env';
+          const passwordEnv = $('#node-config-input-passwordSource').val() === 'env';
+          $('#fromcubes-db-user-value').toggle(!userEnv);
+          $('#fromcubes-db-user-env').toggle(userEnv);
+          $('#fromcubes-db-password-value').toggle(!passwordEnv);
+          $('#fromcubes-db-password-env').toggle(passwordEnv);
+          $('#fromcubes-db-env-tip').toggle(userEnv || passwordEnv);
+          $('#fromcubes-db-my-verify').toggle($('#node-config-input-mySsl').is(':checked'));
+
+          $('#fromcubes-db-database-label').text(
+            engine === 'oracle'
+              ? $('#node-config-input-oraIdentifier').val() === 'sid'
+                ? 'SID'
+                : 'Service name'
+              : 'Database',
+          );
+
+          $('#fromcubes-db-pg-ca').toggle($('#node-config-input-pgSsl').val() !== 'disable');
+        }
+
+        $('#node-config-input-dialect').on('change', function () {
+          const dialect = $(this).val();
+          const port = $('#node-config-input-port');
+          // Only replace a port the user has not deliberately changed.
+          if (
+            DEFAULT_PORTS[dialect] &&
+            (!port.val() || Object.values(DEFAULT_PORTS).indexOf(Number(port.val())) !== -1)
+          ) {
+            port.val(DEFAULT_PORTS[dialect]);
+          }
+          refresh();
+        });
+
+        $('#node-config-input-userSource').on('change', refresh);
+        $('#node-config-input-passwordSource').on('change', refresh);
+        $('#node-config-input-oraMode').on('change', refresh);
+        $('#node-config-input-oraIdentifier').on('change', refresh);
+        $('#node-config-input-pgSsl').on('change', refresh);
+        $('#node-config-input-mySsl').on('change', refresh);
+
+        refresh();
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="fromcubes-db-connection">
+  <div class="form-row">
+    <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-config-input-name" placeholder="optional" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-dialect"><i class="fa fa-database"></i> Database</label>
+    <!-- Filled from GET fromcubes-db/products; see the script above. -->
+    <select id="node-config-input-dialect"></select>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-showDialect">&nbsp;</label>
+    <input type="checkbox" id="node-config-input-showDialect" style="width: auto; vertical-align: top" />
+    <span>Write the database name above query nodes using this connection</span>
+  </div>
+
+  <div id="fromcubes-db-host-fields">
+    <div class="form-row">
+      <label for="node-config-input-host"><i class="fa fa-server"></i> Host</label>
+      <input type="text" id="node-config-input-host" placeholder="localhost" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-port"><i class="fa fa-plug"></i> Port</label>
+      <input type="text" id="node-config-input-port" style="width: 100px" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-database" id="fromcubes-db-database-label">Database</label>
+      <input type="text" id="node-config-input-database" />
+    </div>
+  </div>
+
+  <div id="fromcubes-db-descriptor-fields" style="display: none">
+    <div class="form-row">
+      <label for="node-config-input-oraConnectString">Connect string</label>
+      <input type="text" id="node-config-input-oraConnectString" placeholder="host:1521/FREEPDB1" />
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Easy Connect, a full TNS descriptor, or an alias from <code>tnsnames.ora</code>.
+      </span>
+    </div>
+  </div>
+
+  <div id="fromcubes-db-credentials">
+    <div class="form-row">
+      <label for="node-config-input-userSource"><i class="fa fa-user"></i> User</label>
+      <select id="node-config-input-userSource" style="width: 200px">
+        <option value="cred">value</option>
+        <option value="env">environment variable</option>
+      </select>
+    </div>
+    <div class="form-row" id="fromcubes-db-user-value">
+      <label for="node-config-input-user">&nbsp;</label>
+      <input type="text" id="node-config-input-user" />
+    </div>
+    <div class="form-row" id="fromcubes-db-user-env" style="display: none">
+      <label for="node-config-input-userEnv">&nbsp;</label>
+      <input type="text" id="node-config-input-userEnv" placeholder="POSTGRES_USER" />
+    </div>
+
+    <div class="form-row">
+      <label for="node-config-input-passwordSource"><i class="fa fa-lock"></i> Password</label>
+      <select id="node-config-input-passwordSource" style="width: 200px">
+        <option value="cred">value</option>
+        <option value="env">environment variable</option>
+      </select>
+    </div>
+    <div class="form-row" id="fromcubes-db-password-value">
+      <label for="node-config-input-password">&nbsp;</label>
+      <input type="password" id="node-config-input-password" />
+    </div>
+    <div class="form-row" id="fromcubes-db-password-env" style="display: none">
+      <label for="node-config-input-passwordEnv">&nbsp;</label>
+      <input type="text" id="node-config-input-passwordEnv" placeholder="POSTGRES_PASSWORD" />
+    </div>
+    <div class="form-row" id="fromcubes-db-env-tip" style="display: none">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        The name of a variable, not its value — read when the node starts, so the flow can ship before the password
+        exists. Unset at start means the connection does not open.
+      </span>
+    </div>
+  </div>
+
+  <!-- PostgreSQL -->
+  <div data-dialect="postgres">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-pgSsl">SSL</label>
+      <select id="node-config-input-pgSsl">
+        <option value="disable">off</option>
+        <option value="require">require (no certificate check)</option>
+        <option value="verify-ca">verify CA</option>
+        <option value="verify-full">verify CA and hostname</option>
+      </select>
+    </div>
+    <div class="form-row" id="fromcubes-db-pg-ca" style="display: none">
+      <label for="node-config-input-pgCa">CA certificate</label>
+      <input type="text" id="node-config-input-pgCa" placeholder="PEM contents, optional" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-pgSchema">Schema</label>
+      <input type="text" id="node-config-input-pgSchema" placeholder="public" />
+    </div>
+  </div>
+
+  <!-- MySQL / MariaDB -->
+  <div data-dialect="mysql" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-mySsl">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-mySsl" style="width: auto; vertical-align: top" />
+      <span>Use SSL</span>
+    </div>
+    <div class="form-row" id="fromcubes-db-my-verify" style="display: none">
+      <label for="node-config-input-mySslVerify">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-mySslVerify" style="width: auto; vertical-align: top" />
+      <span>Verify the server certificate</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-myCharset">Charset</label>
+      <input type="text" id="node-config-input-myCharset" placeholder="utf8mb4" style="width: 160px" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-myTimezone">Timezone</label>
+      <input type="text" id="node-config-input-myTimezone" placeholder="local or Z" style="width: 160px" />
+    </div>
+  </div>
+
+  <!-- SQL Server -->
+  <div data-dialect="mssql" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-msEncrypt">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-msEncrypt" style="width: auto; vertical-align: top" />
+      <span>Encrypt the connection</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-msTrustCert">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-msTrustCert" style="width: auto; vertical-align: top" />
+      <span>Trust the server certificate (needed for self-signed ones)</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-msInstance">Instance</label>
+      <input type="text" id="node-config-input-msInstance" placeholder="SQLEXPRESS" style="width: 200px" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-msDomain">Domain</label>
+      <input type="text" id="node-config-input-msDomain" placeholder="NTLM domain, optional" style="width: 200px" />
+    </div>
+  </div>
+
+  <!-- Oracle -->
+  <div data-dialect="oracle" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-oraMode">Connect using</label>
+      <select id="node-config-input-oraMode">
+        <option value="easy">host, port and service name</option>
+        <option value="descriptor">full connect string / TNS alias</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-oraIdentifier">Identifier is</label>
+      <select id="node-config-input-oraIdentifier">
+        <option value="service">service name</option>
+        <option value="sid">SID</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Thin mode — no Oracle Instant Client needed.
+      </span>
+    </div>
+  </div>
+
+  <!-- SQLite -->
+  <div data-dialect="sqlite" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-sqliteFile"><i class="fa fa-file-o"></i> File</label>
+      <input type="text" id="node-config-input-sqliteFile" placeholder="/data/app.db or :memory:" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteReadOnly">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-sqliteReadOnly" style="width: auto; vertical-align: top" />
+      <span>Read only</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteWal">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-sqliteWal" style="width: auto; vertical-align: top" />
+      <span>WAL journal (readers work while a writer holds the file)</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteForeignKeys">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-sqliteForeignKeys" style="width: auto; vertical-align: top" />
+      <span>Enforce foreign keys</span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-sqliteBusyTimeoutMs">Busy timeout</label>
+      <input type="text" id="node-config-input-sqliteBusyTimeoutMs" style="width: 100px" /> ms
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Queries run synchronously, so a slow one blocks the whole Node-RED event loop.
+      </span>
+    </div>
+  </div>
+
+  <!-- shared -->
+  <div data-dialect="postgres">
+    <div class="form-row">
+      <label for="node-config-input-appName">Application name</label>
+      <input type="text" id="node-config-input-appName" placeholder="fromcubes-portal-db" />
+    </div>
+  </div>
+
+  <hr />
+  <div class="form-row">
+    <label for="node-config-input-poolMin">Pool min / max</label>
+    <input type="text" id="node-config-input-poolMin" style="width: 60px" />
+    <input type="text" id="node-config-input-poolMax" style="width: 60px" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-connectTimeoutMs">Connect timeout</label>
+    <input type="text" id="node-config-input-connectTimeoutMs" style="width: 100px" /> ms
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-queryTimeoutMs">Query timeout</label>
+    <input type="text" id="node-config-input-queryTimeoutMs" style="width: 100px" /> ms
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-idleTimeoutMs">Idle timeout</label>
+    <input type="text" id="node-config-input-idleTimeoutMs" style="width: 100px" /> ms
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-queueMax">Queue limit</label>
+    <input type="text" id="node-config-input-queueMax" style="width: 100px" />
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-undefinedAsNull">&nbsp;</label>
+    <input type="checkbox" id="node-config-input-undefinedAsNull" style="width: auto; vertical-align: top" />
+    <span>Bind missing parameters as NULL instead of raising an error</span>
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-options">Advanced</label>
+    <input type="text" id="node-config-input-options" placeholder='{"keepAlive":true}' />
+  </div>
+</script>
+
+<script type="text/html" data-help-name="fromcubes-db-connection">
+  <p>Connection pool shared by every query node that selects it.</p>
+  <p>
+    Pick the database first — the dialog then shows only the settings that database accepts. The pool opens on the first
+    query and closes when the last node using it is removed or redeployed, so a redeploy does not leave sessions behind
+    on the server.
+  </p>
+  <p>
+    Every database is listed on its own: <code>CockroachDB</code> is not filed under PostgreSQL, and
+    <code>MariaDB</code> is not filed under MySQL. Some of them share a driver today, which is a fact about today —
+    picking the one you actually run means your flows already say so when that changes. The field groups below are named
+    after the driver they belong to, so two databases sharing one show up together there.
+  </p>
+  <p>
+    The checkbox under the database picker writes the database name — <code>PostgreSQL</code>, <code>SQLite</code> — in
+    small type above every query node using this connection, so a node can show both its own name and the database it
+    runs against. Uncheck it and the query nodes look like any other.
+  </p>
+
+  <h3>PostgreSQL</h3>
+  <dl class="message-properties">
+    <dt>SSL</dt>
+    <dd>
+      <code>require</code> encrypts without checking the certificate; <code>verify-ca</code> and
+      <code>verify-full</code> check it, optionally against the CA you paste in.
+    </dd>
+    <dt>Schema</dt>
+    <dd>Sets <code>search_path</code> for every connection in the pool.</dd>
+  </dl>
+
+  <h3>MySQL / MariaDB</h3>
+  <dl class="message-properties">
+    <dt>Charset</dt>
+    <dd>Defaults to the server's. <code>utf8mb4</code> if you want full unicode.</dd>
+    <dt>Timezone</dt>
+    <dd>How the driver interprets DATETIME columns — <code>local</code> or <code>Z</code>.</dd>
+  </dl>
+
+  <h3>SQL Server</h3>
+  <dl class="message-properties">
+    <dt>Encrypt</dt>
+    <dd>On by default; SQL Server 2022 and Azure expect it.</dd>
+    <dt>Trust the server certificate</dt>
+    <dd>Needed for the self-signed certificate a local or container instance uses.</dd>
+    <dt>Instance</dt>
+    <dd>Named instance, e.g. <code>SQLEXPRESS</code>. Leave the port empty when using one.</dd>
+    <dt>Domain</dt>
+    <dd>Switches the login to NTLM with the user and password below.</dd>
+  </dl>
+
+  <h3>SQLite</h3>
+  <dl class="message-properties">
+    <dt>File</dt>
+    <dd>Path to the database file, or <code>:memory:</code> for a throwaway one. There is no host and no login.</dd>
+    <dt>WAL journal</dt>
+    <dd>Lets readers work while a writer holds the file. Off for read-only databases.</dd>
+    <dt>Busy timeout</dt>
+    <dd>How long a writer waits for the lock before failing.</dd>
+  </dl>
+  <p>
+    Uses <code>node:sqlite</code>, built into Node itself, so nothing has to be compiled at install time. Queries are
+    synchronous: a slow one blocks the whole Node-RED event loop, which is fine for local data and wrong for a
+    multi-gigabyte table.
+  </p>
+
+  <h3>Oracle</h3>
+  <dl class="message-properties">
+    <dt>Connect using</dt>
+    <dd>
+      Host, port and service name for the common case; a full connect string or a
+      <code>tnsnames.ora</code> alias when the descriptor is more complex.
+    </dd>
+    <dt>Identifier is</dt>
+    <dd>Service name (<code>host:port/service</code>) or SID (<code>host:port:sid</code>).</dd>
+  </dl>
+
+  <h3>Pool</h3>
+  <dl class="message-properties">
+    <dt>Pool min / max</dt>
+    <dd>Connections kept open and the ceiling. Requests beyond the ceiling wait.</dd>
+    <dt>Queue limit</dt>
+    <dd>
+      How many queries may wait for a free connection. Beyond it they fail with QueueOverflowError instead of queueing
+      without bound, which keeps memory flat under overload. Applied by the node, so it means the same on every
+      database.
+    </dd>
+    <dt>Query timeout</dt>
+    <dd>
+      Covers the whole wait, including time spent queueing. Applied to the connection where the driver supports it, so a
+      per-node timeout can lower it but not raise it.
+    </dd>
+    <dt>Advanced</dt>
+    <dd>JSON merged into the driver configuration for anything no field covers. It wins over the fields above.</dd>
+  </dl>
+
+  <h3>User and password</h3>
+  <p>
+    Each of the two is either a <b>value</b> — stored encrypted, outside the flow file, so it never travels in an
+    exported flow — or the name of an <b>environment variable</b>, read when the node starts.
+  </p>
+  <p>
+    The variable is for a flow that is built before the login it will use exists: an image that ships to a device
+    provisioned with its own password, given to the container through <code>--env-file</code>. Set the source to
+    environment variable and type the <em>name</em>, e.g. <code>POSTGRES_PASSWORD</code> — the name is a normal setting,
+    only the value stays a secret, and the secret is then the device's, not the flow's.
+  </p>
+  <p>
+    Resolved the way every other environment reference in Node-RED is, so a variable set on the group or the flow is
+    found before the process one. If it is unset when the node starts, the node fails there: an error, a red status, and
+    no pool — rather than a connection that would fail on the first query with the server's own wording.
+  </p>
+  <p>The two are independent: a fixed user with the password from the environment is the usual pairing.</p>
+</script>

@@ -1,0 +1,86 @@
+{
+  "name": "@aaqu/fromcubes-portal-db",
+  "version": "0.1.0",
+  "description": "Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle and SQLite — injection-safe parameter binding and leak-free connection pooling",
+  "license": "Apache-2.0",
+  "author": "Aaqu",
+  "keywords": [
+    "node-red",
+    "postgres",
+    "postgresql",
+    "cockroachdb",
+    "mysql",
+    "mariadb",
+    "mssql",
+    "sqlserver",
+    "sql-server",
+    "oracle",
+    "oracledb",
+    "sqlite",
+    "sql",
+    "database",
+    "db",
+    "query",
+    "sql-injection",
+    "connection-pool"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aaqu/fromcubes-portal-db.git"
+  },
+  "homepage": "https://aaqu.github.io/fromcubes-portal-db/",
+  "bugs": {
+    "url": "https://github.com/Aaqu/fromcubes-portal-db/issues"
+  },
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "lib",
+    "nodes",
+    "examples",
+    "README.md",
+    "SECURITY.md",
+    "THIRD-PARTY-NOTICES.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "node-red": {
+    "version": ">=5.0.0",
+    "nodes": {
+      "fromcubes-db-connection": "nodes/connection.js",
+      "fromcubes-db-query": "nodes/query.js"
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --project unit",
+    "test:watch": "vitest --project unit",
+    "test:nodes": "vitest run --project nodes",
+    "test:integration": "vitest run --project integration",
+    "prepublishOnly": "npm run lint && npm test"
+  },
+  "dependencies": {
+    "mssql": "^12.7.0",
+    "mysql2": "^3.23.2",
+    "oracledb": "^7.0.1",
+    "pg": "^8.22.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.8.0",
+    "globals": "^16.0.0",
+    "node-red": "^5.0.4",
+    "node-red-node-test-helper": "^0.3.6",
+    "prettier": "^3.9.6",
+    "testcontainers": "^12.1.0",
+    "vitest": "^4.1.10"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

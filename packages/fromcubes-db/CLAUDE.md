@@ -1,0 +1,235 @@
+# @aaqu/fromcubes-portal-db
+
+Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
+CockroachDB. Published to npm under the scoped name `@aaqu/fromcubes-portal-db`
+(`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
+
+The **node type names** are `fromcubes-db-connection` and `fromcubes-db-query`.
+They are independent of the package name and must not change — renaming them
+breaks every deployed flow that uses them.
+
+## The one rule
+
+SQL comes from the query node's edit dialog and nowhere else. Values arrive as
+`:name` placeholders and are always bound by the driver.
+
+There must never be a code path that puts a value into SQL text — no "SQL from
+`msg`" option, no string concatenation, no `sql + value`. `lib/sql/compile.js`
+emits either literal text from the parsed statement or a placeholder, and the
+tests in `test/unit/injection.test.js` compare the emitted SQL byte for byte
+against a benign baseline for every dialect. Any change that could break that
+belongs in those tests first.
+
+Where a decision needs SQL-versus-values judgement, decide from the **SQL text**:
+"does this statement return rows", "is this an INSERT". Those are properties of
+what the user typed. Never branch on a value.
+
+## Layout
+
+```
+lib/sql/parse.js     :name / :...name, dialect-aware lexis
+lib/sql/compile.js   -> $1 / @p1 / :p1 / ?
+lib/sql/types.js     column types per database, with their limits
+lib/params.js        optional per-parameter type checking
+lib/pool.js          ManagedPool: refcount, drain, backoff, timeouts,
+                     admission control (poolMax slots + queueMax waiters)
+lib/settings.js      per-dialect dialog fields -> driver config
+lib/adapters/        one per driver
+nodes/               connection + query, each .js with its .html
+nodes/icons/         Node-RED looks for icons beside the node files,
+                     NOT at the package root
+docs/index.html      the user guide (see below)
+```
+
+## Invariants that are easy to break
+
+**Admission control lives here, not in the drivers.** Only mysql2 and oracledb
+take a queue limit; pg has none at all, and mssql and node:sqlite have none
+either. `_acquireSlot` is what makes "bounded queue" true on every dialect, so
+do not route a query around it. The query timeout wraps the wait as well as the
+statement.
+
+**Do not translate an error twice.** `query()` calls `adapter.translateError`
+only for errors that are not already a `DbError`. A driver's translator does not
+recognise our own TimeoutError or QueueOverflowError and downgrades them to
+QueryError, silently losing the type the flow branches on.
+
+**The connection's query timeout is a ceiling.** On PostgreSQL and Oracle it is
+applied to the connection (`statement_timeout`, `callTimeout`), so a per-node
+timeout can lower it but never raise it. Do not document it as an override.
+
+**`insertId` only for statements that insert.** MySQL reports `0` on
+UPDATE/DELETE and SQLite's `lastInsertRowid` keeps a stale id from earlier on
+that connection. Both are filtered in the adapter; leaving the field off beats
+handing a flow a plausible wrong number.
+
+**A declared column type is a check, never SQL.** `lib/sql/types.js` exists so
+that `varchar(50)` on a parameter can be checked before binding. It is read in
+`lib/params.js` and nowhere else — no CAST, no type name in the statement.
+`lengthIn` is the field to be careful with: `varchar(50)` is 50 characters on
+PostgreSQL, MySQL, MariaDB and CockroachDB, 50 bytes on SQL Server and Oracle,
+and 50 UTF-16 units for `nvarchar`. A single length function for all of them is
+wrong on four of the seven.
+
+**Never put an exact number through `Number`.** A double carries fifteen
+reliable digits; `bigint` has nineteen, Oracle's `NUMBER` thirty-eight,
+`numeric` a thousand. `Number('9223372036854775807')` returns
+9223372036854776000 and the row lands with an id nobody sent. So a BigInt stays
+a BigInt, a numeric string stays a string, range checks compare in BigInt, and
+digits are counted on the text — including text written with an exponent. The
+approximate types (`real`, `double precision`, `float`) are doubles by
+definition and are the only ones that may go through one.
+
+Limits come from `docs/column-types.md`, and the
+contract suite creates a column of every catalogued type on a real server —
+which is what stops the picker from offering a type the database has not got.
+
+**Rows are passed on exactly as the driver reported them.** No column renaming —
+Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
+normalisation option back without asking.
+
+**No native build step, ever.** Drivers are plain `dependencies`, Oracle runs in
+Thin mode, and SQLite uses `node:sqlite` rather than better-sqlite3 precisely so
+the package installs from the palette manager on a Raspberry Pi.
+
+## Deliberate non-features
+
+Say so plainly when asked; none of these are oversights.
+
+- No SQL from `msg` — see The one rule.
+- No transactions across nodes. Each query node commits on its own.
+- One statement per node; multi-statement is off at the MySQL driver.
+- No streaming — a result set is fully materialised before the message is sent.
+- SQLite is synchronous and blocks the event loop while it runs.
+
+Mongo, Redis and the rest of the NoSQL family are out of scope: no SQL means
+`lib/sql/` is unusable and the threat model differs (operator injection,
+`$where`). If one is ever added it is a separate node, reusing only `lib/pool.js`
+and `lib/errors.js`.
+
+## Testing
+
+`npm test` (offline) · `npm run test:nodes` · `npm run test:integration`.
+Integration uses testcontainers; SQLite needs no container. All seven databases
+run the same contract suite in `test/integration/contract.js`.
+
+`test/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
+not against our own counters: connection cap under 200 concurrent queries, queue
+shedding, a query timing out while queued, closing mid-storm, repeated cycles.
+Assert against the server wherever the claim is about the server.
+
+Give each test its own `finally { await pool.close() }` — a failed assertion that
+leaks a pool makes the *next* test fail on connection counts, which sends you
+looking in the wrong place.
+
+**Node 24 and Node-RED 5 are the floor**, declared in `engines` and in the
+`node-red` block. That is the only combination anything is run against; do not
+add a lower one to a matrix without running it.
+
+`test/integration/flow.test.js` is the contract's counterpart for the nodes:
+real `nodes/*.js` deployed through `node-red-node-test-helper` against a real
+PostgreSQL, with `pg_stat_activity` again as the witness. It is where "a restart
+gives the connections back" is proved, because our own counters cannot prove it.
+
+`test/nodes/startup.test.js` deploys 92 nodes across all seven products with
+nothing listening, and `test/nodes/real-sqlite.test.js` runs the same nodes
+against a real `node:sqlite` file. Both need no Docker on purpose: they run in
+`npm run test:nodes` on every push, where a fake-adapter-only suite would have
+let a broken settings-to-driver seam through.
+
+CI is `.github/workflows/`: `ci.yml` (lint, unit, nodes) on GitHub's runners and
+`integration.yml` (one job per database, plus `load` and `flow`) on a
+**self-hosted** runner, both on every push and pull request. A suite nobody runs
+before merging is not a claim.
+
+The self-hosted box is a 6-core / 16 GB machine, hence `max-parallel: 2` —
+SQL Server wants 3 GB and Oracle 2 GB, and those two landing together is the
+case that has to fit. Ryuk stays enabled there, unlike on a cloud runner that is
+thrown away after the job.
+
+## Products vs engines
+
+`PRODUCTS` in `lib/sql/dialect.js` is the only list of databases the dialog
+offers. Each product names one **engine** — the SQL behaviour actually
+implemented. MariaDB and MySQL are separate products on one engine; so are
+CockroachDB and PostgreSQL. Never merge two products into one picker entry: the
+choice is stored in every saved flow, and merging it away cannot be undone
+later.
+
+Every per-database table (`LEXIS`, `BINDING`, `REUSABLE`, `PLACEHOLDER`,
+`LOADERS`, `BUILDERS`) is read through `byDatabase`, which prefers an entry
+keyed by the product over the one keyed by its engine. **That is the escape
+hatch**: to give MariaDB its own driver or settings, add an entry under
+`mariadb` — no call site changes.
+
+The edit dialog builds its picker from `GET fromcubes-db/products`
+(`nodes/connection.js`), so the product list is never copied into the browser
+code. The field blocks in `nodes/connection.html` are keyed by **engine**.
+
+Adding a product that reuses an engine: one entry in `PRODUCTS`, plus an
+integration suite reusing the contract. Adding a new engine additionally means
+`lib/sql/dialect.js` lexis, `BINDING` / `REUSABLE` / `PLACEHOLDER` in
+`lib/sql/compile.js`, an adapter, a `lib/settings.js` builder and dialog fields
+in `nodes/connection.html`.
+
+Node-RED does not reload node modules on redeploy — restart it after changing
+anything under `nodes/` or `lib/`, and hard-refresh the editor for dialog
+changes. A container's log line is not readiness; wait for a real query
+(`test/integration/wait-for-query.js`).
+
+## Documentation page — keep it current
+
+`docs/column-types.md` is the source material behind `lib/sql/types.js`: where
+each product documents its types, whether that page is complete, and every
+limit collected from it. Change a number in the catalogue and change the row it
+came from, or the next person has no way to tell which one is stale.
+
+The user guide is `docs/index.html`: one self-contained file, served from GitHub
+Pages (Settings → Pages → Deploy from branch → main → /docs). The
+`<meta charset="utf-8">` must stay in the first kilobyte — without it the em
+dashes break when the file is opened from disk or served without a charset
+header.
+
+`docs/.nojekyll` is precautionary, not required: deploying from a branch runs
+the directory through Jekyll, which silently drops anything whose name starts
+with `_`. Nothing in `docs/` starts with `_` today, so the file changes nothing
+right now — it is there so that adding, say, `_assets/` later fails visibly
+rather than by quietly serving nothing.
+
+A preview of the same file is published at:
+
+**https://claude.ai/code/artifact/50885e2b-6ab6-40cc-93be-e4d69342a23b**
+
+It is written by hand, **not generated from the source**, so nothing warns you
+when it goes stale. Update it in the same change as the code whenever any of
+these move:
+
+- a dialect or driver is added, removed or swapped
+- placeholder syntax, parameter types, or result shapes change
+- connection dialog fields change
+- the error hierarchy changes
+- test counts or the databases covered change
+- the package name, licence or third-party attributions change
+
+To republish to the same URL, pass that URL to the Artifact tool as `url` with
+the edited file — without it a new URL is minted and the link above goes stale.
+If publishing reports a conflict, another session published first: fetch that
+version, merge it into `docs/index.html`, then publish. Do not overwrite it.
+
+Keep the README, `nodes/*.html` help panes and this page saying the same thing;
+they are three copies of the same claims.
+
+## Licensing
+
+Apache-2.0, with `NOTICE` as Apache expects. The node icon is a composite: the
+fromcubes cube (ours) beside Lucide's **database** icon under ISC, whose licence
+text must travel with every copy — hence `THIRD-PARTY-NOTICES.md`.
+
+The cube is traced from `tools/fromcubes-mark.png` by `node tools/build-icon.mjs`,
+which decodes the PNG with zlib, walks the contours and simplifies them — no
+external tracer needed. Rerun it after changing the artwork rather than editing
+the path data by hand; it also writes previews at full and palette size, because
+an icon nobody looked at is an icon nobody checked.
+
+Anything else bundled into the package needs the same treatment. npm
+dependencies do not, since they are installed alongside rather than copied in.
