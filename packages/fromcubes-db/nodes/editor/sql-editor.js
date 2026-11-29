@@ -22,7 +22,25 @@
   const SAMPLES_KEY = "fcdbSqlEditorSamples";
   const SETTINGS_KEY = "fcdbSqlEditorSettings";
   const DEFAULT_SETTINGS = { treeWidth: 250, panelHeight: 300, panelTab: "input" };
-  const SOURCES = ["msg", "flow", "global", "str", "num", "bool", "json", "bin", "date", "env", "jsonata"];
+  /** Value sources — the typedInput types a query node accepts, in words a user reads at a glance. */
+  const SOURCES = [
+    { id: "msg", label: "msg", value: "path", prefix: "msg.", initial: "payload", placeholder: "payload.value" },
+    { id: "flow", label: "flow", value: "path", prefix: "flow.", initial: "", placeholder: "context key" },
+    { id: "global", label: "global", value: "path", prefix: "global.", initial: "", placeholder: "context key" },
+    { id: "env", label: "env", value: "path", prefix: "$", initial: "", placeholder: "NAME" },
+    { id: "str", label: "string", value: "text", initial: "", placeholder: "text" },
+    { id: "num", label: "number", value: "text", initial: "0", placeholder: "0" },
+    { id: "bool", label: "boolean", value: "bool", initial: "true" },
+    { id: "json", label: "JSON", value: "code", initial: "", placeholder: '{"a": 1}' },
+    { id: "bin", label: "buffer", value: "code", initial: "[]", placeholder: "[1, 2, 3]" },
+    { id: "date", label: "timestamp", value: "date", initial: "" },
+    { id: "jsonata", label: "JSONata", value: "code", initial: "", placeholder: "payload.value * 2" },
+  ];
+  const DATE_FORMATS = [
+    { id: "", label: "now — milliseconds" },
+    { id: "iso", label: "now — ISO 8601 string" },
+    { id: "object", label: "now — Date object" },
+  ];
   const PARAM_TYPES = ["auto", "string", "number", "integer", "boolean", "date", "json", "buffer"];
   const DEFAULT_SAMPLE = '{\n  "payload": {}\n}\n';
 
@@ -657,6 +675,54 @@
     });
   }
 
+  function sourceOf(type) {
+    return SOURCES.filter(function (s) {
+      return s.id === (type || "msg");
+    })[0];
+  }
+
+  /** The value cell, shaped by the source: a path after its prefix, a literal, a true/false or a date format. */
+  function renderValueInput(entry, p, wrap) {
+    const src = sourceOf(p.type) || { value: "text", placeholder: "" };
+    wrap.empty().attr("data-kind", src.value);
+    const write = function (v) {
+      p.value = v;
+      paramsChanged(entry, false);
+    };
+    if (src.value === "bool" || src.value === "date") {
+      const options =
+        src.value === "bool"
+          ? [
+              { id: "true", label: "true" },
+              { id: "false", label: "false" },
+            ]
+          : DATE_FORMATS;
+      const sel = $('<select class="fcdb-select"></select>').appendTo(wrap);
+      options.forEach(function (o) {
+        sel.append($("<option/>", { value: o.id }).text(o.label));
+      });
+      const current = p.value === undefined || p.value === null ? "" : String(p.value);
+      sel.val(src.value === "bool" ? (current === "false" ? "false" : "true") : current);
+      if (sel.val() === null) sel.val("");
+      sel.on("change", function () {
+        write(sel.val());
+      });
+      return;
+    }
+    const field = $('<span class="fcdb-value-field"></span>').appendTo(wrap);
+    if (src.prefix) $('<span class="fcdb-value-prefix"></span>').text(src.prefix).appendTo(field);
+    $('<input type="text" spellcheck="false">')
+      .toggleClass("fcdb-mono", src.value !== "text")
+      .attr("placeholder", src.placeholder || "")
+      .val(p.value === undefined ? "" : p.value)
+      .attr("title", p.value === undefined ? "" : String(p.value))
+      .on("input", function () {
+        this.title = this.value;
+        write(this.value);
+      })
+      .appendTo(field);
+  }
+
   function renderParams() {
     const entry = entries[activeId];
     paramsEl.empty();
@@ -664,6 +730,12 @@
     const product = productOf(entry);
     const rows = M.rowsFor(entry.params, entry.preview);
     const table = $('<div class="fcdb-params"></div>').appendTo(paramsEl);
+    if (rows.length) {
+      const head = $('<div class="fcdb-param fcdb-param--head"></div>').appendTo(table);
+      ["Placeholder", "Source", "Value", "SQL type", ""].forEach(function (t) {
+        $("<span></span>").text(t).appendTo(head);
+      });
+    }
     rows.forEach(function (row) {
       const el = $('<div class="fcdb-param"></div>').attr(
         "data-row",
@@ -693,24 +765,37 @@
           paramsChanged(entry, false);
         })
         .appendTo(el);
+      const sourceWrap = $('<span class="fcdb-param-source"></span>').appendTo(el);
       const valueWrap = $('<span class="fcdb-param-value"></span>').appendTo(el);
-      const value = $('<input type="text">').appendTo(valueWrap);
-      value.typedInput({ default: p.type || "msg", types: SOURCES });
-      value.typedInput("type", p.type || "msg");
-      value.typedInput("value", p.value === undefined ? "" : p.value);
-      value.on("change", function () {
-        p.type = value.typedInput("type");
-        p.value = value.typedInput("value");
+      const source = $('<select class="fcdb-select" title="Where the value comes from"></select>').appendTo(sourceWrap);
+      SOURCES.forEach(function (s) {
+        source.append($("<option/>", { value: s.id }).text(s.label));
+      });
+      if (!sourceOf(p.type)) source.append($("<option/>", { value: p.type }).text(p.type));
+      source.val(p.type || "msg");
+      renderValueInput(entry, p, valueWrap);
+      source.on("change", function () {
+        const prev = sourceOf(p.type);
+        const next = sourceOf(source.val());
+        p.type = source.val();
+        // A value that meant something for the old source rarely does for the new one.
+        if (!prev || !next || prev.value !== next.value || next.value === "bool" || next.value === "date") {
+          p.value = next ? next.initial : "";
+        }
+        renderValueInput(entry, p, valueWrap);
         paramsChanged(entry, false);
       });
-      const as = $('<select class="fcdb-param-as" title="declared type"></select>').appendTo(el);
+      const typeWrap = $('<span class="fcdb-param-type"></span>').appendTo(el);
+      const as = $(
+        '<select class="fcdb-select fcdb-param-as" title="SQL type the value is bound as"></select>',
+      ).appendTo(typeWrap);
       const args = $('<input type="text" class="fcdb-param-args" title="length, precision or inner type">')
         .val(p.asArgs || "")
         .on("input", function () {
           p.asArgs = this.value.trim();
           paramsChanged(entry, false);
         })
-        .appendTo(el);
+        .appendTo(typeWrap);
       fillTypes(as, args, product, p.as || "auto");
       as.on("change", function () {
         p.as = as.val() || "auto";
