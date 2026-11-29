@@ -1,17 +1,51 @@
 name: Publish NPM packages
 
+# Runs only when a package manifest changes on main — a version bump is always
+# one. Code without a bump has nothing to release (its tests ran on develop
+# and in the pull request), and a website-only change is pages.yml's alone.
+# By hand: workflow_dispatch.
 on:
   push:
     branches:
       - main
+    paths:
+      - "packages/*/package.json"
+  workflow_dispatch:
 
 permissions:
   id-token: write
   contents: write
 
+# Two publishes must never race for the same versions and tags; a second merge
+# waits for the first run instead of cancelling it halfway through a release.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
+  # Nothing reaches npm before every test has passed on this exact commit:
+  # lint, format and the unit/node tests (ci.yml), then every database line
+  # (db-integration.yml). Both run here, not beside this workflow, so publish
+  # can wait for them.
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  db:
+    uses: ./.github/workflows/db-integration.yml
+
+  # The website goes out last, and only when publishing succeeded.
+  pages:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+
   publish:
+    needs: [ci, db]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,10 +63,9 @@ jobs:
       - name: Update npm
         run: npm install -g npm@latest
 
-      - name: Install and test
-        run: |
-          npm ci
-          npm test
+      # The tests ran in the `ci` and `db` jobs this one waits for.
+      - name: Install
+        run: npm ci
 
       # Each package is released on its own, when its version differs from
       # its latest tag. fromcubes-db stands alone (no tie to the core). Add-ons go first: they peer-depend on the core only

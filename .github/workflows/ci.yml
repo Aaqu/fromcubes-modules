@@ -4,10 +4,13 @@ name: CI
 # then every package's tests (`npm test` = unit + db-nodes). The database
 # suites run in db-integration.yml — a green CI here is not a release signal on
 # its own for fromcubes-db.
+# On main it runs only as part of publish.yml (workflow_call), which publishes
+# nothing unless this passes — a push to main does not run it a second time.
 on:
   push:
-    branches: [main, develop]
+    branches: [develop]
   pull_request:
+  workflow_call:
 
 jobs:
   test:

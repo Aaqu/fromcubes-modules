@@ -1,11 +1,20 @@
 name: Deploy docs to GitHub Pages
 
+# A change to website/ alone deploys at once — no tests, nothing to publish.
+# When the same push also changes a packages/*/package.json (a release),
+# this run steps aside: publish.yml deploys the site as its last job, after
+# every test passed and publishing succeeded, so the site never describes a
+# release that did not make it to npm. By hand: workflow_dispatch.
 on:
   push:
     branches: [main]
     paths:
       - "website/**"
-      - ".github/workflows/pages.yml"
+  workflow_call:
+    inputs:
+      after-publish:
+        type: boolean
+        default: true
   workflow_dispatch:
 
 permissions:
@@ -18,7 +27,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  decide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        env:
+          AFTER_PUBLISH: ${{ inputs.after-publish }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$AFTER_PUBLISH" = "true" ] || [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # A push straight to main: does it carry a release too?
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then BEFORE=HEAD~1; fi
+          if git diff --name-only "$BEFORE" HEAD | grep -qE '^packages/[^/]+/package\.json$'; then
+            echo "A package.json changed: publish.yml deploys the site after publishing."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
+    needs: decide
+    if: needs.decide.outputs.go == 'true'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

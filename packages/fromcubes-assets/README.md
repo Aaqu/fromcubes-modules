@@ -1,7 +1,9 @@
 # @aaqu/fromcubes-assets
 
 [![npm version](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-assets.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-assets)
+[![npm downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-assets.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-assets)
 [![license](https://img.shields.io/npm/l/%40aaqu%2Ffromcubes-assets.svg)](./LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/KYzsfKkYxX)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
 Static files for [`@aaqu/fromcubes-react`](https://www.npmjs.com/package/@aaqu/fromcubes-react)

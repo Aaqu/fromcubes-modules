@@ -9,9 +9,12 @@ name: DB integration
 # database. Nothing can hang for long: the job has a hard limit, the test step a
 # shorter one, and vitest its own per test and per container start. A newer push
 # cancels the run still going for the same branch.
+# On main it runs only as part of publish.yml (workflow_call): every database
+# job must pass before anything reaches npm.
 on:
+  workflow_call:
   push:
-    branches: [main, develop]
+    branches: [develop]
     paths:
       - "packages/fromcubes-db/**"
       - ".github/workflows/db-integration.yml"
