@@ -1,6 +1,9 @@
 # @aaqu/fromcubes-db
 
 [![npm version](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-db.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-db)
+[![npm downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-db.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-db)
+[![node](https://img.shields.io/node/v/%40aaqu%2Ffromcubes-db.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-db)
+[![Node-RED](https://img.shields.io/badge/Node--RED-%E2%89%A5%205.0-8f0000.svg)](https://nodered.org)
 [![license](https://img.shields.io/npm/l/%40aaqu%2Ffromcubes-db.svg)](./LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
@@ -8,6 +11,9 @@ Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, 
 Server, Oracle, SQLite, Firebird and ClickHouse** behind one connection node and one query node.
 Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB
 8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0 and ClickHouse 26.11.
+
+**[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — installing, the first query, parameters, declared
+types, every database's connection settings.
 
 Each database is its own entry in the picker, with its own name, port and saved value — even
 where two of them currently run on the same engine and the same driver:
@@ -179,7 +185,8 @@ every driver here binds, and range checks compare in BigInt rather than in doubl
 SQLite is the exception worth knowing: it accepts `VARCHAR(5)` and then stores anything at all
 in it. The length check there is ours, not the database's — which is exactly why it is useful.
 
-`docs/column-types.md` lists where each product documents its types and every limit collected
+[`docs/column-types.md`](https://github.com/Aaqu/fromcubes-modules/blob/main/packages/fromcubes-db/docs/column-types.md)
+lists where each product documents its types and every limit collected
 from it. The full catalogue is `lib/sql/types.js`, and the integration suite creates a column of
 every type in it on a real server, so a name in the picker is a name the database has.
 

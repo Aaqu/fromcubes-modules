@@ -15,7 +15,7 @@ page talks to your flow over WebSocket. No build step, no browser compiler.
 | [`@aaqu/fromcubes-tailwind`](packages/fromcubes-tailwind) | Tailwind CSS 4 for portals, with editor class completion |
 | [`@aaqu/fromcubes-auth-headers`](packages/fromcubes-auth-headers) | Portal users from `x-portal-user-*` headers set by a reverse proxy |
 | [`@aaqu/fromcubes-assets`](packages/fromcubes-assets) | Static files for portals, managed from a sidebar tab |
-| [`@aaqu/fromcubes-db`](packages/fromcubes-db) | Standalone SQL nodes — PostgreSQL, CockroachDB, MySQL, MariaDB, SQL Server, Oracle, SQLite — with injection-safe `:name` parameters. [User guide](https://aaqu.github.io/fromcubes-modules/db/) |
+| [`@aaqu/fromcubes-db`](packages/fromcubes-db) | Standalone SQL nodes — PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server, Oracle, SQLite, Firebird, ClickHouse — with injection-safe `:name` parameters. [User guide](https://aaqu.github.io/fromcubes-modules/db/) |
 
 ```bash
 cd ~/.node-red
