@@ -226,6 +226,14 @@ API lives under `/fromcubes-db/sql/…`, not under `editor/`.
   `connection` with `users` moved), `RED.history` edit entry, `nodes:change`,
   400 ms debounce; external changes resync unless the user has unflushed edits.
   Samples live in `localStorage` (`fcdbSqlEditorSamples`), never in the flow.
+- Parameter rows use the editor's OWN controls, not Node-RED's typedInput (it
+  clashed with the dark overlay and hid what was chosen behind a tiny icon):
+  one CSS grid with headings (Placeholder · Source · Value · SQL type), a
+  plain-word source select (`SOURCES` in `sql-editor.js`), the value shaped by
+  source (`msg.`/`flow.`/`global.`/`$` prefix inside the field, true/false
+  select, date format select), and the bound value on its own line under the
+  row — never an ellipsis. Stored shape is unchanged (`type`/`value`), so the
+  node dialog's typedInput reads the same params.
 - Monaco: reuse `window.monaco` if the page has one (Node-RED's or the React
   Editor's), wait if another `vs/loader.js` is loading — one AMD loader per page.
 - Header lockup = the React Editor's: `mark.svg`, `ark-pixel.woff2` and its
