@@ -410,10 +410,12 @@
     white-space: nowrap;
   }
 
+  /* nowrap, not pre: one line either way, but a reflowed source (a formatter
+     splitting a long line) can no longer show up as a leading gap. */
   .compile-sql {
     padding: 8px 16px;
     overflow-x: auto;
-    white-space: pre;
+    white-space: nowrap;
   }
 
   .bind {
@@ -852,29 +854,38 @@ WHERE id = <span class="bind">:id</span></code></pre>
         <div class="cap">What your database receives</div>
         <div class="compile-out">
           <div class="compile-db">PostgreSQL</div>
-          <div class="compile-sql">
-            … WHERE id = <span class="bind">$1</span> AND name = <span class="bind">$2</span>
-          </div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">$1</span> AND name = <span class="bind">$2</span></div>
         </div>
         <div class="compile-out">
           <div class="compile-db">SQL Server</div>
-          <div class="compile-sql">
-            … WHERE id = <span class="bind">@p1</span> AND name = <span class="bind">@p2</span>
-          </div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">@p1</span> AND name = <span class="bind">@p2</span></div>
         </div>
         <div class="compile-out">
           <div class="compile-db">Oracle</div>
-          <div class="compile-sql">
-            … WHERE id = <span class="bind">:p1</span> AND name = <span class="bind">:p2</span>
-          </div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">:p1</span> AND name = <span class="bind">:p2</span></div>
         </div>
         <div class="compile-out">
           <div class="compile-db">MySQL</div>
+          <!-- prettier-ignore -->
           <div class="compile-sql">… WHERE id = <span class="bind">?</span> AND name = <span class="bind">?</span></div>
         </div>
         <div class="compile-out">
           <div class="compile-db">SQLite</div>
+          <!-- prettier-ignore -->
           <div class="compile-sql">… WHERE id = <span class="bind">?</span> AND name = <span class="bind">?</span></div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">Firebird</div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">?</span> AND name = <span class="bind">?</span></div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">ClickHouse</div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">{p1:Nullable(String)}</span> AND name = <span class="bind">{p2:Nullable(String)}</span></div>
         </div>
       </div>
 
