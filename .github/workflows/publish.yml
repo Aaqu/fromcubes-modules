@@ -26,6 +26,15 @@ jobs:
   db:
     uses: ./.github/workflows/db-integration.yml
 
+  # The website goes out last, and only when publishing succeeded.
+  pages:
+    needs: publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml
+
   publish:
     needs: [ci, db]
     runs-on: ubuntu-latest

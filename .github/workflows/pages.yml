@@ -1,11 +1,11 @@
 name: Deploy docs to GitHub Pages
 
+# Deployed by publish.yml, as its last step, only after every test passed and
+# the publish job succeeded (also when there was no new version to publish) —
+# the site never describes a release that did not make it to npm. By hand:
+# workflow_dispatch.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "website/**"
-      - ".github/workflows/pages.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
