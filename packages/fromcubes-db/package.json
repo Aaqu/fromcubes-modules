@@ -55,7 +55,7 @@
     "mssql": "^12.7.0",
     "mysql2": "^3.23.2",
     "node-firebird": "2.21.0",
-    "oracledb": "^7.0.1",
+    "oracledb": "^26.0.0",
     "pg": "^8.22.0"
   },
   "repository": {
