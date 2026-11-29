@@ -1,7 +1,9 @@
 # @aaqu/fromcubes-auth-headers
 
 [![npm version](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-auth-headers.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers)
+[![npm downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-auth-headers.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers)
 [![license](https://img.shields.io/npm/l/%40aaqu%2Ffromcubes-auth-headers.svg)](./LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/KYzsfKkYxX)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
 Identity for [`@aaqu/fromcubes-react`](https://www.npmjs.com/package/@aaqu/fromcubes-react)
