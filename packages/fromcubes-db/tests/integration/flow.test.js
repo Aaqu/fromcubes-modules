@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { imageFor } from "./images.js";
 
@@ -60,6 +60,12 @@ describe("a deployed flow against a real PostgreSQL", () => {
     await helper.stopServer();
     if (observer) await observer.close();
     if (container) await container.stop();
+  });
+
+  // A failed assertion skips the test's own unload; without this the next test
+  // fails on "Attempted to wrap log which is already wrapped" instead of its own.
+  afterEach(async () => {
+    await helper.unload();
   });
 
   /** How many connections the deployed flow currently holds, server-side. */
@@ -152,6 +158,9 @@ describe("a deployed flow against a real PostgreSQL", () => {
     for (let i = 0; i < QUERY_NODES; i++) helper.getNode(`q${i}`).receive({ payload: `user${i}` });
     await waitFor(() => delivered === QUERY_NODES);
     clearInterval(watch);
+    // The pool keeps its connections idle after the burst, so one more look
+    // always sees them — sampling alone can miss a burst that ends inside 25 ms.
+    peak = Math.max(peak, await serverConnections());
 
     expect(peak).toBeGreaterThan(0);
     expect(peak).toBeLessThanOrEqual(POOL_MAX);
