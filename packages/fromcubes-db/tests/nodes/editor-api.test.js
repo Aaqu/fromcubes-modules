@@ -49,6 +49,26 @@ describe("SQL Editor admin routes", () => {
     await helper.request().get(`/${ASSET_BASE}icons/fromcubes-db.svg`).expect(200);
   });
 
+  it("ships the brand lockup with the font's licence beside it", async () => {
+    await helper.request().get(`/${ASSET_BASE}editor/mark.svg`).expect(200);
+    const font = await helper.request().get(`/${ASSET_BASE}editor/ark-pixel.woff2`).expect(200);
+    expect(font.body.length).toBeGreaterThan(10000);
+    // The SIL OFL requires its text to travel with the font.
+    const licence = readFileSync(join(EDITOR_DIR, "ark-pixel.LICENSE.txt"), "utf8");
+    expect(licence).toContain("SIL OPEN FONT LICENSE Version 1.1");
+    const notices = readFileSync(join(EDITOR_DIR, "..", "..", "THIRD-PARTY-NOTICES.md"), "utf8");
+    expect(notices).toContain("ark-pixel.woff2");
+  });
+
+  it("draws the status-bar icon in the theme's text colour, not as an <img>", () => {
+    // An <img> keeps the icon's dark ink, which vanishes on a dark Node-RED theme.
+    const src = readFileSync(join(EDITOR_DIR, "sql-editor.js"), "utf8");
+    expect(src).toMatch(/fcdb-statusbar-icon[\s\S]{0,400}mask-image/);
+    expect(src).not.toMatch(/<img[^>]*fcdb-statusbar-icon/);
+    const css = readFileSync(join(EDITOR_DIR, "sql-editor.css"), "utf8");
+    expect(css).toMatch(/\.fcdb-statusbar-icon \{[^}]*background-color: currentColor/);
+  });
+
   it("serves Monaco's AMD build from this package", async () => {
     const res = await helper.request().get(`/${ASSET_BASE}vs/loader.js`).expect(200);
     expect(res.text.length).toBeGreaterThan(1000);

@@ -1,4 +1,15 @@
 /* SQL Editor overlay — vs-dark palette, the same as the React Editor's. */
+
+/* Ark Pixel 10px proportional, latin build (SIL OFL 1.1, TakWolf) — see
+   THIRD-PARTY-NOTICES.md. The brand lockup's face, as in the React Editor:
+   a 10px design on a 1000-unit em, so only multiples of 10px stay sharp. */
+@font-face {
+  font-family: "Ark Pixel";
+  src: url("ark-pixel.woff2") format("woff2");
+  font-weight: normal;
+  font-style: normal;
+  font-display: swap;
+}
 #fcdb-sql-overlay {
   --fcdb-bg: #1e1e1e;
   --fcdb-panel: #252526;
@@ -67,20 +78,32 @@ body.fcdb-sql-open .red-ui-menu.red-ui-menu-dropdown {
   align-items: center;
   gap: 8px;
 }
-/* img.<class>: Node-RED's `.red-ui-editor img { height: auto }` outranks a bare class. */
+/* img.<class>: Node-RED's `.red-ui-editor img { height: auto }` outranks a bare class.
+   The bare mark, black on a white tile — the React Editor's lockup. */
+.red-ui-editor img.fcdb-mark-logo,
 img.fcdb-mark-logo {
   width: 22px;
-  height: 30px;
-  padding: 2px 4px;
+  height: 22px;
+  padding: 2px;
+  box-sizing: border-box;
   background: #fff;
-  border-radius: 4px;
+  border-radius: 5px;
 }
 .fcdb-brand-text {
-  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: baseline;
+  /* 20px = two font pixels per screen pixel. */
+  font-family: "Ark Pixel", "Cascadia Code", Consolas, monospace;
+  font-size: 20px;
+  line-height: 1;
+  /* Pixel faces must not be smoothed. */
+  -webkit-font-smoothing: none;
+  font-smooth: never;
 }
+.fcdb-brand-name {
+  color: #f2f2f2;
+}
+/* The query node's palette teal, where the React Editor has its orange. */
 .fcdb-brand-accent {
   color: var(--fcdb-teal);
 }
@@ -545,13 +568,29 @@ img.fcdb-mark-logo {
 }
 
 /* ── Status bar button ── */
-img.fcdb-statusbar-icon {
-  width: 11px;
-  height: 15px;
-  margin-right: 4px;
-  vertical-align: middle;
-  background: #fff;
-  border-radius: 2px;
+/* Node-RED sizes footer buttons for an icon alone; this one carries a label.
+   Its height is left to Node-RED so it sits level with its neighbours. */
+.fcdb-statusbar-btn.red-ui-footer-button,
+button.fcdb-statusbar-btn.red-ui-footer-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+}
+/* The node icon drawn as a mask in the button's text colour, so it follows
+   Node-RED's theme (light or dark) like the icons beside it. 12x16 = 44:60. */
+.fcdb-statusbar-icon {
+  display: block;
+  width: 12px;
+  height: 16px;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
 }
 
 /* typedInput's type button keeps Node-RED's light background otherwise. */

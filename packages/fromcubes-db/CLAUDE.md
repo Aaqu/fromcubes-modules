@@ -228,6 +228,13 @@ API lives under `/fromcubes-db/sql/…`, not under `editor/`.
   Samples live in `localStorage` (`fcdbSqlEditorSamples`), never in the flow.
 - Monaco: reuse `window.monaco` if the page has one (Node-RED's or the React
   Editor's), wait if another `vs/loader.js` is loading — one AMD loader per page.
+- Header lockup = the React Editor's: `mark.svg`, `ark-pixel.woff2` and its
+  OFL text are COPIES of `packages/fromcubes-react/nodes/editor/` (no shared
+  dependency allowed); `tests/brand-assets.test.js` at the root keeps them
+  byte-identical. Accent is the query node's teal, not React's orange.
+- Status-bar icon is a CSS mask in `currentColor`, fed a data URL of the node
+  icon — an `<img>` keeps the icon's dark ink and vanishes on a dark theme, and
+  Chrome draws nothing for a mask-image fetched by URL here. Same in React.
 - No "Run" button yet — undecided (it would execute outside the flow, and a
   write needs a rollback story first). Ask before adding one.
 

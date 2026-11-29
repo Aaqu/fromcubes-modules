@@ -46,12 +46,20 @@ button.fc-ws-statusbar-btn.red-ui-footer-button {
   width: auto;
 }
 
-/* `.red-ui-editor img` sets height:auto and outranks a bare class selector. */
-.red-ui-editor img.fc-ws-statusbar-icon,
-img.fc-ws-statusbar-icon {
-  height: 16px;
-  width: auto;
+/* The node icon drawn as a mask in the button's text colour (currentColor), so
+   it follows Node-RED's theme like the Font Awesome icons beside it; as an
+   <img> its dark ink disappeared on a dark theme. 12x16 keeps the icon's 44:60. */
+.fc-ws-statusbar-icon {
   display: block;
+  width: 12px;
+  height: 16px;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
 }
 
 /* ── Brand lockup (mark + fromcubes-react) ───────────────── */

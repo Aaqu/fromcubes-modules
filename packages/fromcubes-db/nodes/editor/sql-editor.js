@@ -1228,7 +1228,7 @@
     const header = $('<div class="fcdb-header"></div>').appendTo(overlay);
     const brand = $('<div class="fcdb-brand"></div>').appendTo(header);
     $('<img class="fcdb-mark-logo" alt="fromcubes">')
-      .attr("src", ASSET_BASE + "icons/fromcubes-db.svg")
+      .attr("src", ASSET_BASE + "editor/mark.svg")
       .appendTo(brand);
     const brandText = $('<span class="fcdb-brand-text"></span>').appendTo(brand);
     $('<span class="fcdb-brand-name">fromcubes-</span>').appendTo(brandText);
@@ -1453,9 +1453,15 @@
         ev.preventDefault();
         open();
       });
-    $('<img class="fcdb-statusbar-icon" alt="">')
-      .attr("src", ASSET_BASE + "icons/fromcubes-db.svg")
-      .appendTo(el);
+    // The node icon as a mask filled with the button's own text colour: the
+    // icon's dark ink would vanish on a dark Node-RED theme otherwise. Inlined
+    // as a data URL — Chrome fetches a mask-image by URL in CORS mode and
+    // draws nothing when that fails, where a data URL always lands.
+    const icon = $('<span class="fcdb-statusbar-icon" aria-hidden="true"></span>').appendTo(el);
+    $.ajax({ url: ASSET_BASE + "icons/fromcubes-db.svg", dataType: "text" }).done(function (svg) {
+      const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+      icon.css({ "-webkit-mask-image": url, "mask-image": url });
+    });
     $("<span>").text(EDITOR_NAME).appendTo(el);
     RED.statusBar.add({ id: "fromcubes-db-sql-editor", align: "right", element: el });
     RED.actions.add("fromcubes:open-sql-editor", function () {
