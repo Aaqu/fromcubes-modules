@@ -23,8 +23,42 @@ helper.init(require.resolve("node-red"));
  * deploys the SQLite one's statements against a real database.
  */
 const DIR = join(import.meta.dirname, "../../examples");
-const FILES = readdirSync(DIR).filter((f) => f.endsWith(".json"));
+// Sub-folders are sub-menus in Import → Examples ("Quick Start/PostgreSQL.json").
+const FILES = readdirSync(DIR, { recursive: true })
+  .filter((f) => f.endsWith(".json"))
+  .sort();
 const load = (file) => JSON.parse(readFileSync(join(DIR, file), "utf8"));
+
+describe("the Quick Start examples", () => {
+  it("are exactly what tools/build-examples.mjs builds — edit the script, then run it", async () => {
+    const { buildExamples, serialize } = await import("../../tools/build-examples.mjs");
+    const built = buildExamples();
+    const shipped = FILES.filter((f) => f.startsWith("Quick Start")).map((f) => f.slice("Quick Start/".length));
+    expect(shipped.sort()).toEqual(Object.keys(built).sort());
+    for (const [name, nodes] of Object.entries(built)) {
+      expect(readFileSync(join(DIR, "Quick Start", name), "utf8"), name).toBe(serialize(nodes));
+    }
+  });
+
+  it("has one per database, and the combined one runs each database's own statements", () => {
+    const { PRODUCT_IDS } = require("../../lib/sql/dialect.js");
+    const all = load("Quick Start/All Databases.json");
+    const dialects = (nodes) => nodes.filter((n) => n.type === "fromcubes-db-connection").map((n) => n.dialect);
+    expect(dialects(all).sort()).toEqual([...PRODUCT_IDS].sort());
+    for (const file of FILES.filter((f) => f.startsWith("Quick Start/") && !f.endsWith("All Databases.json"))) {
+      const single = load(file);
+      const [dialect] = dialects(single);
+      const conn = all.find((n) => n.type === "fromcubes-db-connection" && n.dialect === dialect);
+      const sqlOf = (nodes, connection) =>
+        nodes
+          .filter((n) => n.type === "fromcubes-db-query" && n.connection === connection)
+          .map((n) => [n.name, n.sql, n.params])
+          .sort();
+      const own = single.find((n) => n.type === "fromcubes-db-connection").id;
+      expect(sqlOf(all, conn.id), file).toEqual(sqlOf(single, own));
+    }
+  });
+});
 
 describe.each(FILES)("example %s", (file) => {
   const nodes = load(file);
@@ -151,6 +185,70 @@ describe("the SQLite example, deployed against a real database", () => {
 
     await run(ids.clear, {});
     ({ payload: rows } = await run(ids.latest, {}));
+    expect(rows).toEqual([]);
+  });
+});
+
+describe("the SQLite Quick Start, deployed against a real database", () => {
+  const nodes = load("Quick Start/SQLite.json");
+  const conn = nodes.find((n) => n.type === "fromcubes-db-connection");
+  const byName = (name) => nodes.find((n) => n.type === "fromcubes-db-query" && n.name === name);
+  const pick = (node) => {
+    const copy = { ...node, wires: [["out"]] };
+    delete copy.z;
+    delete copy.x;
+    delete copy.y;
+    return copy;
+  };
+  let dir;
+
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "fromcubes-quick-start-"));
+    helper.settings({ userDir: dir });
+    await helper.startServer();
+  });
+  afterAll(async () => {
+    await helper.stopServer();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  afterEach(() => helper.unload());
+
+  function run(id, msg) {
+    return new Promise((resolve, reject) => {
+      const node = helper.getNode(id);
+      const out = helper.getNode("out");
+      const done = (m) => {
+        out.removeListener("input", done);
+        resolve(m);
+      };
+      out.on("input", done);
+      node.error = (err) => {
+        out.removeListener("input", done);
+        reject(err instanceof Error ? err : new Error(String(err)));
+      };
+      node.receive(msg);
+    });
+  }
+
+  it("creates, inserts the inject's own payload, reads it back, refuses text as a reading, clears", async () => {
+    const [create, insert, select, clear] = ["create table", "insert", "latest 10", "clear table"].map(byName);
+    await helper.load(
+      [connectionNode, queryNode],
+      [{ ...conn }, ...[create, insert, select, clear].map(pick), { id: "out", type: "helper" }],
+    );
+    const sample = JSON.parse(nodes.find((n) => n.name === "insert a row").payload);
+
+    await run(create.id, {});
+    await run(create.id, {}); // every deploy runs it again
+    await run(insert.id, { payload: sample });
+    let { payload: rows } = await run(select.id, {});
+    expect(rows.map((r) => [r.note, r.reading])).toEqual([[sample.note, sample.reading]]);
+    expect(rows[0].created_at).toMatch(/^\d{4}-\d\d-\d\dT/);
+
+    await expect(run(insert.id, { payload: { note: "x", reading: "abc" } })).rejects.toThrow(/:reading/);
+
+    await run(clear.id, {});
+    ({ payload: rows } = await run(select.id, {}));
     expect(rows).toEqual([]);
   });
 });

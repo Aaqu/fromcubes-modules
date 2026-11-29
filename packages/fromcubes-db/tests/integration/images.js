@@ -1,7 +1,7 @@
 /**
  * The server each integration suite runs against: the newest release of every
- * product, pinned to a minor version so a run is reproducible. Bump them here
- * and nowhere else — and record the bump in docs/column-types.md, since that
+ * product, pinned to a minor version so a run is reproducible. Bump them in
+ * images.json and nowhere else (then run tools/build-examples.mjs) — and record the bump in docs/column-types.md, since that
  * is the version the type catalogue was checked against.
  *
  * Any of them can be pointed elsewhere for one run, e.g. an LTS line:
@@ -15,20 +15,13 @@
  *   TiDB 8.5.8 (LTS; 9.0 is still beta) · YugabyteDB 2026.1.3.1 (STS; 2025.2 is LTS)
  *   Firebird 5.0.3 (4.0 still maintained) · ClickHouse 26.11 (26.8, 26.3, 25.8 LTS)
  */
-const DEFAULTS = {
-  postgres: "postgres:19.0-alpine",
-  cockroachdb: "cockroachdb/cockroach:v26.4.1",
-  mysql: "mysql:26.10",
-  mariadb: "mariadb:13.1",
-  tidb: "pingcap/tidb:v8.5.8",
-  yugabytedb: "yugabytedb/yugabyte:2026.1.3.1-b6",
-  mssql: "mcr.microsoft.com/mssql/server:2025-latest",
-  oracle: "gvenzl/oracle-free:23.26.4-slim-faststart",
-  firebird: "firebirdsql/firebird:5.0.3",
-  clickhouse: "clickhouse/clickhouse-server:26.11",
-};
+import { createRequire } from "node:module";
+
+// The list is JSON so plain Node reads it too: tools/build-examples.mjs puts
+// the same images in the Quick Start examples' `docker run` lines.
+export const DEFAULT_IMAGES = createRequire(import.meta.url)("./images.json");
 
 export function imageFor(product) {
   const override = process.env[`FCDB_IMAGE_${product.toUpperCase()}`];
-  return override || DEFAULTS[product];
+  return override || DEFAULT_IMAGES[product];
 }

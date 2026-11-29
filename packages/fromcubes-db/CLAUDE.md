@@ -254,11 +254,17 @@ gives the connections back" is proved, because our own counters cannot prove it.
 
 `tests/nodes/examples.test.js` checks every file in `examples/` (wires and
 links land, connections build, placeholders match params, declared types
-exist) and runs the SQLite example's statements on a real file. A node taken
+exist) and runs the SQLite examples' statements on a real file.
+`examples/Quick Start/` is GENERATED — edit `tools/build-examples.mjs` and
+run it; the test fails when a file differs from what the script builds. Each
+server suite deploys its own Quick Start file (the end of `contract.js`), so a
+statement that does not run on a product fails there, not in a user's editor.
+Their `docker run` lines take the images from `tests/integration/images.json`,
+which is why that list is JSON: plain Node reads it. A node taken
 off its tab for the helper must lose `x`/`y` with `z` — Node-RED silently
 skips a node with a position and no tab.
 
-`tests/nodes/startup.test.js` deploys 118 nodes across all nine products with
+`tests/nodes/startup.test.js` deploys 144 nodes across all eleven products with
 nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
 `npm test` on every push, where a fake-adapter-only suite would have let a

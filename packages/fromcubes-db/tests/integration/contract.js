@@ -35,6 +35,9 @@ const VERSION_SQL = {
 };
 const { bindParam } = require("../../lib/params.js");
 import { SAMPLES } from "./type-samples.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const { PRODUCTS } = require("../../lib/sql/dialect.js");
 
 /**
  * Reads a column whatever case the server reported it in. A key lookup rather
@@ -936,6 +939,83 @@ export function runContract(spec) {
 
       expect(throwaway.state).toBe("closed");
       await expect(throwaway.query("SELECT name FROM users", {})).rejects.toBeInstanceOf(PoolClosedError);
+    });
+
+    // The example a user imports first (Import → Examples → Quick Start),
+    // deployed as real nodes against this server. SQLite's runs in
+    // tests/nodes/examples.test.js, without a server.
+    describe.skipIf(spec.dialect === "sqlite")("the Quick Start example, deployed", () => {
+      const helper = require("node-red-node-test-helper");
+      const connectionNode = require("../../nodes/connection.js");
+      const queryNode = require("../../nodes/query.js");
+      const file = join(import.meta.dirname, "../../examples/Quick Start", `${PRODUCTS[product].label}.json`);
+      const nodes = JSON.parse(readFileSync(file, "utf8"));
+      const byName = (name) => nodes.find((n) => n.type === "fromcubes-db-query" && n.name === name);
+      // Off its tab, wired to the helper — and without x/y, or Node-RED skips it.
+      const pick = (node) => {
+        const copy = { ...node, wires: [["out"]] };
+        delete copy.z;
+        delete copy.x;
+        delete copy.y;
+        return copy;
+      };
+
+      beforeAll(async () => {
+        helper.init(require.resolve("node-red"));
+        await helper.startServer();
+      });
+      afterAll(async () => {
+        await helper.unload();
+        await helper.stopServer();
+      });
+
+      function run(id, msg) {
+        return new Promise((resolve, reject) => {
+          const node = helper.getNode(id);
+          const out = helper.getNode("out");
+          const done = (m) => {
+            out.removeListener("input", done);
+            resolve(m);
+          };
+          out.on("input", done);
+          node.error = (err) => {
+            out.removeListener("input", done);
+            reject(err instanceof Error ? err : new Error(String(err)));
+          };
+          node.receive(msg);
+        });
+      }
+
+      it("creates its table twice over, inserts, reads back, refuses text as a reading, clears", async () => {
+        const config = await spec.start();
+        const conn = nodes.find((n) => n.type === "fromcubes-db-connection");
+        // Where this suite's server is; the rest exactly as the file has it.
+        const live = { ...conn, host: config.host, port: config.port, database: config.database };
+        const parts = ["create table", "insert", "latest 10", "clear table"].map(byName);
+        await helper.load([connectionNode, queryNode], [live, ...parts.map(pick), { id: "out", type: "helper" }], {
+          [conn.id]: { user: config.user, password: config.password || "" },
+        });
+        const [create, insert, select, clear] = parts;
+        const sample = JSON.parse(nodes.find((n) => n.name === "insert a row").payload);
+
+        await run(create.id, {});
+        await run(create.id, {}); // every deploy runs it again
+        await run(clear.id, {});
+        await run(insert.id, { payload: sample });
+        let { payload: rows } = await run(select.id, {});
+        expect(rows).toHaveLength(1);
+        expect(Object.keys(rows[0]).sort()).toEqual(["created_at", "id", "note", "reading"]);
+        expect([rows[0].note, rows[0].reading]).toEqual([sample.note, sample.reading]);
+        expect(rows[0].created_at).toBeInstanceOf(Date);
+        // Written just now — a created_at default that is not UTC shows here.
+        expect(Math.abs(rows[0].created_at.getTime() - Date.now())).toBeLessThan(5 * 60_000);
+
+        await expect(run(insert.id, { payload: { note: "x", reading: "abc" } })).rejects.toThrow(/:reading/);
+
+        await run(clear.id, {});
+        ({ payload: rows } = await run(select.id, {}));
+        expect(rows).toEqual([]);
+      });
     });
   });
 }

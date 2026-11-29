@@ -716,7 +716,11 @@ npm install @aaqu/fromcubes-db</code></pre>
         </table>
       </div>
       <p>
-        Two example flows come with the package — <strong>menu → Import → Examples → @aaqu/fromcubes-db</strong>.
+        Example flows come with the package — <strong>menu → Import → Examples → @aaqu/fromcubes-db</strong>.
+        <strong>Quick Start</strong> holds one for every database: it creates the table <code>fromcubes_demo</code> on
+        deploy, and buttons insert a row, read the latest ten and clear it, with every result in the Debug sidebar and
+        the Node-RED log. Each tab's info has the <code>docker run</code> line for a matching local server.
+        <em>All Databases</em> puts the same rows for all eleven on one tab.
         <em>SQLite Sensor Log With Portal</em> needs no server at all: a simulated sensor writes into the SQLite database
         <code>sensor-log</code> every three seconds, and a page at <code>/fromcubes/sensor-log</code> (built with
         <code>@aaqu/fromcubes-react</code>) shows the rows live, adds a reading and clears the table. A value the
