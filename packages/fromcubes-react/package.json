@@ -1,6 +1,6 @@
 {
   "name": "@aaqu/fromcubes-react",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Fromcubes React - React portals for Node-RED, built at deploy, with live WebSocket data binding",
   "type": "commonjs",
   "keywords": [
@@ -58,7 +58,7 @@
   "bugs": {
     "url": "https://github.com/Aaqu/fromcubes-modules/issues"
   },
-  "homepage": "https://aaqu.github.io/fromcubes-modules/",
+  "homepage": "https://aaqu.github.io/fromcubes-modules/react/",
   "funding": {
     "type": "github",
     "url": "https://github.com/sponsors/Aaqu"
