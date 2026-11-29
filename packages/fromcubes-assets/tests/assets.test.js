@@ -253,18 +253,14 @@ describe("HTTP endpoints", () => {
 
   describe("POST /fromcubes-react/assets/mkdir", () => {
     it("creates directory", async () => {
-      const res = await request(app)
-        .post("/fromcubes-react/assets/mkdir")
-        .send({ path: "new-dir" });
+      const res = await request(app).post("/fromcubes-react/assets/mkdir").send({ path: "new-dir" });
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ ok: true });
       expect(fs.existsSync(path.join(tmpDir, "new-dir"))).toBe(true);
     });
 
     it("returns 400 for invalid path", async () => {
-      const res = await request(app)
-        .post("/fromcubes-react/assets/mkdir")
-        .send({ path: "../escape" });
+      const res = await request(app).post("/fromcubes-react/assets/mkdir").send({ path: "../escape" });
       expect(res.status).toBe(400);
     });
   });
@@ -272,9 +268,7 @@ describe("HTTP endpoints", () => {
   describe("POST /fromcubes-react/assets/move", () => {
     it("renames file", async () => {
       fs.writeFileSync(path.join(tmpDir, "old.txt"), "data");
-      const res = await request(app)
-        .post("/fromcubes-react/assets/move")
-        .send({ from: "old.txt", to: "new.txt" });
+      const res = await request(app).post("/fromcubes-react/assets/move").send({ from: "old.txt", to: "new.txt" });
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ ok: true });
       expect(fs.existsSync(path.join(tmpDir, "new.txt"))).toBe(true);
@@ -282,9 +276,7 @@ describe("HTTP endpoints", () => {
     });
 
     it("returns 400 for invalid from path", async () => {
-      const res = await request(app)
-        .post("/fromcubes-react/assets/move")
-        .send({ from: "../bad", to: "ok.txt" });
+      const res = await request(app).post("/fromcubes-react/assets/move").send({ from: "../bad", to: "ok.txt" });
       expect(res.status).toBe(400);
     });
   });
@@ -384,8 +376,7 @@ describe("HTTP endpoints", () => {
   // the files live on disk (express's default handler prints err.stack,
   // ENOENT path included, outside production).
   describe("errors on /fromcubes/public reveal nothing", () => {
-    const leaks = (res) =>
-      res.text.includes(tmpDir) || /ENOENT|EACCES|stat|at \w+ \(/.test(res.text);
+    const leaks = (res) => res.text.includes(tmpDir) || /ENOENT|EACCES|stat|at \w+ \(/.test(res.text);
 
     it("missing file → plain 404", async () => {
       const res = await request(app).get("/fromcubes/public/nope/missing.txt");

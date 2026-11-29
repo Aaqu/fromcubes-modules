@@ -87,14 +87,14 @@ describe("extractPortalUser — header contract", () => {
 });
 
 describe("extractPortalUser — groups header", () => {
-  const groupsOf = (raw) =>
-    extractPortalUser({ "x-portal-user-id": "u1", "x-portal-user-groups": raw })
-      .groups;
+  const groupsOf = (raw) => extractPortalUser({ "x-portal-user-id": "u1", "x-portal-user-groups": raw }).groups;
 
   it("splits on raw commas before decoding, so %2C stays inside a name", () => {
-    expect(
-      groupsOf("Utrzymanie%20ruchu%20%E2%80%93%20hala%202,a%2Cb,hala-2"),
-    ).toEqual(["Utrzymanie ruchu – hala 2", "a,b", "hala-2"]);
+    expect(groupsOf("Utrzymanie%20ruchu%20%E2%80%93%20hala%202,a%2Cb,hala-2")).toEqual([
+      "Utrzymanie ruchu – hala 2",
+      "a,b",
+      "hala-2",
+    ]);
   });
 
   it("empty or missing header yields []", () => {

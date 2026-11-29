@@ -48,10 +48,7 @@ describe("router.route — unicast", () => {
     const b = ctx.addClient("B", "u2");
     const c = ctx.addClient("C", "u1");
 
-    const result = route(
-      { payload: "hi", _client: { portalClient: "B" } },
-      ctx,
-    );
+    const result = route({ payload: "hi", _client: { portalClient: "B" } }, ctx);
     expect(result).toEqual({ mode: "unicast", delivered: 1 });
     expect(a.sent).toHaveLength(0);
     expect(b.sent).toHaveLength(1);
@@ -62,10 +59,7 @@ describe("router.route — unicast", () => {
   it("silently drops if target portalClient is unknown", () => {
     const ctx = setupCtx();
     ctx.addClient("A", "u1");
-    const result = route(
-      { payload: 1, _client: { portalClient: "Z" } },
-      ctx,
-    );
+    const result = route({ payload: 1, _client: { portalClient: "Z" } }, ctx);
     expect(result.delivered).toBe(0);
   });
 });
@@ -77,10 +71,7 @@ describe("router.route — user-cast", () => {
     const a2 = ctx.addClient("A2", "alice");
     const bob = ctx.addClient("B", "bob");
 
-    const result = route(
-      { payload: "hi alice", _client: { userId: "alice" } },
-      ctx,
-    );
+    const result = route({ payload: "hi alice", _client: { userId: "alice" } }, ctx);
     expect(result).toEqual({ mode: "user-cast", delivered: 2 });
     expect(a1.sent).toHaveLength(1);
     expect(a2.sent).toHaveLength(1);
@@ -127,10 +118,7 @@ describe("router.route — broadcast", () => {
   it("unicast does NOT report broadcast mode", () => {
     const ctx = setupCtx();
     ctx.addClient("A", "u1");
-    const result = route(
-      { payload: "secret", _client: { portalClient: "A" } },
-      ctx,
-    );
+    const result = route({ payload: "secret", _client: { portalClient: "A" } }, ctx);
     expect(result.mode).toBe("unicast");
   });
 });
@@ -142,10 +130,7 @@ describe("router.route — auth-cast", () => {
     const bob = ctx.addClient("B", "u2");
     const anon = ctx.addClient("X");
 
-    const result = route(
-      { payload: "members-only", _client: { authenticated: true } },
-      ctx,
-    );
+    const result = route({ payload: "members-only", _client: { authenticated: true } }, ctx);
     expect(result).toEqual({ mode: "auth-cast", delivered: 2 });
     expect(alice.sent).toHaveLength(1);
     expect(bob.sent).toHaveLength(1);
@@ -156,10 +141,7 @@ describe("router.route — auth-cast", () => {
     const ctx = setupCtx();
     const named = ctx.addClient("A", undefined, "alice");
     const anon = ctx.addClient("X");
-    const result = route(
-      { payload: 1, _client: { authenticated: true } },
-      ctx,
-    );
+    const result = route({ payload: 1, _client: { authenticated: true } }, ctx);
     expect(result.delivered).toBe(1);
     expect(named.sent).toHaveLength(1);
     expect(anon.sent).toHaveLength(0);
@@ -168,10 +150,7 @@ describe("router.route — auth-cast", () => {
   it("delivers to nobody when all sessions are anonymous", () => {
     const ctx = setupCtx();
     const anon = ctx.addClient("X");
-    const result = route(
-      { payload: 1, _client: { authenticated: true } },
-      ctx,
-    );
+    const result = route({ payload: 1, _client: { authenticated: true } }, ctx);
     expect(result).toEqual({ mode: "auth-cast", delivered: 0 });
     expect(anon.sent).toHaveLength(0);
   });
@@ -181,17 +160,11 @@ describe("router.route — auth-cast", () => {
     const a = ctx.addClient("A", "u1");
     const b = ctx.addClient("B", "u2");
 
-    const r1 = route(
-      { payload: 1, _client: { authenticated: true, portalClient: "A" } },
-      ctx,
-    );
+    const r1 = route({ payload: 1, _client: { authenticated: true, portalClient: "A" } }, ctx);
     expect(r1.mode).toBe("unicast");
     expect(b.sent).toHaveLength(0);
 
-    const r2 = route(
-      { payload: 1, _client: { authenticated: true, userId: "u1" } },
-      ctx,
-    );
+    const r2 = route({ payload: 1, _client: { authenticated: true, userId: "u1" } }, ctx);
     expect(r2.mode).toBe("user-cast");
     expect(a.sent).toHaveLength(2);
     expect(b.sent).toHaveLength(0);
@@ -201,10 +174,7 @@ describe("router.route — auth-cast", () => {
     const ctx = setupCtx();
     const a = ctx.addClient("A", "u1");
     const anon = ctx.addClient("X");
-    const result = route(
-      { payload: 1, _client: { authenticated: "yes" } },
-      ctx,
-    );
+    const result = route({ payload: 1, _client: { authenticated: "yes" } }, ctx);
     expect(result.mode).toBe("auth-cast");
     expect(a.sent).toHaveLength(1);
     expect(anon.sent).toHaveLength(0);
@@ -213,10 +183,7 @@ describe("router.route — auth-cast", () => {
   it("authenticated: false falls through to broadcast", () => {
     const ctx = setupCtx();
     const anon = ctx.addClient("X");
-    const result = route(
-      { payload: 1, _client: { authenticated: false } },
-      ctx,
-    );
+    const result = route({ payload: 1, _client: { authenticated: false } }, ctx);
     expect(result.mode).toBe("broadcast");
     expect(anon.sent).toHaveLength(1);
   });
@@ -224,10 +191,7 @@ describe("router.route — auth-cast", () => {
   it("mode is 'auth-cast', never 'broadcast'", () => {
     const ctx = setupCtx();
     ctx.addClient("A", "u1");
-    const result = route(
-      { payload: "secret", _client: { authenticated: true } },
-      ctx,
-    );
+    const result = route({ payload: "secret", _client: { authenticated: true } }, ctx);
     expect(result.mode).toBe("auth-cast");
   });
 });
@@ -251,10 +215,7 @@ describe("router.route — authOnly (authenticated-only delivery)", () => {
     const alice = ctx.addClient("A", "u1");
     const anon = ctx.addClient("X");
 
-    const result = route(
-      { payload: "public", _client: { authenticated: false } },
-      ctx,
-    );
+    const result = route({ payload: "public", _client: { authenticated: false } }, ctx);
     expect(result).toEqual({ mode: "broadcast", delivered: 2 });
     expect(alice.sent).toHaveLength(1);
     expect(anon.sent).toHaveLength(1);

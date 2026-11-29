@@ -11,8 +11,8 @@
     "test:watch": "vitest --project unit",
     "test:integration": "vitest run --project db-integration",
     "lint": "eslint packages/fromcubes-db",
-    "format": "prettier --write packages/fromcubes-db",
-    "format:check": "prettier --check packages/fromcubes-db",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "docs": "npm run docs -w @aaqu/fromcubes-react"
   },
   "devDependencies": {

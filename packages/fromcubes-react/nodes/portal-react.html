@@ -14,12 +14,14 @@
     link.rel = "stylesheet";
     link.href = base + "editor/workspace.css";
     document.head.appendChild(link);
-    ["file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js"].forEach(function (file) {
-      const s = document.createElement("script");
-      s.src = base + "editor/" + file;
-      s.async = false;
-      document.head.appendChild(s);
-    });
+    ["file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js"].forEach(
+      function (file) {
+        const s = document.createElement("script");
+        s.src = base + "editor/" + file;
+        s.async = false;
+        document.head.appendChild(s);
+      },
+    );
   })();
 </script>
 
@@ -100,10 +102,7 @@
      */
     function ensureJsxSetup() {
       if (jsxSetupDone) {
-        console.log(
-          PREFIX,
-          "ensureJsxSetup: already done, re-applying compiler+diag only",
-        );
+        console.log(PREFIX, "ensureJsxSetup: already done, re-applying compiler+diag only");
         // Always re-apply compiler/diag in case Node-RED reset them
         applyCompilerAndDiag();
         return;
@@ -113,16 +112,8 @@
       const jsDef = monaco.typescript.javascriptDefaults;
 
       // Log initial state
-      console.log(
-        PREFIX,
-        "INITIAL compilerOptions:",
-        JSON.stringify(jsDef.getCompilerOptions()),
-      );
-      console.log(
-        PREFIX,
-        "INITIAL diagnosticsOptions:",
-        JSON.stringify(jsDef.getDiagnosticsOptions()),
-      );
+      console.log(PREFIX, "INITIAL compilerOptions:", JSON.stringify(jsDef.getCompilerOptions()));
+      console.log(PREFIX, "INITIAL diagnosticsOptions:", JSON.stringify(jsDef.getDiagnosticsOptions()));
 
       applyCompilerAndDiag();
 
@@ -332,10 +323,7 @@
               });
               console.log(
                 PREFIX,
-                "CSS class completion: ctx=" +
-                  (at.attribute ? "attribute" : "string") +
-                  " items=" +
-                  suggestions.length,
+                "CSS class completion: ctx=" + (at.attribute ? "attribute" : "string") + " items=" + suggestions.length,
               );
               return { suggestions: suggestions };
             });
@@ -389,7 +377,12 @@
       function cssRange(model, start, end) {
         const a = model.getPositionAt(start);
         const b = model.getPositionAt(end);
-        return { startLineNumber: a.lineNumber, startColumn: a.column, endLineNumber: b.lineNumber, endColumn: b.column };
+        return {
+          startLineNumber: a.lineNumber,
+          startColumn: a.column,
+          endLineNumber: b.lineNumber,
+          endColumn: b.column,
+        };
       }
 
       function cssClassLists(model) {
@@ -620,15 +613,12 @@
           // After "<" — suggest tags
           const afterBracket = before.match(/<([a-zA-Z]*)$/);
           // Bare word at line start or after whitespace/{ — Emmet-like (lower or upper)
-          const bareWord =
-            !afterBracket &&
-            before.match(/(?:^|[\s{(,])([a-zA-Z][a-zA-Z0-9]*)$/);
+          const bareWord = !afterBracket && before.match(/(?:^|[\s{(,])([a-zA-Z][a-zA-Z0-9]*)$/);
 
           if (!afterBracket && !bareWord) return { suggestions: [] };
 
           const typed = (afterBracket ? afterBracket[1] : bareWord[1]) || "";
-          const replaceStart =
-            position.column - typed.length - (afterBracket ? 1 : 0);
+          const replaceStart = position.column - typed.length - (afterBracket ? 1 : 0);
 
           const range = {
             startLineNumber: position.lineNumber,
@@ -659,8 +649,7 @@
                 label: tag,
                 kind: monaco.languages.CompletionItemKind.Property,
                 insertText: "<" + tag + " $0/>",
-                insertTextRules:
-                  monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 range: range,
                 filterText: filterFor(tag),
                 detail: "<" + tag + " />",
@@ -671,8 +660,7 @@
                 label: tag,
                 kind: monaco.languages.CompletionItemKind.Property,
                 insertText: "<" + tag + ">$0</" + tag + ">",
-                insertTextRules:
-                  monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 range: range,
                 filterText: filterFor(tag),
                 detail: "<" + tag + ">…</" + tag + ">",
@@ -682,8 +670,7 @@
                 label: tag,
                 kind: monaco.languages.CompletionItemKind.Property,
                 insertText: "<" + tag + " $0/>",
-                insertTextRules:
-                  monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 range: range,
                 filterText: filterFor(tag),
                 detail: "<" + tag + " />",
@@ -693,15 +680,9 @@
           }
 
           // Custom components from registry (PascalCase)
-          const upperMatch =
-            afterBracket && before.match(/<([A-Z][a-zA-Z0-9]*)$/);
-          const bareUpper =
-            !afterBracket && before.match(/(?:^|[\s{(,])([A-Z][a-zA-Z0-9]*)$/);
-          const compTyped = upperMatch
-            ? upperMatch[1]
-            : bareUpper
-              ? bareUpper[1]
-              : "";
+          const upperMatch = afterBracket && before.match(/<([A-Z][a-zA-Z0-9]*)$/);
+          const bareUpper = !afterBracket && before.match(/(?:^|[\s{(,])([A-Z][a-zA-Z0-9]*)$/);
+          const compTyped = upperMatch ? upperMatch[1] : bareUpper ? bareUpper[1] : "";
 
           if (compTyped || (!typed && afterBracket)) {
             // Fetch component names from registry (cached on window)
@@ -710,19 +691,13 @@
               const name = reg[c];
               if (seen.has(name)) continue;
               if (compTyped && name.indexOf(compTyped) !== 0) continue;
-              if (
-                !compTyped &&
-                typed &&
-                name.toLowerCase().indexOf(typed) !== 0
-              )
-                continue;
+              if (!compTyped && typed && name.toLowerCase().indexOf(typed) !== 0) continue;
               seen.add(name);
               suggestions.push({
                 label: name,
                 kind: monaco.languages.CompletionItemKind.Class,
                 insertText: "<" + name + ">$0</" + name + ">",
-                insertTextRules:
-                  monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 range: range,
                 filterText: filterFor(name),
                 detail: "<" + name + ">…</" + name + ">",
@@ -732,8 +707,7 @@
                 label: name,
                 kind: monaco.languages.CompletionItemKind.Class,
                 insertText: "<" + name + " $0/>",
-                insertTextRules:
-                  monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 range: range,
                 filterText: filterFor(name),
                 detail: "<" + name + " />",
@@ -750,8 +724,7 @@
                 label: compTyped,
                 kind: monaco.languages.CompletionItemKind.Class,
                 insertText: "<" + compTyped + ">$0</" + compTyped + ">",
-                insertTextRules:
-                  monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 range: range,
                 filterText: filterFor(compTyped),
                 detail: "<" + compTyped + ">…</" + compTyped + ">",
@@ -761,8 +734,7 @@
                 label: compTyped,
                 kind: monaco.languages.CompletionItemKind.Class,
                 insertText: "<" + compTyped + " $0/>",
-                insertTextRules:
-                  monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
                 range: range,
                 filterText: filterFor(compTyped),
                 detail: "<" + compTyped + " />",
@@ -771,13 +743,7 @@
             }
           }
 
-          console.log(
-            PREFIX,
-            "JSX tag completion: typed='" +
-              typed +
-              "', suggestions=" +
-              suggestions.length,
-          );
+          console.log(PREFIX, "JSX tag completion: typed='" + typed + "', suggestions=" + suggestions.length);
           return { suggestions: suggestions };
         },
       });
@@ -944,11 +910,7 @@
             }
             if (c === "/" && d === "*") {
               i += 2;
-              while (
-                i < code.length &&
-                !(code[i] === "*" && code[i + 1] === "/")
-              )
-                i++;
+              while (i < code.length && !(code[i] === "*" && code[i + 1] === "/")) i++;
               i += 2;
               continue;
             }
@@ -987,11 +949,7 @@
           }
           if (c === "/" && d === "*") {
             i += 2;
-            while (
-              i < code.length &&
-              !(code[i] === "*" && code[i + 1] === "/")
-            )
-              i++;
+            while (i < code.length && !(code[i] === "*" && code[i + 1] === "/")) i++;
             i += 2;
             continue;
           }
@@ -1004,8 +962,7 @@
           if (c === "}") {
             if (top.depth === 0 && stack.length > 1) {
               stack.pop();
-              if (stack[stack.length - 1].t === "tag")
-                stack[stack.length - 1].slash = false;
+              if (stack[stack.length - 1].t === "tag") stack[stack.length - 1].slash = false;
               i++;
               continue;
             }
@@ -1072,8 +1029,7 @@
               let end = sel.endLineNumber;
               // a selection ending at column 1 does not include that line
               if (end > sel.startLineNumber && sel.endColumn === 1) end--;
-              for (let l = sel.startLineNumber; l <= end; l++)
-                lineNums.add(l);
+              for (let l = sel.startLineNumber; l <= end; l++) lineNums.add(l);
             });
             const text = model.getValue();
             const lines = [];
@@ -1110,8 +1066,7 @@
             let minIndent = 0;
             if (!uncomment) {
               const first = lines[0];
-              const firstIndent =
-                first.content.length - first.content.trimStart().length;
+              const firstIndent = first.content.length - first.content.trimStart().length;
               ctx = window.__fcJsxContextAt(
                 text,
                 model.getOffsetAt({
@@ -1129,10 +1084,7 @@
             lines.forEach(function (x) {
               let newText = null;
               if (uncomment) {
-                const indent = x.content.slice(
-                  0,
-                  x.content.length - x.content.trimStart().length,
-                );
+                const indent = x.content.slice(0, x.content.length - x.content.trimStart().length);
                 let inner;
                 if (x.wrapped) {
                   inner = x.t.slice(3, -3);
@@ -1146,19 +1098,11 @@
               } else if (!x.wrapped && !x.slashed) {
                 const head = x.content.slice(0, minIndent);
                 const rest = x.content.slice(minIndent);
-                newText =
-                  ctx === "children"
-                    ? head + "{/* " + rest + " */}"
-                    : head + "// " + rest;
+                newText = ctx === "children" ? head + "{/* " + rest + " */}" : head + "// " + rest;
               }
               if (newText !== null)
                 edits.push({
-                  range: new monaco.Range(
-                    x.l,
-                    1,
-                    x.l,
-                    model.getLineMaxColumn(x.l),
-                  ),
+                  range: new monaco.Range(x.l, 1, x.l, model.getLineMaxColumn(x.l)),
                   text: newText,
                   forceMoveMarkers: true,
                 });
@@ -1183,11 +1127,7 @@
       function refreshComponentNames() {
         $.getJSON("fromcubes-react/registry", function (reg) {
           window.__fcComponentNames = Object.keys(reg);
-          console.log(
-            PREFIX,
-            "component names loaded:",
-            window.__fcComponentNames,
-          );
+          console.log(PREFIX, "component names loaded:", window.__fcComponentNames);
         }).fail(function () {
           window.__fcComponentNames = [];
         });
@@ -1206,13 +1146,12 @@
           Object.keys(reg).forEach(function (n) {
             const syms = reg[n].symbols || [];
             byNode[n] = syms;
-            syms.forEach(function (s) { all.add(s); });
+            syms.forEach(function (s) {
+              all.add(s);
+            });
           });
           window.__fcUtilities = { byNode: byNode, allSymbols: [...all] };
-          console.log(
-            PREFIX,
-            "utilities loaded: " + Object.keys(byNode).length + " nodes, " + all.size + " symbols",
-          );
+          console.log(PREFIX, "utilities loaded: " + Object.keys(byNode).length + " nodes, " + all.size + " symbols");
         }).fail(function () {
           window.__fcUtilities = { byNode: {}, allSymbols: [] };
         });
@@ -1325,16 +1264,8 @@
       console.log(PREFIX, "setDiagnosticsOptions:", JSON.stringify(diagOpts));
       jsDef.setDiagnosticsOptions(diagOpts);
 
-      console.log(
-        PREFIX,
-        "readback compilerOptions:",
-        JSON.stringify(jsDef.getCompilerOptions()),
-      );
-      console.log(
-        PREFIX,
-        "readback diagnosticsOptions:",
-        JSON.stringify(jsDef.getDiagnosticsOptions()),
-      );
+      console.log(PREFIX, "readback compilerOptions:", JSON.stringify(jsDef.getCompilerOptions()));
+      console.log(PREFIX, "readback diagnosticsOptions:", JSON.stringify(jsDef.getDiagnosticsOptions()));
     }
 
     /**
@@ -1362,10 +1293,7 @@
     window.__fcLoadMonaco = function (cb) {
       console.log(PREFIX, "loadMonaco called, monaco exists:", !!window.monaco);
       if (window.monaco) {
-        console.log(
-          PREFIX,
-          "Monaco already loaded (by Node-RED?), running setup inline",
-        );
+        console.log(PREFIX, "Monaco already loaded (by Node-RED?), running setup inline");
         ensureJsxSetup();
         cb();
         return;
@@ -1406,7 +1334,12 @@
   </div>
   <div class="form-row" style="margin-bottom:4px;display:flex;align-items:center;">
     <label style="flex:1"><i class="fa fa-code"></i> JSX Code</label>
-    <button type="button" class="red-ui-button red-ui-button-small" id="fcc-btn-react-editor" title="Open this component in the full-screen React Editor">
+    <button
+      type="button"
+      class="red-ui-button red-ui-button-small"
+      id="fcc-btn-react-editor"
+      title="Open this component in the full-screen React Editor"
+    >
       <i class="fa fa-expand"></i> React Editor
     </button>
   </div>
@@ -1447,8 +1380,14 @@
     const FC_NAME_RE = /^[A-Za-z_$][\w$]*$/;
     const FC_NAME_MAX = 64;
     const FC_NAME_BLACKLIST = [
-      "__proto__", "constructor", "prototype", "hasOwnProperty",
-      "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf",
+      "__proto__",
+      "constructor",
+      "prototype",
+      "hasOwnProperty",
+      "isPrototypeOf",
+      "propertyIsEnumerable",
+      "toString",
+      "valueOf",
       "toLocaleString",
     ];
     function fcValidateName(v) {
@@ -1504,8 +1443,7 @@
        */
       oneditprepare: function () {
         const node = this;
-        const code =
-          typeof node.compCode === "string" ? node.compCode : COMP_STARTER;
+        const code = typeof node.compCode === "string" ? node.compCode : COMP_STARTER;
         console.log("[FC-Monaco] COMP oneditprepare, node.id=" + node.id);
 
         // Hand off to the full-screen React Editor: the dialog saves and
@@ -1522,17 +1460,13 @@
 
         window.__fcLoadMonaco(function (failed) {
           if (failed) {
-            console.error(
-              "[FC-Monaco] COMP: Monaco load failed, using fallback textarea",
-            );
+            console.error("[FC-Monaco] COMP: Monaco load failed, using fallback textarea");
             $("#fcc-monaco").hide();
             $("#fcc-fallback").show().val(code);
             return;
           }
 
-          console.log(
-            "[FC-Monaco] COMP: applying JSX defaults before model creation",
-          );
+          console.log("[FC-Monaco] COMP: applying JSX defaults before model creation");
           window.__fcApplyJsxDefaults();
 
           const compUri = monaco.Uri.parse("file:///fc-comp-" + node.id + ".jsx");
@@ -1542,47 +1476,31 @@
             console.log("[FC-Monaco] COMP: disposing existing model");
             existingModel.dispose();
           }
-          const compModel = monaco.editor.createModel(
-            code,
-            "javascript",
-            compUri,
-          );
-          console.log(
-            "[FC-Monaco] COMP: model created, language=" +
-              compModel.getLanguageId(),
-          );
+          const compModel = monaco.editor.createModel(code, "javascript", compUri);
+          console.log("[FC-Monaco] COMP: model created, language=" + compModel.getLanguageId());
 
           compEditorInstance = monaco.editor.create(
             document.getElementById("fcc-monaco"),
             Object.assign({ model: compModel }, window.__fcEditorOpts),
           );
-          if (window.__fcAttachKeybindings)
-            window.__fcAttachKeybindings(compEditorInstance);
+          if (window.__fcAttachKeybindings) window.__fcAttachKeybindings(compEditorInstance);
           console.log("[FC-Monaco] COMP: editor created");
 
           // Log markers after a short delay (diagnostics are async)
           setTimeout(function () {
             const markers = monaco.editor.getModelMarkers({ resource: compUri });
-            console.log(
-              "[FC-Monaco] COMP: markers after 500ms, count=" + markers.length,
-            );
+            console.log("[FC-Monaco] COMP: markers after 500ms, count=" + markers.length);
             markers.forEach(function (m) {
-              console.log(
-                "[FC-Monaco] COMP marker: code=" + m.code + " msg=" + m.message,
-              );
+              console.log("[FC-Monaco] COMP marker: code=" + m.code + " msg=" + m.message);
             });
             // Also log current compiler options state
             console.log(
               "[FC-Monaco] COMP: current compilerOptions:",
-              JSON.stringify(
-                monaco.typescript.javascriptDefaults.getCompilerOptions(),
-              ),
+              JSON.stringify(monaco.typescript.javascriptDefaults.getCompilerOptions()),
             );
             console.log(
               "[FC-Monaco] COMP: current diagnosticsOptions:",
-              JSON.stringify(
-                monaco.typescript.javascriptDefaults.getDiagnosticsOptions(),
-              ),
+              JSON.stringify(monaco.typescript.javascriptDefaults.getDiagnosticsOptions()),
             );
           }, 500);
         });
@@ -1596,9 +1514,7 @@
        */
       oneditsave: function () {
         console.log("[FC-Monaco] COMP oneditsave");
-        const code = compEditorInstance
-          ? compEditorInstance.getValue()
-          : $("#fcc-fallback").val();
+        const code = compEditorInstance ? compEditorInstance.getValue() : $("#fcc-fallback").val();
         $("#node-input-compCode").val(code);
         this.compCode = code;
         if (compEditorInstance) {
@@ -1647,12 +1563,12 @@
 
   <h3>Details</h3>
   <p>
-    Write the component in <b>JSX Code</b> and give its name in
-    <b>JSX Tag</b>. After deploy, any <b>React Portal</b> uses it as
-    <code>&lt;Name /&gt;</code>, without imports. Components can use each
-    other and <code>useNodeRed()</code>.
+    Write the component in <b>JSX Code</b> and give its name in <b>JSX Tag</b>. After deploy, any
+    <b>React Portal</b> uses it as <code>&lt;Name /&gt;</code>, without imports. Components can use each other and
+    <code>useNodeRed()</code>.
   </p>
-  <pre>function Badge({ label }) {
+  <pre>
+function Badge({ label }) {
   return &lt;span className="badge"&gt;{label}&lt;/span&gt;;
 }</pre>
 
@@ -1680,13 +1596,18 @@
   <div class="form-row" style="margin-bottom:4px;">
     <div style="display:flex;align-items:center;">
       <label style="flex:1"><i class="fa fa-code"></i> Code</label>
-      <button type="button" class="red-ui-button red-ui-button-small" id="fcu-btn-react-editor" title="Open this utility in the full-screen React Editor">
+      <button
+        type="button"
+        class="red-ui-button red-ui-button-small"
+        id="fcu-btn-react-editor"
+        title="Open this utility in the full-screen React Editor"
+      >
         <i class="fa fa-expand"></i> React Editor
       </button>
     </div>
     <div style="font-size:11px;opacity:.5;margin-top:2px;">
-      Top-level helpers, custom hooks and constants. Available globally to portals
-      that reference any of the symbols declared here.
+      Top-level helpers, custom hooks and constants. Available globally to portals that reference any of the symbols
+      declared here.
     </div>
   </div>
   <div class="form-row node-text-editor-row">
@@ -1714,8 +1635,14 @@
     const FC_NAME_RE = /^[A-Za-z_$][\w$]*$/;
     const FC_NAME_MAX = 64;
     const FC_NAME_BLACKLIST = [
-      "__proto__", "constructor", "prototype", "hasOwnProperty",
-      "isPrototypeOf", "propertyIsEnumerable", "toString", "valueOf",
+      "__proto__",
+      "constructor",
+      "prototype",
+      "hasOwnProperty",
+      "isPrototypeOf",
+      "propertyIsEnumerable",
+      "toString",
+      "valueOf",
       "toLocaleString",
     ];
     /**
@@ -1798,8 +1725,7 @@
        */
       oneditprepare: function () {
         const node = this;
-        const code =
-          typeof node.utilCode === "string" ? node.utilCode : UTIL_STARTER;
+        const code = typeof node.utilCode === "string" ? node.utilCode : UTIL_STARTER;
         console.log("[FC-Monaco] UTIL oneditprepare, node.id=" + node.id);
 
         // Hand off to the full-screen React Editor: the dialog saves and
@@ -1831,8 +1757,7 @@
             document.getElementById("fcu-monaco"),
             Object.assign({ model: utilModel }, window.__fcEditorOpts),
           );
-          if (window.__fcAttachKeybindings)
-            window.__fcAttachKeybindings(utilEditorInstance);
+          if (window.__fcAttachKeybindings) window.__fcAttachKeybindings(utilEditorInstance);
         });
       },
 
@@ -1842,9 +1767,7 @@
        * @returns {void}
        */
       oneditsave: function () {
-        const code = utilEditorInstance
-          ? utilEditorInstance.getValue()
-          : $("#fcu-fallback").val();
+        const code = utilEditorInstance ? utilEditorInstance.getValue() : $("#fcu-fallback").val();
         $("#node-input-utilCode").val(code);
         this.utilCode = code;
         if (utilEditorInstance) {
@@ -1887,21 +1810,18 @@
 
   <h3>Details</h3>
   <p>
-    Declare any number of functions, constants or classes in <b>Code</b>.
-    Portals and components use them by name, without imports. A portal only
-    includes this node if it uses something from it.
+    Declare any number of functions, constants or classes in <b>Code</b>. Portals and components use them by name,
+    without imports. A portal only includes this node if it uses something from it.
   </p>
-  <pre>function clamp(n, min, max) {
+  <pre>
+function clamp(n, min, max) {
   return Math.max(min, Math.min(max, n));
 }</pre>
 
   <h3>Properties</h3>
   <dl>
     <dt>Module name</dt>
-    <dd>
-      A name for this node; it must not repeat a component's or another
-      utility's name.
-    </dd>
+    <dd>A name for this node; it must not repeat a component's or another utility's name.</dd>
     <dt>Code</dt>
     <dd>Top-level declarations; <code>import</code> lines are allowed.</dd>
   </dl>
@@ -1931,22 +1851,23 @@
         </div>
       </div>
       <div class="form-row" style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
-        <button type="button" class="red-ui-button" id="fc-btn-starter">
-          <i class="fa fa-magic"></i> Default
-        </button>
+        <button type="button" class="red-ui-button" id="fc-btn-starter"><i class="fa fa-magic"></i> Default</button>
         <button type="button" class="red-ui-button" id="fc-btn-components">
           <i class="fa fa-cube"></i> Components
         </button>
         <button type="button" class="red-ui-button" id="fc-btn-utilities">
           <i class="fa fa-wrench"></i> Utilities
         </button>
-        <button type="button" class="red-ui-button" id="fc-btn-react-editor" title="Open this file in the full-screen React Editor">
+        <button
+          type="button"
+          class="red-ui-button"
+          id="fc-btn-react-editor"
+          title="Open this file in the full-screen React Editor"
+        >
           <i class="fa fa-expand"></i> React Editor
         </button>
         <span style="flex:1"></span>
-        <button type="button" class="red-ui-button" id="fc-btn-preview">
-          <i class="fa fa-eye"></i> Preview
-        </button>
+        <button type="button" class="red-ui-button" id="fc-btn-preview"><i class="fa fa-eye"></i> Preview</button>
       </div>
     </div>
 
@@ -1957,39 +1878,25 @@
         <input type="text" id="node-input-name" placeholder="My Portal" />
       </div>
       <div class="form-row">
-        <label for="node-input-subPath"
-          ><i class="fa fa-globe"></i> Sub-path</label
-        >
+        <label for="node-input-subPath"><i class="fa fa-globe"></i> Sub-path</label>
         <div style="display:inline-flex;align-items:stretch;width:70%;">
           <span
             style="display:inline-flex;align-items:center;padding:0 8px;background:var(--red-ui-secondary-background,#f3f3f3);border:1px solid var(--red-ui-form-input-border-color,#ccc);border-right:none;border-radius:4px 0 0 4px;color:var(--red-ui-secondary-text-color,#888);font-family:monospace;user-select:none;"
             >/fromcubes/</span
           >
-          <input
-            type="text"
-            id="node-input-subPath"
-            placeholder="sensors"
-            style="flex:1;border-radius:0 4px 4px 0;"
-          />
+          <input type="text" id="node-input-subPath" placeholder="sensors" style="flex:1;border-radius:0 4px 4px 0;" />
         </div>
         <input type="hidden" id="node-input-endpoint" />
-        <div
-          style="font-size:11px;opacity:.5;margin-top:2px;margin-left:105px;"
-          id="fc-url-hint"
-        ></div>
+        <div style="font-size:11px;opacity:.5;margin-top:2px;margin-left:105px;" id="fc-url-hint"></div>
       </div>
       <div class="form-row">
-        <label for="node-input-pageTitle"
-          ><i class="fa fa-file-text-o"></i> Title</label
-        >
+        <label for="node-input-pageTitle"><i class="fa fa-file-text-o"></i> Title</label>
         <input type="text" id="node-input-pageTitle" placeholder="Portal" />
       </div>
       <div class="form-row node-input-libs-container-row">
         <label style="width:auto;"><i class="fa fa-archive"></i> Modules</label>
         <ol id="node-input-libs-container"></ol>
-        <div
-          style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;"
-        >
+        <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;">
           npm packages to bundle. Node-RED auto-installs them at deploy time.
         </div>
       </div>
@@ -2008,19 +1915,13 @@
       </div>
       <div class="form-row" style="margin-top:12px;">
         <label style="width:auto;">
-          <input
-            type="checkbox"
-            id="node-input-authOnly"
-            style="width:auto;margin:0 8px 0 0;vertical-align:middle;"
-          />
+          <input type="checkbox" id="node-input-authOnly" style="width:auto;margin:0 8px 0 0;vertical-align:middle;" />
           Authenticated-only delivery
         </label>
         <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;">
-          Messages without <code>msg._client</code> go only to sessions with
-          portal identity headers. Anonymous sessions get an
-          <code>auth_required</code> frame on connect
-          (<code>useNodeRed().authRequired</code>). Force a true broadcast with
-          <code>msg._client = { authenticated: false }</code>.
+          Messages without <code>msg._client</code> go only to sessions with portal identity headers. Anonymous sessions
+          get an <code>auth_required</code> frame on connect (<code>useNodeRed().authRequired</code>). Force a true
+          broadcast with <code>msg._client = { authenticated: false }</code>.
         </div>
       </div>
       <div class="form-row" style="margin-top:12px;">
@@ -2033,8 +1934,7 @@
           Show WebSocket status indicator
         </label>
         <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;">
-          Displays a small <em>fromcubes</em> badge in the bottom-right corner
-          showing connection state.
+          Displays a small <em>fromcubes</em> badge in the bottom-right corner showing connection state.
         </div>
       </div>
     </div>
@@ -2043,9 +1943,8 @@
     <div id="fc-tab-head" class="fc-tab-pane" style="display:none;">
       <div class="form-row">
         <div style="font-size:11px;opacity:.6;margin-bottom:6px;">
-          Extra tags injected into <code>&lt;head&gt;</code>. CDN links, fonts,
-          stylesheets, meta tags. Trusted authors only: scripts and event
-          handlers run in the public portal page.
+          Extra tags injected into <code>&lt;head&gt;</code>. CDN links, fonts, stylesheets, meta tags. Trusted authors
+          only: scripts and event handlers run in the public portal page.
         </div>
         <div
           id="fc-head-wrap"
@@ -2154,7 +2053,7 @@
        * @returns {string}
        */
       label: function () {
-        return this.name || ("/fromcubes/" + (this.subPath || "?"));
+        return this.name || "/fromcubes/" + (this.subPath || "?");
       },
 
       /**
@@ -2169,8 +2068,7 @@
        */
       oneditprepare: function () {
         const node = this;
-        const code =
-          typeof node.componentCode === "string" ? node.componentCode : STARTER;
+        const code = typeof node.componentCode === "string" ? node.componentCode : STARTER;
         const headCode = node.customHead || "";
         console.log("[FC-Monaco] PORTAL oneditprepare, node.id=" + node.id);
 
@@ -2181,9 +2079,7 @@
             RED.notify("React Editor is not available", "warning");
             return;
           }
-          const field = $("#fc-tab-head").is(":visible")
-            ? "customHead"
-            : "componentCode";
+          const field = $("#fc-tab-head").is(":visible") ? "customHead" : "componentCode";
           window.__fcPortalWorkspace.openNodeFile(node.id, field);
         });
 
@@ -2217,11 +2113,7 @@
           } else if (legacy !== "" && legacy !== "/fromcubes") {
             $("#fc-url-hint")
               .css("color", "#c00")
-              .text(
-                "Legacy endpoint detected: '" +
-                  legacy +
-                  "'. Set a Sub-path and redeploy.",
-              );
+              .text("Legacy endpoint detected: '" + legacy + "'. Set a Sub-path and redeploy.");
           }
         }
 
@@ -2232,16 +2124,9 @@
           if (sp) {
             $("#fc-url-hint")
               .css("color", "")
-              .text(
-                "Page served at: http://<host>:1880" +
-                  root +
-                  "/fromcubes/" +
-                  sp,
-              );
+              .text("Page served at: http://<host>:1880" + root + "/fromcubes/" + sp);
           } else if (!node.endpoint || node.endpoint.indexOf("/fromcubes/") === 0) {
-            $("#fc-url-hint")
-              .css("color", "")
-              .text("Sub-path required (will be served under /fromcubes/<sub-path>)");
+            $("#fc-url-hint").css("color", "").text("Sub-path required (will be served under /fromcubes/<sub-path>)");
           }
         }
         $("#node-input-subPath").on("input", updateHint);
@@ -2249,30 +2134,38 @@
 
         // Modules editableList (like function node's libs)
         const libsList = node.libs || [];
-        $("#node-input-libs-container").css("min-height","68px").editableList({
-          addItem: function(container, i, opt) {
-            const lib = opt || {};
-            const row = $('<div/>',{style:"display:flex;gap:8px;align-items:center;"}).appendTo(container);
-            const modInput = $('<input/>',{type:"text",placeholder:"e.g. chart.js/auto@^4.4.0",style:"flex:1;"}).appendTo(row);
-            const varInput = $('<input/>',{type:"text",placeholder:"Import as (e.g. Chart)",style:"width:140px;"}).appendTo(row);
-            modInput.val(lib.module || "");
-            varInput.val(lib.const || "");
-            container.data("mod", modInput);
-            container.data("var", varInput);
-          },
-          removable: true,
-          sortable: true
-        });
-        libsList.forEach(function(lib) {
+        $("#node-input-libs-container")
+          .css("min-height", "68px")
+          .editableList({
+            addItem: function (container, i, opt) {
+              const lib = opt || {};
+              const row = $("<div/>", { style: "display:flex;gap:8px;align-items:center;" }).appendTo(container);
+              const modInput = $("<input/>", {
+                type: "text",
+                placeholder: "e.g. chart.js/auto@^4.4.0",
+                style: "flex:1;",
+              }).appendTo(row);
+              const varInput = $("<input/>", {
+                type: "text",
+                placeholder: "Import as (e.g. Chart)",
+                style: "width:140px;",
+              }).appendTo(row);
+              modInput.val(lib.module || "");
+              varInput.val(lib.const || "");
+              container.data("mod", modInput);
+              container.data("var", varInput);
+            },
+            removable: true,
+            sortable: true,
+          });
+        libsList.forEach(function (lib) {
           $("#node-input-libs-container").editableList("addItem", lib);
         });
 
         // Monaco
         window.__fcLoadMonaco(function (failed) {
           if (failed) {
-            console.error(
-              "[FC-Monaco] PORTAL: Monaco load failed, using fallback textarea",
-            );
+            console.error("[FC-Monaco] PORTAL: Monaco load failed, using fallback textarea");
             $("#fc-monaco").hide();
             $("#fc-fallback").show().val(code);
             $("#fc-head-monaco").hide();
@@ -2280,15 +2173,11 @@
             return;
           }
 
-          console.log(
-            "[FC-Monaco] PORTAL: applying JSX defaults before model creation",
-          );
+          console.log("[FC-Monaco] PORTAL: applying JSX defaults before model creation");
           window.__fcApplyJsxDefaults();
           const opts = window.__fcEditorOpts;
 
-          const jsxUri = monaco.Uri.parse(
-            "file:///fc-portal-" + node.id + ".jsx",
-          );
+          const jsxUri = monaco.Uri.parse("file:///fc-portal-" + node.id + ".jsx");
           console.log("[FC-Monaco] PORTAL: JSX model URI=" + jsxUri.toString());
           const existingJsx = monaco.editor.getModel(jsxUri);
           if (existingJsx) {
@@ -2296,23 +2185,16 @@
             existingJsx.dispose();
           }
           const jsxModel = monaco.editor.createModel(code, "javascript", jsxUri);
-          console.log(
-            "[FC-Monaco] PORTAL: JSX model created, language=" +
-              jsxModel.getLanguageId(),
-          );
+          console.log("[FC-Monaco] PORTAL: JSX model created, language=" + jsxModel.getLanguageId());
           editorInstance = monaco.editor.create(
             document.getElementById("fc-monaco"),
             Object.assign({ model: jsxModel }, opts),
           );
           console.log("[FC-Monaco] PORTAL: JSX editor created");
-          if (window.__fcAttachSelfClose)
-            window.__fcAttachSelfClose(editorInstance);
-          if (window.__fcAttachKeybindings)
-            window.__fcAttachKeybindings(editorInstance);
+          if (window.__fcAttachSelfClose) window.__fcAttachSelfClose(editorInstance);
+          if (window.__fcAttachKeybindings) window.__fcAttachKeybindings(editorInstance);
 
-          const headUri = monaco.Uri.parse(
-            "file:///fc-head-" + node.id + ".html",
-          );
+          const headUri = monaco.Uri.parse("file:///fc-head-" + node.id + ".html");
           const existingHead = monaco.editor.getModel(headUri);
           if (existingHead) existingHead.dispose();
           const headModel = monaco.editor.createModel(headCode, "html", headUri);
@@ -2320,38 +2202,25 @@
             document.getElementById("fc-head-monaco"),
             Object.assign({ model: headModel }, opts),
           );
-          if (window.__fcAttachKeybindings)
-            window.__fcAttachKeybindings(headEditorInstance);
+          if (window.__fcAttachKeybindings) window.__fcAttachKeybindings(headEditorInstance);
           console.log("[FC-Monaco] PORTAL: Head editor created");
 
           // Log markers after a short delay (diagnostics are async)
           setTimeout(function () {
             const markers = monaco.editor.getModelMarkers({ resource: jsxUri });
-            console.log(
-              "[FC-Monaco] PORTAL: markers after 500ms, count=" +
-                markers.length,
-            );
+            console.log("[FC-Monaco] PORTAL: markers after 500ms, count=" + markers.length);
             markers.forEach(function (m) {
               console.log(
-                "[FC-Monaco] PORTAL marker: code=" +
-                  m.code +
-                  " severity=" +
-                  m.severity +
-                  " msg=" +
-                  m.message,
+                "[FC-Monaco] PORTAL marker: code=" + m.code + " severity=" + m.severity + " msg=" + m.message,
               );
             });
             console.log(
               "[FC-Monaco] PORTAL: current compilerOptions:",
-              JSON.stringify(
-                monaco.typescript.javascriptDefaults.getCompilerOptions(),
-              ),
+              JSON.stringify(monaco.typescript.javascriptDefaults.getCompilerOptions()),
             );
             console.log(
               "[FC-Monaco] PORTAL: current diagnosticsOptions:",
-              JSON.stringify(
-                monaco.typescript.javascriptDefaults.getDiagnosticsOptions(),
-              ),
+              JSON.stringify(monaco.typescript.javascriptDefaults.getDiagnosticsOptions()),
             );
           }, 500);
         });
@@ -2363,14 +2232,25 @@
             modal: true,
             width: 360,
             buttons: [
-              { text: "Cancel", click: function () { $(this).dialog("close"); } },
-              { text: "Replace", class: "primary", click: function () {
-                if (editorInstance) editorInstance.setValue(STARTER);
-                else $("#fc-fallback").val(STARTER);
-                $(this).dialog("close");
-              }},
+              {
+                text: "Cancel",
+                click: function () {
+                  $(this).dialog("close");
+                },
+              },
+              {
+                text: "Replace",
+                class: "primary",
+                click: function () {
+                  if (editorInstance) editorInstance.setValue(STARTER);
+                  else $("#fc-fallback").val(STARTER);
+                  $(this).dialog("close");
+                },
+              },
             ],
-            close: function () { $(this).remove(); },
+            close: function () {
+              $(this).remove();
+            },
           });
         });
 
@@ -2392,7 +2272,12 @@
               if (!code) return [];
               const m = code.match(/function\s+\w+\s*\(\s*\{([^}]*)\}/);
               if (!m) return [];
-              return m[1].split(",").map(function (s) { return s.trim().split(/\s*=\s*/)[0]; }).filter(Boolean);
+              return m[1]
+                .split(",")
+                .map(function (s) {
+                  return s.trim().split(/\s*=\s*/)[0];
+                })
+                .filter(Boolean);
             }
 
             let html =
@@ -2407,49 +2292,86 @@
               const props = extractProps(c.code);
               const detailParts = [];
               if (props.length) {
-                detailParts.push('<div style="margin:4px 0 0 0;font-size:11px;opacity:.6;">' +
-                  props.map(function (p) {
-                    return '<code style="background:rgba(128,128,128,.15);padding:0 4px;border-radius:2px;margin-right:3px;">' + p + '</code>';
-                  }).join("") + '</div>');
+                detailParts.push(
+                  '<div style="margin:4px 0 0 0;font-size:11px;opacity:.6;">' +
+                    props
+                      .map(function (p) {
+                        return (
+                          '<code style="background:rgba(128,128,128,.15);padding:0 4px;border-radius:2px;margin-right:3px;">' +
+                          p +
+                          "</code>"
+                        );
+                      })
+                      .join("") +
+                    "</div>",
+                );
               }
               const hasDetail = detailParts.length > 0;
 
               html +=
-                '<div class="fc-comp-item" data-name="' + n + '" data-search="' + n.toLowerCase() + '" ' +
+                '<div class="fc-comp-item" data-name="' +
+                n +
+                '" data-search="' +
+                n.toLowerCase() +
+                '" ' +
                 'style="border-bottom:1px solid rgba(128,128,128,.1);">' +
                 '<div style="display:flex;align-items:center;padding:4px 6px;cursor:pointer;" class="fc-comp-row">' +
-                (hasDetail ? '<i class="fa fa-caret-right fc-comp-arrow" style="width:14px;opacity:.4;font-size:12px;transition:transform .15s;"></i>' : '<span style="width:14px;"></span>') +
-                '<span class="fc-comp-name" data-name="' + n + '" style="font-weight:600;font-size:12px;flex:1;">' + n + '</span>' +
-                '</div>' +
-                (hasDetail ? '<div class="fc-comp-detail" style="display:none;padding:0 6px 4px 20px;">' + detailParts.join("") + '</div>' : '') +
-                '</div>';
+                (hasDetail
+                  ? '<i class="fa fa-caret-right fc-comp-arrow" style="width:14px;opacity:.4;font-size:12px;transition:transform .15s;"></i>'
+                  : '<span style="width:14px;"></span>') +
+                '<span class="fc-comp-name" data-name="' +
+                n +
+                '" style="font-weight:600;font-size:12px;flex:1;">' +
+                n +
+                "</span>" +
+                "</div>" +
+                (hasDetail
+                  ? '<div class="fc-comp-detail" style="display:none;padding:0 6px 4px 20px;">' +
+                    detailParts.join("") +
+                    "</div>"
+                  : "") +
+                "</div>";
             });
-            html += '</div></div>';
+            html += "</div></div>";
 
-            const $dlg = $("<div></div>").html(html).dialog({
-              title: "Components",
-              modal: true,
-              width: 380,
-              buttons: [
-                { text: "Close", click: function () { $(this).dialog("close"); } },
-              ],
-              close: function () { $(this).remove(); },
-            });
+            const $dlg = $("<div></div>")
+              .html(html)
+              .dialog({
+                title: "Components",
+                modal: true,
+                width: 380,
+                buttons: [
+                  {
+                    text: "Close",
+                    click: function () {
+                      $(this).dialog("close");
+                    },
+                  },
+                ],
+                close: function () {
+                  $(this).remove();
+                },
+              });
 
             // Search
-            $dlg.find("#fc-comp-search").on("input", function () {
-              const q = $(this).val().toLowerCase();
-              $dlg.find(".fc-comp-item").each(function () {
-                $(this).toggle($(this).data("search").indexOf(q) !== -1);
-              });
-            }).focus();
+            $dlg
+              .find("#fc-comp-search")
+              .on("input", function () {
+                const q = $(this).val().toLowerCase();
+                $dlg.find(".fc-comp-item").each(function () {
+                  $(this).toggle($(this).data("search").indexOf(q) !== -1);
+                });
+              })
+              .focus();
 
             // Hover
-            $dlg.on("mouseenter", ".fc-comp-row", function () {
-              $(this).css("background", "rgba(128,128,128,.1)");
-            }).on("mouseleave", ".fc-comp-row", function () {
-              $(this).css("background", "");
-            });
+            $dlg
+              .on("mouseenter", ".fc-comp-row", function () {
+                $(this).css("background", "rgba(128,128,128,.1)");
+              })
+              .on("mouseleave", ".fc-comp-row", function () {
+                $(this).css("background", "");
+              });
 
             // Arrow toggle detail
             $dlg.on("click", ".fc-comp-arrow", function (e) {
@@ -2472,17 +2394,21 @@
                 const sel = editorInstance.getSelection();
                 const startLine = sel.startLineNumber;
                 const startCol = sel.startColumn;
-                editorInstance.executeEdits("fc-components", [{
-                  range: sel,
-                  text: text,
-                }]);
+                editorInstance.executeEdits("fc-components", [
+                  {
+                    range: sel,
+                    text: text,
+                  },
+                ]);
                 setTimeout(function () {
                   editorInstance.setPosition({ lineNumber: startLine, column: startCol + openTag.length });
                   editorInstance.focus();
                 }, 50);
               } else {
                 const ta = $("#fc-fallback")[0];
-                const s = ta.selectionStart, e = ta.selectionEnd, v = ta.value;
+                const s = ta.selectionStart,
+                  e = ta.selectionEnd,
+                  v = ta.value;
                 ta.value = v.slice(0, s) + text + v.slice(e);
                 setTimeout(function () {
                   ta.selectionStart = ta.selectionEnd = s + openTag.length;
@@ -2515,55 +2441,84 @@
               const syms = u.symbols || [];
               const errBadge = u.error
                 ? '<span style="margin-left:6px;font-size:10px;color:#ef4444;" title="' +
-                  String(u.error).replace(/"/g, "&quot;") + '">syntax error</span>'
+                  String(u.error).replace(/"/g, "&quot;") +
+                  '">syntax error</span>'
                 : "";
-              const symBadges = syms.map(function (s) {
-                return '<span class="fc-util-sym" data-sym="' + s +
-                  '" style="display:inline-block;background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.35);' +
-                  'padding:1px 6px;border-radius:3px;margin:2px 4px 2px 0;font-size:11px;font-family:monospace;cursor:pointer;">' +
-                  s + '</span>';
-              }).join("");
+              const symBadges = syms
+                .map(function (s) {
+                  return (
+                    '<span class="fc-util-sym" data-sym="' +
+                    s +
+                    '" style="display:inline-block;background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.35);' +
+                    'padding:1px 6px;border-radius:3px;margin:2px 4px 2px 0;font-size:11px;font-family:monospace;cursor:pointer;">' +
+                    s +
+                    "</span>"
+                  );
+                })
+                .join("");
               const detail = syms.length
-                ? '<div style="margin:4px 0 0 0;">' + symBadges + '</div>'
+                ? '<div style="margin:4px 0 0 0;">' + symBadges + "</div>"
                 : '<div style="margin:4px 0 0 0;font-size:11px;opacity:.5;">(no top-level symbols detected)</div>';
               const searchKey = (n + " " + syms.join(" ")).toLowerCase();
 
               html +=
-                '<div class="fc-util-item" data-name="' + n + '" data-search="' + searchKey + '" ' +
+                '<div class="fc-util-item" data-name="' +
+                n +
+                '" data-search="' +
+                searchKey +
+                '" ' +
                 'style="border-bottom:1px solid rgba(128,128,128,.1);">' +
                 '<div style="display:flex;align-items:center;padding:4px 6px;cursor:pointer;" class="fc-util-row">' +
                 '<i class="fa fa-caret-right fc-util-arrow" style="width:14px;opacity:.4;font-size:12px;transition:transform .15s;"></i>' +
                 '<i class="fa fa-wrench" style="width:14px;color:#fbbf24;font-size:11px;"></i>' +
-                '<span style="font-weight:600;font-size:12px;flex:1;margin-left:4px;">' + n + '</span>' +
+                '<span style="font-weight:600;font-size:12px;flex:1;margin-left:4px;">' +
+                n +
+                "</span>" +
                 errBadge +
-                '</div>' +
-                '<div class="fc-util-detail" style="display:none;padding:0 6px 6px 32px;">' + detail + '</div>' +
-                '</div>';
+                "</div>" +
+                '<div class="fc-util-detail" style="display:none;padding:0 6px 6px 32px;">' +
+                detail +
+                "</div>" +
+                "</div>";
             });
-            html += '</div></div>';
+            html += "</div></div>";
 
-            const $dlg = $("<div></div>").html(html).dialog({
-              title: "Utilities",
-              modal: true,
-              width: 420,
-              buttons: [
-                { text: "Close", click: function () { $(this).dialog("close"); } },
-              ],
-              close: function () { $(this).remove(); },
-            });
-
-            $dlg.find("#fc-util-search").on("input", function () {
-              const q = $(this).val().toLowerCase();
-              $dlg.find(".fc-util-item").each(function () {
-                $(this).toggle($(this).data("search").indexOf(q) !== -1);
+            const $dlg = $("<div></div>")
+              .html(html)
+              .dialog({
+                title: "Utilities",
+                modal: true,
+                width: 420,
+                buttons: [
+                  {
+                    text: "Close",
+                    click: function () {
+                      $(this).dialog("close");
+                    },
+                  },
+                ],
+                close: function () {
+                  $(this).remove();
+                },
               });
-            }).focus();
 
-            $dlg.on("mouseenter", ".fc-util-row", function () {
-              $(this).css("background", "rgba(251,191,36,.08)");
-            }).on("mouseleave", ".fc-util-row", function () {
-              $(this).css("background", "");
-            });
+            $dlg
+              .find("#fc-util-search")
+              .on("input", function () {
+                const q = $(this).val().toLowerCase();
+                $dlg.find(".fc-util-item").each(function () {
+                  $(this).toggle($(this).data("search").indexOf(q) !== -1);
+                });
+              })
+              .focus();
+
+            $dlg
+              .on("mouseenter", ".fc-util-row", function () {
+                $(this).css("background", "rgba(251,191,36,.08)");
+              })
+              .on("mouseleave", ".fc-util-row", function () {
+                $(this).css("background", "");
+              });
 
             $dlg.on("click", ".fc-util-row", function (e) {
               if ($(e.target).closest(".fc-util-sym").length) return;
@@ -2584,17 +2539,21 @@
                 const sel = editorInstance.getSelection();
                 const startLine = sel.startLineNumber;
                 const startCol = sel.startColumn;
-                editorInstance.executeEdits("fc-utilities", [{
-                  range: sel,
-                  text: sym,
-                }]);
+                editorInstance.executeEdits("fc-utilities", [
+                  {
+                    range: sel,
+                    text: sym,
+                  },
+                ]);
                 setTimeout(function () {
                   editorInstance.setPosition({ lineNumber: startLine, column: startCol + sym.length });
                   editorInstance.focus();
                 }, 50);
               } else {
                 const ta = $("#fc-fallback")[0];
-                const s = ta.selectionStart, en = ta.selectionEnd, v = ta.value;
+                const s = ta.selectionStart,
+                  en = ta.selectionEnd,
+                  v = ta.value;
                 ta.value = v.slice(0, s) + sym + v.slice(en);
                 setTimeout(function () {
                   ta.selectionStart = ta.selectionEnd = s + sym.length;
@@ -2624,7 +2583,7 @@
         // Collect libs from editableList
         const libs = [];
         const items = $("#node-input-libs-container").editableList("items");
-        items.each(function() {
+        items.each(function () {
           const mod = $(this).data("mod").val().trim();
           const v = $(this).data("var").val().trim();
           if (mod) {
@@ -2633,15 +2592,11 @@
         });
         this.libs = libs;
 
-        const code = editorInstance
-          ? editorInstance.getValue()
-          : $("#fc-fallback").val();
+        const code = editorInstance ? editorInstance.getValue() : $("#fc-fallback").val();
         $("#node-input-componentCode").val(code);
         this.componentCode = code;
 
-        const head = headEditorInstance
-          ? headEditorInstance.getValue()
-          : $("#fc-head-fallback").val();
+        const head = headEditorInstance ? headEditorInstance.getValue() : $("#fc-head-fallback").val();
         $("#node-input-customHead").val(head);
         this.customHead = head;
 
@@ -2690,9 +2645,7 @@
        */
       oneditresize: function (size) {
         const tabsH = $("#fc-tabs").outerHeight(true) || 0;
-        const rows = $(
-          "#dialog-form>div:not(#fc-tabs-content):not(:has(#fc-tabs))",
-        );
+        const rows = $("#dialog-form>div:not(#fc-tabs-content):not(:has(#fc-tabs))");
         let h = size.height;
         rows.each(function () {
           h -= $(this).outerHeight(true);
@@ -2712,10 +2665,7 @@
      Help
      ============================================================ -->
 <script type="text/html" data-help-name="portal-react">
-  <p>
-    A React page served at <code>/fromcubes/&lt;sub-path&gt;</code>, kept live
-    with data from the flow.
-  </p>
+  <p>A React page served at <code>/fromcubes/&lt;sub-path&gt;</code>, kept live with data from the flow.</p>
 
   <h3>Inputs</h3>
   <dl class="message-properties">
@@ -2725,10 +2675,8 @@
     <dd>Sent along with the payload; read it with <code>useNodeRed().topic</code>.</dd>
     <dt class="optional">_client <span class="property-type">object</span></dt>
     <dd>
-      Who gets it: <code>{ portalClient }</code> one browser tab,
-      <code>{ userId }</code> every tab of one user,
-      <code>{ authenticated: true }</code> every logged-in visitor.
-      Without it, every open page.
+      Who gets it: <code>{ portalClient }</code> one browser tab, <code>{ userId }</code> every tab of one user,
+      <code>{ authenticated: true }</code> every logged-in visitor. Without it, every open page.
     </dd>
   </dl>
 
@@ -2742,35 +2690,30 @@
 
   <h3>Details</h3>
   <p>
-    Write a <code>function App()</code> in the <b>JSX</b> tab. It is compiled
-    when you deploy, so the browser gets ready-made JavaScript.
+    Write a <code>function App()</code> in the <b>JSX</b> tab. It is compiled when you deploy, so the browser gets
+    ready-made JavaScript.
   </p>
-  <pre>function App() {
+  <pre>
+function App() {
   const { data, send } = useNodeRed();
   return &lt;button onClick={() =&gt; send("hi")}&gt;{data}&lt;/button&gt;;
 }</pre>
   <p>
-    <code>useNodeRed()</code> gives <code>data</code> (the last payload,
-    <code>null</code> until one arrives), <code>topic</code> (that message's
-    topic, <code>""</code> if none), <code>send</code>, <code>user</code>
-    (the visitor, or <code>null</code>) and <code>portalClient</code> (this
-    tab's id).
+    <code>useNodeRed()</code> gives <code>data</code> (the last payload, <code>null</code> until one arrives),
+    <code>topic</code> (that message's topic, <code>""</code> if none), <code>send</code>, <code>user</code> (the
+    visitor, or <code>null</code>) and <code>portalClient</code> (this tab's id).
   </p>
   <p>
-    <code>data</code> holds only the latest payload: messages that arrive
-    faster than React renders are merged into one render. To handle every
-    message (events, replies to a request), use
-    <code>useNodeRedMessages</code> — it calls your function once per
-    message, in order:
+    <code>data</code> holds only the latest payload: messages that arrive faster than React renders are merged into one
+    render. To handle every message (events, replies to a request), use <code>useNodeRedMessages</code> — it calls your
+    function once per message, in order:
   </p>
-  <pre>useNodeRedMessages((payload, { topic }) =&gt; {
+  <pre>
+useNodeRedMessages((payload, { topic }) =&gt; {
   if (topic === "photos") setPhotos(payload);
   else if (topic === "saved") setSaving(false);
 });</pre>
-  <p>
-    <b>React Component</b> and <b>React Utility</b> nodes can be used here by
-    name, without imports.
-  </p>
+  <p><b>React Component</b> and <b>React Utility</b> nodes can be used here by name, without imports.</p>
 
   <h3>Properties</h3>
   <dl>
@@ -2781,8 +2724,7 @@
     <dt>Modules</dt>
     <dd>
       npm packages to use in the code (<code>chart.js/auto</code>,
-      <code>d3</code>, <code>three</code>); installed on deploy, then
-      <code>import</code> them.
+      <code>d3</code>, <code>three</code>); installed on deploy, then <code>import</code> them.
     </dd>
     <dt>Enable Portal Auth headers</dt>
     <dd>
@@ -2804,8 +2746,6 @@
   <p>
     The page's stylesheet comes from the CSS engine chosen in
     <b>Settings → Fromcubes</b>. Install <code>@aaqu/fromcubes-tailwind</code>
-    to style with Tailwind CSS classes; without a CSS engine the page has no
-    generated stylesheet.
+    to style with Tailwind CSS classes; without a CSS engine the page has no generated stylesheet.
   </p>
 </script>
-

@@ -23,11 +23,19 @@ function createWsHeartbeat(RED) {
       try {
         srv.clients.forEach((ws) => {
           if (ws._isAlive === false) {
-            try { ws.terminate(); } catch (e) { RED.log.trace("[portal-react] ws terminate: " + e.message); }
+            try {
+              ws.terminate();
+            } catch (e) {
+              RED.log.trace("[portal-react] ws terminate: " + e.message);
+            }
             return;
           }
           ws._isAlive = false;
-          try { ws.ping(); } catch (e) { RED.log.trace("[portal-react] ws ping: " + e.message); }
+          try {
+            ws.ping();
+          } catch (e) {
+            RED.log.trace("[portal-react] ws ping: " + e.message);
+          }
         });
       } catch (e) {
         RED.log.trace("[portal-react] ping sweep: " + e.message);

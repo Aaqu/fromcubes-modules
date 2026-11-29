@@ -140,7 +140,12 @@ describe("useNodeRedMessages (NR_HOOKS_SRC)", () => {
         const k = i++;
         if (!(k in refs)) refs[k] = { current: typeof v === "function" ? v() : v };
         const box = refs[k];
-        return [box.current, (nv) => { box.current = nv; }];
+        return [
+          box.current,
+          (nv) => {
+            box.current = nv;
+          },
+        ];
       },
       useCallback: (f) => f,
     };
@@ -199,7 +204,9 @@ describe("useNodeRedMessages (NR_HOOKS_SRC)", () => {
   it("useNodeRed exposes data and topic of the same, last frame", () => {
     const { r, ctx, frame } = setup();
     let out;
-    const comp = () => { out = ctx.useNodeRed(); };
+    const comp = () => {
+      out = ctx.useNodeRed();
+    };
     r.render(comp);
     expect(out.data).toBe(null);
     expect(out.topic).toBe("");
@@ -217,7 +224,9 @@ describe("useNodeRedMessages (NR_HOOKS_SRC)", () => {
     const { r, ctx, frame } = setup();
     frame({ type: "data", payload: "x", topic: "t" });
     let out;
-    r.render(() => { out = ctx.useNodeRed(); });
+    r.render(() => {
+      out = ctx.useNodeRed();
+    });
     expect([out.data, out.topic]).toEqual(["x", "t"]);
   });
 });

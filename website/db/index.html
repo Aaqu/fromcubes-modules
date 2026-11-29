@@ -624,7 +624,9 @@
         <pre><code>cd ~/.node-red
 npm install @aaqu/fromcubes-db</code></pre>
       </div>
-      <p>Restart Node-RED. Two nodes appear in the palette, <strong>db query</strong> under <strong>fromcubes</strong>:</p>
+      <p>
+        Restart Node-RED. Two nodes appear in the palette, <strong>db query</strong> under <strong>fromcubes</strong>:
+      </p>
       <ul>
         <li><strong>db query</strong> — the node you drop on a flow.</li>
         <li>
@@ -724,15 +726,15 @@ npm install @aaqu/fromcubes-db</code></pre>
         deploy, and buttons insert a row, read the latest ten and clear it, with every result in the Debug sidebar and
         the Node-RED log. Each tab's info has the <code>docker run</code> line for a matching local server.
         <em>All Databases</em> puts the same rows for all eleven on one tab.
-        <em>SQLite Sensor Log With Portal</em> needs no server at all: a simulated sensor writes into the SQLite database
-        <code>sensor-log</code> every three seconds, and a page at <code>/fromcubes/sensor-log</code> (built with
-        <code>@aaqu/fromcubes-react</code>) shows the rows live, adds a reading and clears the table. A value the
+        <em>SQLite Sensor Log With Portal</em> needs no server at all: a simulated sensor writes into the SQLite
+        database <code>sensor-log</code> every three seconds, and a page at <code>/fromcubes/sensor-log</code> (built
+        with <code>@aaqu/fromcubes-react</code>) shows the rows live, adds a reading and clears the table. A value the
         declared type refuses comes back to that page as a message instead of disappearing.
       </p>
       <p>
         Each database is its own entry, not a shared one: CockroachDB and YugabyteDB are not filed under PostgreSQL, and
-        MariaDB and TiDB are not filed under MySQL. Two of them run on the same driver today, which is a fact about today — picking the one you
-        actually run means the day it needs its own handling, your flows already say so.
+        MariaDB and TiDB are not filed under MySQL. Two of them run on the same driver today, which is a fact about
+        today — picking the one you actually run means the day it needs its own handling, your flows already say so.
       </p>
     </section>
 
@@ -826,15 +828,15 @@ WHERE id = <span class="bind">:id</span></code></pre>
       <h3>Values read back</h3>
       <p>
         Rows keep the driver's shape unless that loses data. An exact number is a JS number when the double
-        <em>is</em> that number and text otherwise — <code>BIGINT</code> 42 is <code>42</code>,
-        9223372036854775807 is <code>"9223372036854775807"</code>, where MySQL, MariaDB and Oracle used to round it
-        silently. Vectors are arrays of numbers, binary is a <code>Buffer</code> everywhere, an Oracle CLOB is text, and
-        SQLite reads an <code>INTEGER</code> past 2<sup>53</sup> and parses columns declared <code>JSON</code>.
+        <em>is</em> that number and text otherwise — <code>BIGINT</code> 42 is <code>42</code>, 9223372036854775807 is
+        <code>"9223372036854775807"</code>, where MySQL, MariaDB and Oracle used to round it silently. Vectors are
+        arrays of numbers, binary is a <code>Buffer</code> everywhere, an Oracle CLOB is text, and SQLite reads an
+        <code>INTEGER</code> past 2<sup>53</sup> and parses columns declared <code>JSON</code>.
       </p>
       <p>
         Two the drivers cannot be made to read exactly: SQL Server's <code>decimal</code> and <code>money</code> arrive
-        as doubles (cast to <code>varchar</code> in the SQL for every digit) and its <code>json</code>/<code>vector</code>
-        as text; MariaDB's <code>vector</code> as its bytes (<code>VEC_ToText(c)</code>).
+        as doubles (cast to <code>varchar</code> in the SQL for every digit) and its <code>json</code> and
+        <code>vector</code> as text; MariaDB's <code>vector</code> as its bytes (<code>VEC_ToText(c)</code>).
       </p>
     </section>
 
@@ -1050,9 +1052,9 @@ WHERE id = <span class="bind">:id</span></code></pre>
       </p>
       <p>
         <strong>Vectors</strong> are a column type on CockroachDB, MySQL 9, MariaDB 11.7+, TiDB 8.4+, SQL Server 2025
-        and Oracle 23ai+. Declare <code>vector</code> + <code>3</code>, or <code>3, float32</code> where the product has storage
-        formats (SQL Server, Oracle); send an array of numbers, a typed array or its JSON text. A declared length has
-        to match exactly.
+        and Oracle 23ai+. Declare <code>vector</code> + <code>3</code>, or <code>3, float32</code> where the product has
+        storage formats (SQL Server, Oracle); send an array of numbers, a typed array or its JSON text. A declared
+        length has to match exactly.
       </p>
       <p>
         The declared type also picks how the value is bound, because the drivers' own guesses corrupt rather than fail:
@@ -1093,9 +1095,10 @@ WHERE id = <span class="bind">:id</span></code></pre>
         >
         lists where each product documents its types and every limit collected from it. The integration suite creates a
         column of every type in the catalogue on a real server — PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1,
-        MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0, ClickHouse 26.11 — binds a value of each through its declaration and reads it back, and sends
-        every limit (which must land) and the value just past it (which must be refused). A name in the picker is a name
-        the database has, and a limit in the check is the server's.
+        MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0, ClickHouse 26.11 — binds a
+        value of each through its declaration and reads it back, and sends every limit (which must land) and the value
+        just past it (which must be refused). A name in the picker is a name the database has, and a limit in the check
+        is the server's.
       </p>
       <p>
         It also asks each server for its own list of types — <code>pg_type</code>, <code>sys.types</code>,
@@ -1119,8 +1122,8 @@ WHERE id = <span class="bind">:id</span></code></pre>
 
       <p>
         <strong>SQL Editor</strong> in Node-RED's status bar opens every query node of the flow in one full-screen
-        editor — or use the button above the SQL in a query node's dialog. The tree on the left lists the query nodes
-        by flow tab; the SQL opens in Monaco, served by this package.
+        editor — or use the button above the SQL in a query node's dialog. The tree on the left lists the query nodes by
+        flow tab; the SQL opens in Monaco, served by this package.
       </p>
       <p>
         Below the SQL sits <strong>Input</strong>: a sample message (typed, or captured from the next message the
@@ -1291,10 +1294,10 @@ LIMIT :limit OFFSET :offset</code></pre>
       <p>
         <strong>SQLite takes a name, not a path.</strong> <code>sensors</code> is
         <code>&lt;userDir&gt;/fromcubes-db/sensors.db</code> — usually <code>~/.node-red/fromcubes-db/</code> — and the
-        folder and file are created on the first query. The field lists the databases already there, so each
-        connection can name its own and the same flow finds the same file however Node-RED was started. Names are
-        letters, digits and <code>. _ -</code>; a path, or a database file replaced by a link, is refused. Back up that
-        one folder and every database is in it.
+        folder and file are created on the first query. The field lists the databases already there, so each connection
+        can name its own and the same flow finds the same file however Node-RED was started. Names are letters, digits
+        and <code>. _ -</code>; a path, or a database file replaced by a link, is refused. Back up that one folder and
+        every database is in it.
       </p>
 
       <p>
@@ -1617,9 +1620,8 @@ await pool.close();</code></pre>
 
     <footer>
       <p>
-        Documentation for <code>@aaqu/fromcubes-db</code>. Written by hand alongside the package — where this
-        page and the node's own help pane in the editor disagree, the help pane ships with the code you are actually
-        running.
+        Documentation for <code>@aaqu/fromcubes-db</code>. Written by hand alongside the package — where this page and
+        the node's own help pane in the editor disagree, the help pane ships with the code you are actually running.
       </p>
     </footer>
   </main>

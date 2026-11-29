@@ -130,10 +130,7 @@ test("unnamed nodes fall back to label then id in the path", () => {
     { id: "p9", type: "portal-react", z: "f", subPath: "", name: "Draft", componentCode: "x" },
     { id: "c9", type: "fc-portal-component", z: "f", compName: "", name: "", compCode: "x" },
   ]);
-  expect(files.map((f) => f.path).sort()).toEqual([
-    "Components/c9.jsx",
-    "Portals/Draft.jsx",
-  ]);
+  expect(files.map((f) => f.path).sort()).toEqual(["Components/c9.jsx", "Portals/Draft.jsx"]);
 });
 
 test("a single flow gets no flow level, several flows do", () => {
@@ -197,12 +194,7 @@ test("groupBy flow is one flat list per tab, no kind level", () => {
 
 test("a lone flow drops the flow level too, leaving bare file names", () => {
   const files = collectPortalFiles(singleFlowNodes(), { groupBy: "flow" });
-  expect(files.map((f) => f.path)).toEqual([
-    "sensors.jsx",
-    "Button.jsx",
-    "Stat.jsx",
-    "helpers.js",
-  ]);
+  expect(files.map((f) => f.path)).toEqual(["sensors.jsx", "Button.jsx", "Stat.jsx", "helpers.js"]);
 });
 
 test("missing flow labels degrade to a placeholder instead of undefined", () => {
@@ -383,9 +375,7 @@ test("flow folders are marked as flows and carry the flow's disabled state", () 
 test("kind-mode group folders are not flows", () => {
   const nodes = singleFlowNodes();
   nodes.push({ id: "u2", type: "fc-portal-utility", z: "flowB", utilName: "anim", utilCode: "x" });
-  const tree = buildTree(
-    collectPortalFiles(nodes, { flowLabel: (id) => ({ flowA: "Main", flowB: "Lab" })[id] }),
-  );
+  const tree = buildTree(collectPortalFiles(nodes, { flowLabel: (id) => ({ flowA: "Main", flowB: "Lab" })[id] }));
   const utilities = tree.children.find((c) => c.name === "Utilities");
   expect(utilities.kind).toBe("group");
   // …but the flow folders nested inside them still are.
@@ -403,13 +393,7 @@ test("rows read portal, then components, then utilities — names only break tie
     { id: "c2", type: "fc-portal-component", z: "a", compName: "Alpha", compCode: "x" },
   ];
   const tree = buildTree(collectPortalFiles(nodes, { groupBy: "flow" }));
-  expect(tree.children.map((c) => c.name)).toEqual([
-    "aaa.jsx",
-    "zzz.jsx",
-    "Alpha.jsx",
-    "Zeta.jsx",
-    "aHelpers.js",
-  ]);
+  expect(tree.children.map((c) => c.name)).toEqual(["aaa.jsx", "zzz.jsx", "Alpha.jsx", "Zeta.jsx", "aHelpers.js"]);
 });
 
 test("kind mode puts the groups in the same order, not alphabetical", () => {
@@ -450,9 +434,7 @@ test("a disabled flow and a portal holding a head start collapsed", () => {
 
 test("a portal with nothing hanging off it is not a parent", () => {
   const tree = buildTree(
-    collectPortalFiles([
-      { id: "p", type: "portal-react", z: "a", subPath: "bare", componentCode: "x" },
-    ]),
+    collectPortalFiles([{ id: "p", type: "portal-react", z: "a", subPath: "bare", componentCode: "x" }]),
   );
   const portal = tree.children.find((c) => c.name === "Portals").children[0];
   expect(isParentFile(portal)).toBe(false);

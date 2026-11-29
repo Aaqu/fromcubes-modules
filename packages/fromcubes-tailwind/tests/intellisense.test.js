@@ -40,12 +40,14 @@ describe("describe — what the detail pane and the hover show", () => {
     const started = Date.now();
     await describeCandidates(["p-8", "text-blue-500"]);
     expect(Date.now() - started).toBeLessThan(500);
-    expect(Object.keys((await describeOne("p-8")))).not.toContain("canonical");
+    expect(Object.keys(await describeOne("p-8"))).not.toContain("canonical");
   });
 
   it("colour: oklch value and its hex, swatch colour", async () => {
     const d = await describeOne("text-red-500");
-    expect(d.hover).toBe(".text-red-500 {\n  color: var(--color-red-500) /* oklch(63.7% 0.237 25.331) = #fb2c36 */;\n}");
+    expect(d.hover).toBe(
+      ".text-red-500 {\n  color: var(--color-red-500) /* oklch(63.7% 0.237 25.331) = #fb2c36 */;\n}",
+    );
     expect(d.detail).toBe("color: oklch(63.7% 0.237 25.331);");
     expect(d.color).toBe("#fb2c36");
   });
@@ -85,11 +87,15 @@ describe("describe — what the detail pane and the hover show", () => {
   it("modifiers and arbitrary values", async () => {
     expect((await describeOne("bg-red-500/50")).color).toBe("rgba(251, 44, 54, 0.5)");
     expect((await describeOne("w-[calc(100%-2rem)]")).detail).toBe("width: calc(100% - 2rem /* 32px */);");
-    expect((await describeOne("bg-[oklch(63.7%_0.237_25.331)]")).hover).toContain("oklch(63.7% 0.237 25.331) /* #fb2c36 */");
+    expect((await describeOne("bg-[oklch(63.7%_0.237_25.331)]")).hover).toContain(
+      "oklch(63.7% 0.237 25.331) /* #fb2c36 */",
+    );
   });
 
   it("not a utility ⇒ null; a valid variant compiles with a test value", async () => {
-    expect(await describeCandidates(["nope-x", "hover:[color:red]", "data-[open]:[color:red]", "bg-:[color:red]"])).toEqual([
+    expect(
+      await describeCandidates(["nope-x", "hover:[color:red]", "data-[open]:[color:red]", "bg-:[color:red]"]),
+    ).toEqual([
       null,
       expect.objectContaining({ color: "#ff0000" }),
       expect.objectContaining({ color: "#ff0000" }),
@@ -100,7 +106,12 @@ describe("describe — what the detail pane and the hover show", () => {
 
 describe("diagnostics data — what cssConflict and suggestCanonicalClasses compare", () => {
   it("rules: properties and where they apply, the class itself written as &", async () => {
-    const [p2, hoverP4, mdP4, backdrop] = await describeCandidates(["p-2", "hover:p-4", "md:p-4", "backdrop:bg-black/25"]);
+    const [p2, hoverP4, mdP4, backdrop] = await describeCandidates([
+      "p-2",
+      "hover:p-4",
+      "md:p-4",
+      "backdrop:bg-black/25",
+    ]);
     expect(p2.rules).toEqual([{ properties: ["padding"], context: [] }]);
     expect(hoverP4.rules).toEqual([{ properties: ["padding"], context: ["@media (hover: hover)", "&:hover"] }]);
     expect(mdP4.rules).toEqual([{ properties: ["padding"], context: ["@media (width >= 48rem)"] }]);
@@ -110,12 +121,22 @@ describe("diagnostics data — what cssConflict and suggestCanonicalClasses comp
   it("rules include @property registrations, as IntelliSense compares them too", async () => {
     const { rules } = await describeOne("shadow-md");
     expect(rules[0]).toEqual({ properties: ["--tw-shadow", "box-shadow"], context: [] });
-    expect(rules).toContainEqual({ properties: ["syntax", "inherits", "initial-value"], context: ["@property --tw-shadow"] });
+    expect(rules).toContainEqual({
+      properties: ["syntax", "inherits", "initial-value"],
+      context: ["@property --tw-shadow"],
+    });
   });
 
   // The worker's first answer waits for its index: ~2 s here, ~6 s on CI.
   it("canonical spelling, or null when already canonical", { timeout: 60000 }, async () => {
-    const r = await canonicalCandidates(["w-[16px]", "flex-grow", "mt-[-16px]", "bg-red-500/[50%]", "p-4", "hover:bg-red-500"]);
+    const r = await canonicalCandidates([
+      "w-[16px]",
+      "flex-grow",
+      "mt-[-16px]",
+      "bg-red-500/[50%]",
+      "p-4",
+      "hover:bg-red-500",
+    ]);
     expect(r).toEqual(["w-4", "grow", "-mt-4", "bg-red-500/50", null, null]);
   });
 
@@ -147,7 +168,29 @@ describe("completion data", () => {
   it("modifiers as Tailwind lists them", async () => {
     const { classes } = await completionData();
     const mods = (name) => classes.find((c) => c.name === name).modifiers;
-    expect(mods("bg-red-500")).toEqual(["0", "5", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55", "60", "65", "70", "75", "80", "85", "90", "95", "100"]);
+    expect(mods("bg-red-500")).toEqual([
+      "0",
+      "5",
+      "10",
+      "15",
+      "20",
+      "25",
+      "30",
+      "35",
+      "40",
+      "45",
+      "50",
+      "55",
+      "60",
+      "65",
+      "70",
+      "75",
+      "80",
+      "85",
+      "90",
+      "95",
+      "100",
+    ]);
     expect(mods("text-sm")).toEqual(["tight", "snug", "normal", "relaxed", "loose"]);
     expect(mods("p-4")).toEqual([]);
   });
@@ -155,7 +198,11 @@ describe("completion data", () => {
   it("variants with IntelliSense's details", async () => {
     const { variants } = await completionData();
     const v = (name) => variants.find((x) => x.name === name);
-    expect(v("hover")).toMatchObject({ detail: "@media (hover: hover) { &:hover }", isArbitrary: false, failed: false });
+    expect(v("hover")).toMatchObject({
+      detail: "@media (hover: hover) { &:hover }",
+      isArbitrary: false,
+      failed: false,
+    });
     expect(v("md").detail).toBe("@media (width >= 48rem /* 768px */)");
     // `group` alone outputs nothing: offered only with a value, or as group-[…]
     expect(v("group")).toMatchObject({ detail: null, isArbitrary: true });

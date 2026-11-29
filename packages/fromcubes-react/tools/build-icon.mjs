@@ -10,12 +10,12 @@
  *
  * Run: node tools/build-icon.mjs
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { decodePng, toMask, downsample, traceContours, simplify, encodePng } from './png-trace.mjs';
-import { ICONS } from './lucide-icons.mjs';
+import { readFileSync, writeFileSync } from "node:fs";
+import { decodePng, toMask, downsample, traceContours, simplify, encodePng } from "./png-trace.mjs";
+import { ICONS } from "./lucide-icons.mjs";
 
 // ---- trace the mark ----
-const png = decodePng(readFileSync(new URL('fromcubes-mark.png', import.meta.url)));
+const png = decodePng(readFileSync(new URL("fromcubes-mark.png", import.meta.url)));
 const mask = toMask(png);
 let minX = 1e9,
   minY = 1e9,
@@ -37,8 +37,7 @@ for (let y = 0; y < side; y++)
   for (let x = 0; x < side; x++) {
     const sx = ox + x,
       sy = oy + y;
-    crop[y * side + x] =
-      sx >= 0 && sy >= 0 && sx < png.width && sy < png.height ? mask[sy * png.width + sx] : 0;
+    crop[y * side + x] = sx >= 0 && sy >= 0 && sx < png.width && sy < png.height ? mask[sy * png.width + sx] : 0;
   }
 
 const loops0 = traceContours(downsample(crop, side, side, 192), 192, 192)
@@ -71,15 +70,13 @@ const w = bx - ax,
   const d = loops0
     .map(
       (l) =>
-        'M' +
-        l
-          .map(([x, y]) => `${(dx + (x - ax) * ms).toFixed(2)} ${(dy + (y - ay) * ms).toFixed(2)}`)
-          .join('L') +
-        'Z',
+        "M" +
+        l.map(([x, y]) => `${(dx + (x - ax) * ms).toFixed(2)} ${(dy + (y - ay) * ms).toFixed(2)}`).join("L") +
+        "Z",
     )
-    .join('');
+    .join("");
   writeFileSync(
-    new URL('../nodes/editor/mark.svg', import.meta.url),
+    new URL("../nodes/editor/mark.svg", import.meta.url),
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BOX} ${BOX}" width="${BOX}" height="${BOX}">
   <!-- The fromcubes mark, traced from the project artwork by tools/build-icon.mjs.
        currentColor so the editor chrome can recolour it per surface. -->
@@ -87,7 +84,7 @@ const w = bx - ax,
 </svg>
 `,
   );
-  console.log('mark.svg written');
+  console.log("mark.svg written");
 }
 
 // ---- layout ----
@@ -100,9 +97,7 @@ const CUBE = 39,
   CX = 21.4,
   CY = 25.75;
 const s = CUBE / Math.max(w, h);
-const cube = loops0.map((l) =>
-  l.map(([x, y]) => [CX + (x - ax - w / 2) * s, CY + (y - ay - h / 2) * s]),
-);
+const cube = loops0.map((l) => l.map(([x, y]) => [CX + (x - ax - w / 2) * s, CY + (y - ay - h / 2) * s]));
 
 // Badge: down and to the right, so the pair reads on the diagonal.
 const SW = 2.4;
@@ -123,16 +118,16 @@ let BS = 1,
 // sprite (tools/lucide-icons.mjs) — the same shape means the same thing in
 // both places, and it can only stay that way if there is one copy of it.
 const VARIANTS = [
-  { file: 'fromcubes-react.svg', icon: 'atom', for: 'portal-react' },
-  { file: 'fromcubes-component.svg', icon: 'component', for: 'fc-portal-component' },
-  { file: 'fromcubes-utility.svg', icon: 'wrench', for: 'fc-portal-utility' },
+  { file: "fromcubes-react.svg", icon: "atom", for: "portal-react" },
+  { file: "fromcubes-component.svg", icon: "component", for: "fc-portal-component" },
+  { file: "fromcubes-utility.svg", icon: "wrench", for: "fc-portal-utility" },
 ].map((v) => ({
   ...v,
   lucide: ICONS[v.icon].lucide,
   badge: ICONS[v.icon].body
-    .split('\n')
-    .map((l) => '    ' + l)
-    .join('\n'),
+    .split("\n")
+    .map((l) => "    " + l)
+    .join("\n"),
 }));
 
 const P = (x, y) => [BX + x * BS, BY + y * BS];
@@ -176,7 +171,7 @@ function flattenPath(d, steps = 16) {
     sy = 0,
     px = 0,
     py = 0,
-    prev = '';
+    prev = "";
   const cubic = (x1, y1, x2, y2, x3, y3) => {
     for (let i = 1; i <= steps; i++) {
       const t = i / steps,
@@ -249,7 +244,7 @@ function flattenPath(d, steps = 16) {
     const rel = cmd === cmd.toLowerCase();
     let i = 0;
     switch (cmd.toUpperCase()) {
-      case 'M':
+      case "M":
         x = rel ? x + a[0] : a[0];
         y = rel ? y + a[1] : a[1];
         sx = x;
@@ -261,26 +256,26 @@ function flattenPath(d, steps = 16) {
           out.push(P(x, y));
         }
         break;
-      case 'L':
+      case "L":
         for (; i + 1 < a.length; i += 2) {
           x = rel ? x + a[i] : a[i];
           y = rel ? y + a[i + 1] : a[i + 1];
           out.push(P(x, y));
         }
         break;
-      case 'H':
+      case "H":
         for (; i < a.length; i++) {
           x = rel ? x + a[i] : a[i];
           out.push(P(x, y));
         }
         break;
-      case 'V':
+      case "V":
         for (; i < a.length; i++) {
           y = rel ? y + a[i] : a[i];
           out.push(P(x, y));
         }
         break;
-      case 'C':
+      case "C":
         for (; i + 5 < a.length; i += 6)
           cubic(
             rel ? x + a[i] : a[i],
@@ -291,10 +286,10 @@ function flattenPath(d, steps = 16) {
             rel ? y + a[i + 5] : a[i + 5],
           );
         break;
-      case 'S':
+      case "S":
         for (; i + 3 < a.length; i += 4) {
-          const rx = 'CS'.includes(prev.toUpperCase()) ? 2 * x - px : x;
-          const ry = 'CS'.includes(prev.toUpperCase()) ? 2 * y - py : y;
+          const rx = "CS".includes(prev.toUpperCase()) ? 2 * x - px : x;
+          const ry = "CS".includes(prev.toUpperCase()) ? 2 * y - py : y;
           cubic(
             rx,
             ry,
@@ -305,21 +300,27 @@ function flattenPath(d, steps = 16) {
           );
         }
         break;
-      case 'Q':
-      case 'T': {
+      case "Q":
+      case "T": {
         // Quadratics promoted to cubics; Lucide barely uses them, but a badge
         // that silently vanished from the preview would be worse.
-        for (; i + (cmd.toUpperCase() === 'Q' ? 3 : 1) < a.length; i += cmd.toUpperCase() === 'Q' ? 4 : 2) {
-          const qx = cmd.toUpperCase() === 'Q' ? (rel ? x + a[i] : a[i]) : 2 * x - px;
-          const qy = cmd.toUpperCase() === 'Q' ? (rel ? y + a[i + 1] : a[i + 1]) : 2 * y - py;
-          const ex = cmd.toUpperCase() === 'Q' ? (rel ? x + a[i + 2] : a[i + 2]) : rel ? x + a[i] : a[i];
-          const ey =
-            cmd.toUpperCase() === 'Q' ? (rel ? y + a[i + 3] : a[i + 3]) : rel ? y + a[i + 1] : a[i + 1];
-          cubic(x + (2 / 3) * (qx - x), y + (2 / 3) * (qy - y), ex + (2 / 3) * (qx - ex), ey + (2 / 3) * (qy - ey), ex, ey);
+        for (; i + (cmd.toUpperCase() === "Q" ? 3 : 1) < a.length; i += cmd.toUpperCase() === "Q" ? 4 : 2) {
+          const qx = cmd.toUpperCase() === "Q" ? (rel ? x + a[i] : a[i]) : 2 * x - px;
+          const qy = cmd.toUpperCase() === "Q" ? (rel ? y + a[i + 1] : a[i + 1]) : 2 * y - py;
+          const ex = cmd.toUpperCase() === "Q" ? (rel ? x + a[i + 2] : a[i + 2]) : rel ? x + a[i] : a[i];
+          const ey = cmd.toUpperCase() === "Q" ? (rel ? y + a[i + 3] : a[i + 3]) : rel ? y + a[i + 1] : a[i + 1];
+          cubic(
+            x + (2 / 3) * (qx - x),
+            y + (2 / 3) * (qy - y),
+            ex + (2 / 3) * (qx - ex),
+            ey + (2 / 3) * (qy - ey),
+            ex,
+            ey,
+          );
         }
         break;
       }
-      case 'A':
+      case "A":
         for (; i + 6 < a.length; i += 7)
           arc(
             a[i],
@@ -331,7 +332,7 @@ function flattenPath(d, steps = 16) {
             rel ? y + a[i + 6] : a[i + 6],
           );
         break;
-      case 'Z':
+      case "Z":
         x = sx;
         y = sy;
         out.push(P(x, y));
@@ -353,9 +354,9 @@ function badgeLoops(markup) {
   const loops = (markup.match(/d="([^"]+)"/g) || []).map((m) => flattenPath(m.slice(3, -1)));
   for (const c of markup.match(/<circle[^/]*\/>/g) || []) {
     const at = (n) => Number((c.match(new RegExp(n + '="([^"]+)"')) || [])[1]);
-    const cx = at('cx'),
-      cy = at('cy'),
-      r = at('r');
+    const cx = at("cx"),
+      cy = at("cy"),
+      r = at("r");
     loops.push(
       Array.from({ length: 33 }, (_, i) => {
         const a = (i / 32) * Math.PI * 2;
@@ -367,11 +368,11 @@ function badgeLoops(markup) {
 }
 
 // ---- one icon per node type ----
-const MARK_FILL = '#10181d';
+const MARK_FILL = "#10181d";
 // React cyan darkened until it holds up on a white node body the way the
 // fromcubes-db teal does; the bright #61dafb washes out at icon size. All three
 // variants share it — the badge shape carries the difference, not the colour.
-const BADGE_STROKE = '#0f6f8c';
+const BADGE_STROKE = "#0f6f8c";
 const S = 8,
   W = CW * S,
   H = CH * S;
@@ -381,17 +382,15 @@ const [BR, BG, BB] = hex(BADGE_STROKE);
 
 // The shipped path stays the crisp original trace; the cut-out is expressed as
 // a mask, so no edge is ever rasterised and retraced.
-const d = cube
-  .map((l) => 'M' + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z')
-  .join('');
+const d = cube.map((l) => "M" + l.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join("L") + "Z").join("");
 console.log(
-  'mark:',
+  "mark:",
   cube.length,
-  'loops,',
+  "loops,",
   cube.reduce((n, l) => n + l.length, 0),
-  'points,',
+  "points,",
   d.length,
-  'chars',
+  "chars",
 );
 
 const gOpen = (stroke, width) =>
@@ -435,27 +434,17 @@ for (let y = 0; y < H; y++) {
       const [x1, y1] = poly[i],
         [x2, y2] = poly[(i + 1) % poly.length];
       if (y1 === y2) continue;
-      if (sy >= Math.min(y1, y2) && sy < Math.max(y1, y2))
-        xs.push(x1 + ((sy - y1) / (y2 - y1)) * (x2 - x1));
+      if (sy >= Math.min(y1, y2) && sy < Math.max(y1, y2)) xs.push(x1 + ((sy - y1) / (y2 - y1)) * (x2 - x1));
     }
   xs.sort((a, b) => a - b);
   for (let i = 0; i + 1 < xs.length; i += 2)
-    for (
-      let x = Math.max(0, Math.ceil(xs[i] * S - 0.5));
-      x <= Math.min(W - 1, Math.floor(xs[i + 1] * S - 0.5));
-      x++
-    )
+    for (let x = Math.max(0, Math.ceil(xs[i] * S - 0.5)); x <= Math.min(W - 1, Math.floor(xs[i + 1] * S - 0.5)); x++)
       markGrid[y * W + x] = 1;
 }
 
 const ext = (pts, pad = 0) =>
   pts.reduce(
-    (b, [x, y]) => [
-      Math.min(b[0], x - pad),
-      Math.min(b[1], y - pad),
-      Math.max(b[2], x + pad),
-      Math.max(b[3], y + pad),
-    ],
+    (b, [x, y]) => [Math.min(b[0], x - pad), Math.min(b[1], y - pad), Math.max(b[2], x + pad), Math.max(b[3], y + pad)],
     [1e9, 1e9, -1e9, -1e9],
   );
 const markExt = ext(cube.flat());
@@ -468,13 +457,13 @@ for (const variant of VARIANTS) {
   const b = ext(loops.flat(), SW / 2);
   console.log(
     variant.file.padEnd(24),
-    'badge x',
-    b[0].toFixed(1) + '..' + b[2].toFixed(1),
-    ' y',
-    b[1].toFixed(1) + '..' + b[3].toFixed(1),
-    ' free r',
+    "badge x",
+    b[0].toFixed(1) + ".." + b[2].toFixed(1),
+    " y",
+    b[1].toFixed(1) + ".." + b[3].toFixed(1),
+    " free r",
     (CW - Math.max(markExt[2], b[2])).toFixed(1),
-    ' b',
+    " b",
     (CH - Math.max(markExt[3], b[3])).toFixed(1),
   );
 
@@ -488,7 +477,7 @@ for (const variant of VARIANTS) {
        Meta trademark and is deliberately not used. -->
   <mask id="fc-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="${CW}" height="${CH}">
     <rect width="${CW}" height="${CH}" fill="#ffffff"/>
-    ${gOpen('#000000', KNOCK)}
+    ${gOpen("#000000", KNOCK)}
 ${variant.badge}
     </g>
   </mask>
@@ -498,7 +487,7 @@ ${variant.badge}
   </g>
 </svg>
 `;
-  writeFileSync(new URL('../nodes/icons/' + variant.file, import.meta.url), svg);
+  writeFileSync(new URL("../nodes/icons/" + variant.file, import.meta.url), svg);
 
   // ---- preview on the node body and on white ----
   const grid = markGrid.slice();
@@ -506,8 +495,8 @@ ${variant.badge}
     grid[y * W + x] = 0;
   });
   for (const [bg, name] of [
-    [[0xa8, 0xd8, 0xea], 'node'],
-    [[0xff, 0xff, 0xff], 'white'],
+    [[0xa8, 0xd8, 0xea], "node"],
+    [[0xff, 0xff, 0xff], "white"],
   ]) {
     const px = Buffer.alloc(W * H * 4);
     for (let i = 0; i < W * H; i++) {
@@ -531,9 +520,9 @@ ${variant.badge}
       px[o + 2] = BB;
     });
     writeFileSync(
-      new URL(`preview-${variant.file.replace('fromcubes-', '').replace('.svg', '')}-${name}.png`, import.meta.url),
+      new URL(`preview-${variant.file.replace("fromcubes-", "").replace(".svg", "")}-${name}.png`, import.meta.url),
       encodePng(W, H, px),
     );
   }
 }
-console.log('icons + previews written');
+console.log("icons + previews written");

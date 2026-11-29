@@ -54,9 +54,7 @@ test("embeds the user resolved by an async provider", async () => {
     await new Promise((r) => setTimeout(r, 5));
     return { userId: req.headers["x-sso-sub"], groups: ["ops"] };
   };
-  const res = await request(appWith(goodState(), resolveUser))
-    .get(ENDPOINT)
-    .set("x-sso-sub", "s1");
+  const res = await request(appWith(goodState(), resolveUser)).get(ENDPOINT).set("x-sso-sub", "s1");
   expect(res.status).toBe(200);
   expect(embeddedUser(res.text)).toEqual({ userId: "s1", groups: ["ops"] });
 });
@@ -86,17 +84,13 @@ test("degraded (last good) page also uses the provider", async () => {
       customHead: "",
     },
   });
-  const res = await request(appWith(state, async () => ({ userId: "u2", groups: [] }))).get(
-    ENDPOINT,
-  );
+  const res = await request(appWith(state, async () => ({ userId: "u2", groups: [] }))).get(ENDPOINT);
   expect(res.status).toBe(200);
   expect(embeddedUser(res.text)).toEqual({ userId: "u2", groups: [] });
 });
 
 test("empty cssHash renders no stylesheet link (css engine 'none')", async () => {
-  const res = await request(appWith(goodState({ portalAuth: false }), async () => null)).get(
-    ENDPOINT,
-  );
+  const res = await request(appWith(goodState({ portalAuth: false }), async () => null)).get(ENDPOINT);
   expect(res.text).not.toContain("/fromcubes/css/");
 });
 

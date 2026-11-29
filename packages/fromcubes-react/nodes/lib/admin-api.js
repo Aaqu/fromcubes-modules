@@ -9,10 +9,7 @@ const path = require("path");
  * enough: some caches ignore them. The unversioned paths stay for anything
  * that still points at them.
  */
-const ASSET_VERSION = String(require("../../package.json").version).replace(
-  /[^0-9A-Za-z.+-]/g,
-  "",
-);
+const ASSET_VERSION = String(require("../../package.json").version).replace(/[^0-9A-Za-z.+-]/g, "");
 /** Relative to the admin root, as the editor needs it (no leading slash). */
 const ASSET_BASE = "fromcubes-react/" + ASSET_VERSION + "/";
 
@@ -111,34 +108,21 @@ function registerAdminApi(RED, deps) {
 
   RED.httpNode.get("/fromcubes/css/:hash.css", serveCss);
 
-
   RED.httpAdmin.get("/fromcubes-react/registry", permRead, (_req, res) => {
     res.json(registry);
   });
 
-  RED.httpAdmin.post(
-    "/fromcubes-react/registry",
-    permWrite,
-    csrfGuard,
-    rateLimit,
-    (_req, res) => {
-      res.status(410).json({
-        error: "registry writes are deprecated; use fc-portal-component nodes",
-      });
-    },
-  );
+  RED.httpAdmin.post("/fromcubes-react/registry", permWrite, csrfGuard, rateLimit, (_req, res) => {
+    res.status(410).json({
+      error: "registry writes are deprecated; use fc-portal-component nodes",
+    });
+  });
 
-  RED.httpAdmin.delete(
-    "/fromcubes-react/registry/:name",
-    permWrite,
-    csrfGuard,
-    rateLimit,
-    (_req, res) => {
-      res.status(410).json({
-        error: "registry writes are deprecated; use fc-portal-component nodes",
-      });
-    },
-  );
+  RED.httpAdmin.delete("/fromcubes-react/registry/:name", permWrite, csrfGuard, rateLimit, (_req, res) => {
+    res.status(410).json({
+      error: "registry writes are deprecated; use fc-portal-component nodes",
+    });
+  });
 
   RED.httpAdmin.get("/fromcubes-react/utilities", permRead, (_req, res) => {
     const out = {};
@@ -152,29 +136,17 @@ function registerAdminApi(RED, deps) {
     res.json(out);
   });
 
-  RED.httpAdmin.post(
-    "/fromcubes-react/utilities",
-    permWrite,
-    csrfGuard,
-    rateLimit,
-    (_req, res) => {
-      res.status(410).json({
-        error: "utility writes are deprecated; use fc-portal-utility nodes",
-      });
-    },
-  );
+  RED.httpAdmin.post("/fromcubes-react/utilities", permWrite, csrfGuard, rateLimit, (_req, res) => {
+    res.status(410).json({
+      error: "utility writes are deprecated; use fc-portal-utility nodes",
+    });
+  });
 
-  RED.httpAdmin.delete(
-    "/fromcubes-react/utilities/:name",
-    permWrite,
-    csrfGuard,
-    rateLimit,
-    (_req, res) => {
-      res.status(410).json({
-        error: "utility writes are deprecated; use fc-portal-utility nodes",
-      });
-    },
-  );
+  RED.httpAdmin.delete("/fromcubes-react/utilities/:name", permWrite, csrfGuard, rateLimit, (_req, res) => {
+    res.status(410).json({
+      error: "utility writes are deprecated; use fc-portal-utility nodes",
+    });
+  });
 
   if (providers) registerProviderRoutes(RED, deps);
 }
@@ -245,35 +217,28 @@ function registerProviderRoutes(RED, deps) {
     });
   }
 
-  RED.httpAdmin.put(
-    "/fromcubes-react/providers",
-    permWrite,
-    csrfGuard,
-    rateLimit,
-    jsonBody,
-    (req, res) => {
-      const { kind, id } = req.body || {};
-      let changed;
-      try {
-        changed = providers.select(kind, id);
-      } catch (e) {
-        const status = SELECT_STATUS[e.code];
-        if (!status) {
-          RED.log.error("[portal-react] saving provider choice failed: " + e.message);
-          res.status(500).json({ error: "could not save the provider choice" });
-          return;
-        }
-        res.status(status).json({ error: e.message, code: e.code });
+  RED.httpAdmin.put("/fromcubes-react/providers", permWrite, csrfGuard, rateLimit, jsonBody, (req, res) => {
+    const { kind, id } = req.body || {};
+    let changed;
+    try {
+      changed = providers.select(kind, id);
+    } catch (e) {
+      const status = SELECT_STATUS[e.code];
+      if (!status) {
+        RED.log.error("[portal-react] saving provider choice failed: " + e.message);
+        res.status(500).json({ error: "could not save the provider choice" });
         return;
       }
-      if (changed) {
-        const who = (req.user && req.user.username) || "anonymous editor";
-        RED.log.warn(`[portal-react] ${kind} provider set to "${id}" by ${who}`);
-        if (onProviderChange) onProviderChange(kind);
-      }
-      res.json(providers.describe());
-    },
-  );
+      res.status(status).json({ error: e.message, code: e.code });
+      return;
+    }
+    if (changed) {
+      const who = (req.user && req.user.username) || "anonymous editor";
+      RED.log.warn(`[portal-react] ${kind} provider set to "${id}" by ${who}`);
+      if (onProviderChange) onProviderChange(kind);
+    }
+    res.json(providers.describe());
+  });
 }
 
 module.exports = { registerAdminApi, ASSET_BASE };

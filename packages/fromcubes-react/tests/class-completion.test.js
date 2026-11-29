@@ -16,9 +16,33 @@ const fakeData = () =>
     modifiers: [["0", "50"], ["tight"]],
     classModifiers: [0, -1, -1, 1, -1],
     variants: [
-      { name: "hover", values: [], hasDash: true, isArbitrary: false, detail: "@media (hover: hover) { &:hover }", valueDetails: [], failed: false },
-      { name: "group", values: ["hover", "focus"], hasDash: true, isArbitrary: true, detail: null, valueDetails: ["&:is(:where(.group):hover *)", null], failed: false },
-      { name: "@", values: ["md"], hasDash: false, isArbitrary: true, detail: null, valueDetails: ["@container (width >= 28rem)"], failed: false },
+      {
+        name: "hover",
+        values: [],
+        hasDash: true,
+        isArbitrary: false,
+        detail: "@media (hover: hover) { &:hover }",
+        valueDetails: [],
+        failed: false,
+      },
+      {
+        name: "group",
+        values: ["hover", "focus"],
+        hasDash: true,
+        isArbitrary: true,
+        detail: null,
+        valueDetails: ["&:is(:where(.group):hover *)", null],
+        failed: false,
+      },
+      {
+        name: "@",
+        values: ["md"],
+        hasDash: false,
+        isArbitrary: true,
+        detail: null,
+        valueDetails: ["@container (width >= 28rem)"],
+        failed: false,
+      },
       { name: "broken", values: ["x"], hasDash: true, isArbitrary: true, detail: null, valueDetails: [], failed: true },
     ],
     describe: true,
@@ -32,7 +56,7 @@ describe("findClassList — IntelliSense's class attribute lexer", () => {
     ["<div className='a b", "a b"],
     ['<div class="p-', "p-"],
     ['<div className="', ""],
-    ["<div className={`flex ${on ? \"a\" : \"b\"} p-", " p-"],
+    ['<div className={`flex ${on ? "a" : "b"} p-', " p-"],
     ['<div className={cn("a", on && "b', "b"],
     ['<div className={"p-4 m', "p-4 m"],
     ["<div\n  className={`\n    flex\n    bg-", "\n    flex\n    bg-"],
@@ -43,7 +67,7 @@ describe("findClassList — IntelliSense's class attribute lexer", () => {
   });
 
   it.each([
-    ["<div className={on ? \"a\" : x"],
+    ['<div className={on ? "a" : x'],
     ['<div className="a">text'],
     ['<div className="a" title="b'],
     ['el.className = "x'],
@@ -89,7 +113,12 @@ describe("completionsFromClassList", () => {
     const list = await cc.completionsFromClassList(fakeData(), "", invoke);
     const variants = list.items.filter((i) => i.kind === "variant");
     expect(variants.map((i) => i.label)).toEqual(["hover:", "group-[]:", "group-hover:", "@[]:", "@md:", "broken-[]:"]);
-    expect(variants[0]).toMatchObject({ detail: "@media (hover: hover) { &:hover }", insertText: "hover:", retrigger: true, sortText: "-00000000" });
+    expect(variants[0]).toMatchObject({
+      detail: "@media (hover: hover) { &:hover }",
+      insertText: "hover:",
+      retrigger: true,
+      sortText: "-00000000",
+    });
     expect(variants[1]).toMatchObject({ insertText: "group-[${1}]:${0}", snippet: true });
     expect(variants[1].retrigger).toBeUndefined();
     expect(variants[2]).toMatchObject({ detail: "&:is(:where(.group):hover *)", retrigger: true });
@@ -142,7 +171,12 @@ describe("completionsFromClassList", () => {
   });
 
   it("keyword colours are Color items without a swatch", async () => {
-    const data = cc.prepare({ ...fakeData(), classes: ["bg-current", "bg-transparent"], colors: ["currentColor", "transparent"], classModifiers: [-1, -1] });
+    const data = cc.prepare({
+      ...fakeData(),
+      classes: ["bg-current", "bg-transparent"],
+      colors: ["currentColor", "transparent"],
+      classModifiers: [-1, -1],
+    });
     const items = (await cc.completionsFromClassList(data, "", invoke)).items.filter((i) => i.kind !== "variant");
     expect(items).toEqual([
       { label: "bg-current", kind: "color", sortText: "0" },
@@ -170,7 +204,10 @@ describe("completionsFromClassList", () => {
 describe("classListAt — class attributes, and strings already holding classes", () => {
   const data = fakeData();
   it("inside a class attribute", () => {
-    expect(cc.classListAt(data, '<div className="flex p-', '<div className="flex p-')).toEqual({ classList: "flex p-", attribute: true });
+    expect(cc.classListAt(data, '<div className="flex p-', '<div className="flex p-')).toEqual({
+      classList: "flex p-",
+      attribute: true,
+    });
   });
 
   it("a string on the line that holds a known class, variants and modifiers allowed", () => {
@@ -284,7 +321,11 @@ describe("findClassListsInText — every class list in the document", () => {
   });
 
   it("uniqueClassNames: each class once", () => {
-    expect(cc.uniqueClassNames(cc.findClassListsInText('<a className="p-2 p-4"/><b className="p-4 m-1"/>'))).toEqual(["p-2", "p-4", "m-1"]);
+    expect(cc.uniqueClassNames(cc.findClassListsInText('<a className="p-2 p-4"/><b className="p-4 m-1"/>'))).toEqual([
+      "p-2",
+      "p-4",
+      "m-1",
+    ]);
   });
 });
 
@@ -298,7 +339,10 @@ describe("diagnose — cssConflict and suggestCanonicalClasses", () => {
     ["w-[16px]", { rules: [{ properties: ["width"], context: [] }] }],
     ["custom", null],
   ]);
-  const canonical = new Map([["w-[16px]", "w-4"], ["p-2", null]]);
+  const canonical = new Map([
+    ["w-[16px]", "w-4"],
+    ["p-2", null],
+  ]);
   const run = (src) => cc.diagnose(cc.findClassListsInText(src), described, canonical);
 
   it("same properties in the same place: each class flagged, naming the others", () => {
@@ -345,7 +389,12 @@ describe("diagnose — cssConflict and suggestCanonicalClasses", () => {
 
   it("removeRangesFromString and joinWithAnd, as the originals", () => {
     expect(cc.removeRangesFromString("a b c", [{ start: 2, end: 3 }])).toBe("a c");
-    expect(cc.removeRangesFromString("a b c", [{ start: 0, end: 1 }, { start: 4, end: 5 }])).toBe("b");
+    expect(
+      cc.removeRangesFromString("a b c", [
+        { start: 0, end: 1 },
+        { start: 4, end: 5 },
+      ]),
+    ).toBe("b");
     expect(cc.joinWithAnd(["'a'"])).toBe("'a'");
     expect(cc.joinWithAnd(["'a'", "'b'", "'c'"])).toBe("'a', 'b' and 'c'");
   });
@@ -364,9 +413,20 @@ describe("colour squares", () => {
   it("every class with a colour — from the list or the engine — but no keyword or transparent one", () => {
     const src = '<div className="bg-red-500 flex hover:bg-red-500 bg-red-500/50 bg-[#00ff00] bg-current bg-red-500/0">';
     const lists = cc.findClassListsInText(src);
-    expect(cc.classesNeedingColor(data, lists)).toEqual(["hover:bg-red-500", "bg-red-500/50", "bg-[#00ff00]", "bg-current", "bg-red-500/0"]);
+    expect(cc.classesNeedingColor(data, lists)).toEqual([
+      "hover:bg-red-500",
+      "bg-red-500/50",
+      "bg-[#00ff00]",
+      "bg-current",
+      "bg-red-500/0",
+    ]);
     const colors = cc.documentColors(data, lists, described);
-    expect(colors.map((c) => src.slice(c.start, c.end))).toEqual(["bg-red-500", "hover:bg-red-500", "bg-red-500/50", "bg-[#00ff00]"]);
+    expect(colors.map((c) => src.slice(c.start, c.end))).toEqual([
+      "bg-red-500",
+      "hover:bg-red-500",
+      "bg-red-500/50",
+      "bg-[#00ff00]",
+    ]);
     expect(colors[2].color).toEqual({ red: 251 / 255, green: 44 / 255, blue: 54 / 255, alpha: 0.5 });
   });
 
@@ -380,7 +440,11 @@ describe("colour squares", () => {
 
   it("the picker rewrites only arbitrary colours, keeping their short hex", () => {
     const green = { red: 0, green: 1, blue: 0, alpha: 1 };
-    expect(cc.colorPresentations("bg-[#f00]", green)).toEqual(["bg-[#0f0]", "bg-[rgb(0,255,0)]", "bg-[hsl(120,100%,50%)]"]);
+    expect(cc.colorPresentations("bg-[#f00]", green)).toEqual([
+      "bg-[#0f0]",
+      "bg-[rgb(0,255,0)]",
+      "bg-[hsl(120,100%,50%)]",
+    ]);
     expect(cc.colorPresentations("hover:text-[tomato]", green)).toEqual([
       "hover:text-[#00ff00]",
       "hover:text-[rgb(0,255,0)]",

@@ -7,59 +7,43 @@ const { generateCandidates, getDesignSystem } = require("../candidates");
 
 describe("generateCSS — arbitrary-value candidates", () => {
   it("emits CSS for calc() arbitrary value", async () => {
-    const { css } = await generateCSS(
-      'function App(){ return <div className="w-[calc(100%-2rem)]"/>; }',
-    );
+    const { css } = await generateCSS('function App(){ return <div className="w-[calc(100%-2rem)]"/>; }');
     expect(css).toContain("calc(100% - 2rem)");
   });
 
   it("emits CSS for repeat() with comma", async () => {
-    const { css } = await generateCSS(
-      'function App(){ return <div className="grid grid-cols-[repeat(2,1fr)]"/>; }',
-    );
+    const { css } = await generateCSS('function App(){ return <div className="grid grid-cols-[repeat(2,1fr)]"/>; }');
     expect(css.replace(/\s/g, "")).toContain("repeat(2,1fr)");
   });
 
   it("emits !important for trailing-! modifier", async () => {
-    const { css } = await generateCSS(
-      'function App(){ return <div className="mt-0!"/>; }',
-    );
+    const { css } = await generateCSS('function App(){ return <div className="mt-0!"/>; }');
     expect(css).toContain("important");
   });
 
   it("emits container query CSS for @-variant", async () => {
-    const { css } = await generateCSS(
-      'function App(){ return <div className="@md:flex"/>; }',
-    );
+    const { css } = await generateCSS('function App(){ return <div className="@md:flex"/>; }');
     expect(css).toContain("@container");
   });
 
   it("emits font-family for quoted arbitrary value in single-quoted class list", async () => {
-    const { css } = await generateCSS(
-      "function App(){ return <div className=\"font-['Open_Sans']\"/>; }",
-    );
+    const { css } = await generateCSS("function App(){ return <div className=\"font-['Open_Sans']\"/>; }");
     expect(css).toContain("Open Sans");
   });
 
   it("still extracts plain classes outside strings (JSX expression maps)", async () => {
-    const { css } = await generateCSS(
-      "const variants = { primary: `bg-blue-600 hover:bg-blue-500` };",
-    );
+    const { css } = await generateCSS("const variants = { primary: `bg-blue-600 hover:bg-blue-500` };");
     expect(css).toContain("bg-blue-600");
     expect(css).toContain("hover\\:bg-blue-500");
   });
 
   it("does not choke on code-looking junk in strings", async () => {
-    const { css } = await generateCSS(
-      'const s = "send({ action: 1 }) w-full"; ',
-    );
+    const { css } = await generateCSS('const s = "send({ action: 1 }) w-full"; ');
     expect(css).toContain("width: 100%");
   });
 
   it("dynamic template classes still produce no CSS (documented limitation)", async () => {
-    const { css } = await generateCSS(
-      "const cls = `bg-${tone}-500`; // never do this",
-    );
+    const { css } = await generateCSS("const cls = `bg-${tone}-500`; // never do this");
     // bg-${tone}-500 is not a valid utility — nothing should be emitted for it
     expect(css).not.toContain("--tw-bg");
   });
@@ -80,7 +64,15 @@ test("every listed class builds CSS", async () => {
   const css = ds.candidatesToCss(list);
   expect(list.filter((_, i) => !css[i])).toEqual([]);
   // A sample of what the old hand-kept v3 list missed or got wrong.
-  for (const c of ["bg-linear-to-r", "inset-shadow-sm", "text-shadow-lg", "mask-radial-from-50%", "field-sizing-content", "size-4", "shadow-2xs"]) {
+  for (const c of [
+    "bg-linear-to-r",
+    "inset-shadow-sm",
+    "text-shadow-lg",
+    "mask-radial-from-50%",
+    "field-sizing-content",
+    "size-4",
+    "shadow-2xs",
+  ]) {
     expect(list).toContain(c);
   }
   // Offered by the old list, invalid in v4: they build nothing.

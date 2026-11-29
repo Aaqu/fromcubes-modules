@@ -28,8 +28,7 @@ function isHiddenAtRule(node) {
   if (node.name === "@property") return true;
   return (
     node.name === "@supports" &&
-    (node.params === "(-moz-orient: inline)" ||
-      node.params === "(background-image: linear-gradient(in lab, red, red))")
+    (node.params === "(-moz-orient: inline)" || node.params === "(background-image: linear-gradient(in lab, red, red))")
   );
 }
 
@@ -473,7 +472,14 @@ function maybeFindColors(input) {
           end = j;
         } else if (inner === 0x28) {
           break; // start of a function
-        } else if (inner === 0x2c || inner === 0x20 || inner === 0x0a || inner === 0x09 || inner === 0x0d || inner === 0x29) {
+        } else if (
+          inner === 0x2c ||
+          inner === 0x20 ||
+          inner === 0x0a ||
+          inner === 0x09 ||
+          inner === 0x0d ||
+          inner === 0x29
+        ) {
           break;
         } else {
           end = i;
@@ -803,7 +809,9 @@ function stringifyRoot(ds, nodes) {
   function print(node, depth) {
     const pad = "  ".repeat(depth);
     if (node.kind === "declaration") {
-      lines.push(`${pad}${node.property}: ${annotateValue(node.value ?? "", ds)}${node.important ? " !important" : ""};`);
+      lines.push(
+        `${pad}${node.property}: ${annotateValue(node.value ?? "", ds)}${node.important ? " !important" : ""};`,
+      );
     } else if (node.kind === "rule") {
       lines.push(`${pad}${node.selector} {`);
       for (const child of node.nodes) print(child, depth + 1);

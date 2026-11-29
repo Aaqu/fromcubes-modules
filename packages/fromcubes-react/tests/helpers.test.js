@@ -140,36 +140,25 @@ describe("quickCheckSyntax", () => {
 
 describe("findMissingComponentRefs", () => {
   it("returns empty when name is in registry", () => {
-    expect(
-      findMissingComponentRefs("function App(){return <Header/>}", new Set(["Header"])),
-    ).toEqual(new Set());
+    expect(findMissingComponentRefs("function App(){return <Header/>}", new Set(["Header"]))).toEqual(new Set());
   });
 
   it("flags name not in registry and not defined locally", () => {
-    expect(
-      findMissingComponentRefs(
-        'function App(){return <Header title="x"/>}',
-        new Set(),
-      ),
-    ).toEqual(new Set(["Header"]));
+    expect(findMissingComponentRefs('function App(){return <Header title="x"/>}', new Set())).toEqual(
+      new Set(["Header"]),
+    );
   });
 
   it("does not flag locally-defined function component", () => {
     expect(
-      findMissingComponentRefs(
-        "function Header(){return null} function App(){return <Header/>}",
-        new Set(),
-      ),
+      findMissingComponentRefs("function Header(){return null} function App(){return <Header/>}", new Set()),
     ).toEqual(new Set());
   });
 
   it("does not flag locally-defined const component", () => {
-    expect(
-      findMissingComponentRefs(
-        "const Header = () => null; function App(){return <Header/>}",
-        new Set(),
-      ),
-    ).toEqual(new Set());
+    expect(findMissingComponentRefs("const Header = () => null; function App(){return <Header/>}", new Set())).toEqual(
+      new Set(),
+    );
   });
 
   it("does not flag named import", () => {
@@ -182,58 +171,36 @@ describe("findMissingComponentRefs", () => {
   });
 
   it("does not flag default import", () => {
-    expect(
-      findMissingComponentRefs(
-        'import Canvas from "x"; function App(){return <Canvas/>}',
-        new Set(),
-      ),
-    ).toEqual(new Set());
+    expect(findMissingComponentRefs('import Canvas from "x"; function App(){return <Canvas/>}', new Set())).toEqual(
+      new Set(),
+    );
   });
 
   it("does not flag React built-ins (Fragment / Suspense)", () => {
-    expect(
-      findMissingComponentRefs(
-        "function App(){return <Fragment><Suspense/></Fragment>}",
-        new Set(),
-      ),
-    ).toEqual(new Set());
+    expect(findMissingComponentRefs("function App(){return <Fragment><Suspense/></Fragment>}", new Set())).toEqual(
+      new Set(),
+    );
   });
 
   it("collects multiple missing names", () => {
-    expect(
-      findMissingComponentRefs(
-        "function App(){return <div><Header/><Stat/></div>}",
-        new Set(),
-      ),
-    ).toEqual(new Set(["Header", "Stat"]));
+    expect(findMissingComponentRefs("function App(){return <div><Header/><Stat/></div>}", new Set())).toEqual(
+      new Set(["Header", "Stat"]),
+    );
   });
 
   it("ignores lower-case HTML tags", () => {
-    expect(
-      findMissingComponentRefs(
-        "function App(){return <div><span/><p>x</p></div>}",
-        new Set(),
-      ),
-    ).toEqual(new Set());
+    expect(findMissingComponentRefs("function App(){return <div><span/><p>x</p></div>}", new Set())).toEqual(new Set());
   });
 
   it("mixes registry hits and misses", () => {
-    expect(
-      findMissingComponentRefs(
-        "function App(){return <Page><Header/></Page>}",
-        new Set(["Page"]),
-      ),
-    ).toEqual(new Set(["Header"]));
+    expect(findMissingComponentRefs("function App(){return <Page><Header/></Page>}", new Set(["Page"]))).toEqual(
+      new Set(["Header"]),
+    );
   });
 
   it("treats utility symbols (passed via knownNames) as satisfied", () => {
     // A utility node may declare a top-level component; pass its symbol set in.
-    expect(
-      findMissingComponentRefs(
-        "function App(){return <Widget/>}",
-        new Set(["Widget"]),
-      ),
-    ).toEqual(new Set());
+    expect(findMissingComponentRefs("function App(){return <Widget/>}", new Set(["Widget"]))).toEqual(new Set());
   });
 
   it("handles empty / non-string input safely", () => {
@@ -244,10 +211,7 @@ describe("findMissingComponentRefs", () => {
 
   it("does not flag self-closing tags whose name is also defined", () => {
     expect(
-      findMissingComponentRefs(
-        "class Header extends React.Component{} function App(){return <Header/>}",
-        new Set(),
-      ),
+      findMissingComponentRefs("class Header extends React.Component{} function App(){return <Header/>}", new Set()),
     ).toEqual(new Set());
   });
 
@@ -279,40 +243,22 @@ describe("findMissingComponentRefs", () => {
   });
 
   it("does not flag a tag used only in a // line comment", () => {
-    const code = [
-      "function App(){",
-      "  // <Gauge value={1}/>",
-      "  return <div/>;",
-      "}",
-    ].join("\n");
+    const code = ["function App(){", "  // <Gauge value={1}/>", "  return <div/>;", "}"].join("\n");
     expect(findMissingComponentRefs(code, new Set())).toEqual(new Set());
   });
 
   it("still flags a live tag when another usage is commented out", () => {
-    const code = [
-      "function App(){",
-      "  // <Gauge value={1}/>",
-      "  return <Gauge value={2}/>;",
-      "}",
-    ].join("\n");
-    expect(findMissingComponentRefs(code, new Set())).toEqual(
-      new Set(["Gauge"]),
-    );
+    const code = ["function App(){", "  // <Gauge value={1}/>", "  return <Gauge value={2}/>;", "}"].join("\n");
+    expect(findMissingComponentRefs(code, new Set())).toEqual(new Set(["Gauge"]));
   });
 
   it("flags a tag whose only definition is commented out", () => {
-    const code = [
-      "// const Gauge = () => null;",
-      "function App(){ return <Gauge/>; }",
-    ].join("\n");
-    expect(findMissingComponentRefs(code, new Set())).toEqual(
-      new Set(["Gauge"]),
-    );
+    const code = ["// const Gauge = () => null;", "function App(){ return <Gauge/>; }"].join("\n");
+    expect(findMissingComponentRefs(code, new Set())).toEqual(new Set(["Gauge"]));
   });
 
   it("does not treat a tag inside a string as a usage", () => {
-    const code =
-      'function App(){ const s = "see <Gauge/> docs at https://x"; return <div>{s}</div>; }';
+    const code = 'function App(){ const s = "see <Gauge/> docs at https://x"; return <div>{s}</div>; }';
     // The scan blanks string interiors, so <Gauge/> inside the string is not
     // a JSX usage.
     expect(findMissingComponentRefs(code, new Set())).toEqual(new Set());
@@ -321,14 +267,8 @@ describe("findMissingComponentRefs", () => {
   it("treats // <Tag/> inside JSX children as a live usage", () => {
     // Inside JSX children `//` is text, not a comment — esbuild renders the
     // tag, so the preflight must demand its definition.
-    const code = [
-      "function App(){ return (<div>",
-      "  // <Gauge/>",
-      "</div>); }",
-    ].join("\n");
-    expect(findMissingComponentRefs(code, new Set())).toEqual(
-      new Set(["Gauge"]),
-    );
+    const code = ["function App(){ return (<div>", "  // <Gauge/>", "</div>); }"].join("\n");
+    expect(findMissingComponentRefs(code, new Set())).toEqual(new Set(["Gauge"]));
   });
 });
 
@@ -446,28 +386,19 @@ describe("stripComments", () => {
 
 describe("extractImports", () => {
   it("hoists a live import and removes it from clean code", () => {
-    const { imports, clean } = extractImports(
-      "import * as d3 from 'd3';\nfunction App(){ return <div/>; }",
-    );
+    const { imports, clean } = extractImports("import * as d3 from 'd3';\nfunction App(){ return <div/>; }");
     expect(imports).toEqual(["import * as d3 from 'd3';"]);
     expect(clean).toBe("function App(){ return <div/>; }");
   });
 
   it("does not hoist an import inside a // line comment", () => {
-    const { imports, clean } = extractImports(
-      "// import * as d3 from 'd3';\nfunction App(){ return <div/>; }",
-    );
+    const { imports, clean } = extractImports("// import * as d3 from 'd3';\nfunction App(){ return <div/>; }");
     expect(imports).toEqual([]);
     expect(clean).toContain("// import * as d3 from 'd3';");
   });
 
   it("does not hoist an import inside a /* */ block comment", () => {
-    const code = [
-      "/*",
-      "import Chart from 'chart.js/auto';",
-      "*/",
-      "function App(){ return <div/>; }",
-    ].join("\n");
+    const code = ["/*", "import Chart from 'chart.js/auto';", "*/", "function App(){ return <div/>; }"].join("\n");
     const { imports, clean } = extractImports(code);
     expect(imports).toEqual([]);
     expect(clean).toContain("import Chart from 'chart.js/auto';");
@@ -484,9 +415,7 @@ describe("extractImports", () => {
     const { imports, clean } = extractImports(code);
     expect(imports).toEqual(["import Chart from 'chart.js/auto';"]);
     expect(clean).toContain("// import Chart from 'chart.js/auto';");
-    expect(clean.indexOf("import Chart")).toBe(
-      clean.lastIndexOf("import Chart"),
-    );
+    expect(clean.indexOf("import Chart")).toBe(clean.lastIndexOf("import Chart"));
   });
 
   it("extracts multiple imports in source order", () => {
@@ -543,13 +472,7 @@ describe("checkAppCode", () => {
   });
 
   it("return inside a nested block-commented region does not count", () => {
-    const code = [
-      "function App(){",
-      "  /*",
-      "  if (x) return <div/>;",
-      "  */",
-      "}",
-    ].join("\n");
+    const code = ["function App(){", "  /*", "  if (x) return <div/>;", "  */", "}"].join("\n");
     expect(checkAppCode(code)).toEqual({ hasApp: true, missingReturn: true });
   });
 });
@@ -567,9 +490,7 @@ describe("serveableHash", () => {
   });
 
   it("returns '' for a hard build error with no fallback", () => {
-    expect(
-      serveableHash({ compiled: { error: "boom", js: null }, contentHash: "" }),
-    ).toBe("");
+    expect(serveableHash({ compiled: { error: "boom", js: null }, contentHash: "" })).toBe("");
   });
 
   it("returns the lastGood hash in degraded mode (build error + fallback)", () => {
@@ -583,9 +504,7 @@ describe("serveableHash", () => {
   });
 
   it("returns contentHash for a real serveable build", () => {
-    expect(
-      serveableHash({ compiled: { error: null, js: "/*bundle*/" }, contentHash: "live42" }),
-    ).toBe("live42");
+    expect(serveableHash({ compiled: { error: null, js: "/*bundle*/" }, contentHash: "live42" })).toBe("live42");
   });
 
   it("returns '' for a building placeholder (no compiled yet)", () => {
@@ -611,9 +530,7 @@ describe("hasFreshBuild", () => {
   });
 
   it("returns false for a build error (degraded or hard)", () => {
-    expect(
-      hasFreshBuild({ compiled: { error: "boom", js: null } }),
-    ).toBe(false);
+    expect(hasFreshBuild({ compiled: { error: "boom", js: null } })).toBe(false);
     expect(
       hasFreshBuild({
         compiled: { error: "boom", js: null },
@@ -623,9 +540,7 @@ describe("hasFreshBuild", () => {
   });
 
   it("returns true for a real serveable build", () => {
-    expect(
-      hasFreshBuild({ compiled: { error: null, js: "/*bundle*/" }, contentHash: "live42" }),
-    ).toBe(true);
+    expect(hasFreshBuild({ compiled: { error: null, js: "/*bundle*/" }, contentHash: "live42" })).toBe(true);
   });
 });
 
@@ -655,9 +570,7 @@ describe("identifierRe", () => {
 
 describe("extractUtilitySymbols", () => {
   it("extracts function/const/let/var/class names", () => {
-    const syms = extractUtilitySymbols(
-      "function go() {}\nconst A = 1;\nlet b = 2;\nvar c = 3;\nclass Foo {}",
-    );
+    const syms = extractUtilitySymbols("function go() {}\nconst A = 1;\nlet b = 2;\nvar c = 3;\nclass Foo {}");
     expect([...syms].sort()).toEqual(["A", "Foo", "b", "c", "go"]);
   });
 
@@ -667,16 +580,12 @@ describe("extractUtilitySymbols", () => {
   });
 
   it("ignores commas inside initializer expressions and strings", () => {
-    const syms = extractUtilitySymbols(
-      'const a = f(1, 2), b = [3, 4], c = { x: 1, y: 2 }, d = "p,q";',
-    );
+    const syms = extractUtilitySymbols('const a = f(1, 2), b = [3, 4], c = { x: 1, y: 2 }, d = "p,q";');
     expect([...syms].sort()).toEqual(["a", "b", "c", "d"]);
   });
 
   it("does not leak arrow params or function-inner declarations", () => {
-    const syms = extractUtilitySymbols(
-      "const fn = (p, q) => p + q;\nfunction go() { const inner = 1, hidden = 2; }",
-    );
+    const syms = extractUtilitySymbols("const fn = (p, q) => p + q;\nfunction go() { const inner = 1, hidden = 2; }");
     expect([...syms].sort()).toEqual(["fn", "go"]);
   });
 
@@ -699,10 +608,7 @@ describe("shouldSkipInstall", () => {
   function installFake(module, version) {
     const modDir = path.join(dir, "node_modules", module);
     fs.mkdirSync(modDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(modDir, "package.json"),
-      JSON.stringify({ name: module, version }),
-    );
+    fs.writeFileSync(path.join(modDir, "package.json"), JSON.stringify({ name: module, version }));
   }
 
   it("skips a plain re-install of an already-present module", () => {
@@ -728,27 +634,18 @@ describe("shouldSkipInstall", () => {
 
   it("proceeds when a different explicit version is requested", () => {
     installFake("chart.js", "4.4.0");
-    expect(
-      shouldSkipInstall({ dir, module: "chart.js", version: "4.5.0" }),
-    ).toBe(false);
+    expect(shouldSkipInstall({ dir, module: "chart.js", version: "4.5.0" })).toBe(false);
   });
 
   it("skips when the requested version matches the installed one", () => {
     installFake("chart.js", "4.4.0");
-    expect(
-      shouldSkipInstall({ dir, module: "chart.js", version: "4.4.0" }),
-    ).toBe(true);
+    expect(shouldSkipInstall({ dir, module: "chart.js", version: "4.4.0" })).toBe(true);
   });
 
   it("proceeds when a version is requested but package.json is unreadable", () => {
     installFake("chart.js", "4.4.0");
-    fs.writeFileSync(
-      path.join(dir, "node_modules", "chart.js", "package.json"),
-      "{ not json",
-    );
-    expect(
-      shouldSkipInstall({ dir, module: "chart.js", version: "4.4.0" }),
-    ).toBe(false);
+    fs.writeFileSync(path.join(dir, "node_modules", "chart.js", "package.json"), "{ not json");
+    expect(shouldSkipInstall({ dir, module: "chart.js", version: "4.4.0" })).toBe(false);
   });
 
   it("resolves scoped module names to their nested directory", () => {
@@ -803,7 +700,11 @@ describe("removeRoute", () => {
 
 describe("bundledPackageDirs", () => {
   const cwd = path.join(path.sep, "srv", "app");
-  const abs = (...p) => path.join(path.sep, ...p).split(path.sep).join("/");
+  const abs = (...p) =>
+    path
+      .join(path.sep, ...p)
+      .split(path.sep)
+      .join("/");
 
   it("maps every input to its package directory, scoped names included", () => {
     const metafile = {

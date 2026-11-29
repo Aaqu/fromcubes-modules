@@ -10,8 +10,7 @@ function fakeRED(plugins = [], legacy = []) {
   const errors = [];
   return {
     plugins: {
-      getByType: (type) =>
-        type === "fromcubes-hooks" ? plugins : type === "fromcubes-portal-react" ? legacy : [],
+      getByType: (type) => (type === "fromcubes-hooks" ? plugins : type === "fromcubes-portal-react" ? legacy : []),
     },
     log: {
       error: (m) => errors.push(m),
@@ -64,12 +63,7 @@ describe("hooks.allow", () => {
   });
 
   it("ignores plugins that do not expose the requested hook", () => {
-    const hooks = makeHooks(
-      fakeRED([
-        { id: "a", hooks: { otherHook: () => false } },
-        { id: "b" },
-      ]),
-    );
+    const hooks = makeHooks(fakeRED([{ id: "a", hooks: { otherHook: () => false } }, { id: "b" }]));
     expect(hooks.allow("onCanSendTo", {}, {})).toBe(true);
   });
 
@@ -154,9 +148,7 @@ describe("hooks.transform", () => {
 
 describe("hooks.hasHook", () => {
   it("reports whether any plugin implements a hook", () => {
-    const hooks = makeHooks(
-      fakeRED([{ id: "a", hooks: { onInbound: () => {} } }]),
-    );
+    const hooks = makeHooks(fakeRED([{ id: "a", hooks: { onInbound: () => {} } }]));
     expect(hooks.hasHook("onInbound")).toBe(true);
     expect(hooks.hasHook("onCanSendTo")).toBe(false);
   });

@@ -108,12 +108,7 @@ module.exports = function (RED) {
   const nodeRoot = (RED.settings.httpNodeRoot || "/").replace(/\/$/, "");
 
   // ── Admin gates: permission, CSRF, rate limit (lib/admin-security.js) ──
-  const {
-    permRead: PERM_READ,
-    permWrite: PERM_WRITE,
-    csrfGuard,
-    rateLimit,
-  } = createAdminSecurity(RED);
+  const { permRead: PERM_READ, permWrite: PERM_WRITE, csrfGuard, rateLimit } = createAdminSecurity(RED);
 
   // ── Status text helper ───────────────────────────────────────
   // Node-RED appearance docs recommend status text "around 20 characters".
@@ -235,13 +230,8 @@ module.exports = function (RED) {
   }
   const portalSig = RED.settings.portalReactSig;
 
-  const {
-    createWsHeartbeat,
-  } = require("./lib/ws-heartbeat");
-  const {
-    registerPingedServer,
-    unregisterPingedServer,
-  } = createWsHeartbeat(RED);
+  const { createWsHeartbeat } = require("./lib/ws-heartbeat");
+  const { registerPingedServer, unregisterPingedServer } = createWsHeartbeat(RED);
 
   // Debounced selective rebuild: coalesces multiple component changes into one pass.
   // Yields event loop between builds so HTTP server stays responsive.
@@ -266,7 +256,10 @@ module.exports = function (RED) {
     if (!_startupPhase) return;
     _startupPhase = false;
     if (_dirtyPortals.size > 0 || _dirtyComps.size > 0) {
-      if (_rebuildTimer) { clearTimeout(_rebuildTimer); _rebuildTimer = null; }
+      if (_rebuildTimer) {
+        clearTimeout(_rebuildTimer);
+        _rebuildTimer = null;
+      }
       _flushRebuild();
     }
   }
@@ -279,7 +272,9 @@ module.exports = function (RED) {
     if (RED.events && typeof RED.events.once === "function") {
       RED.events.once("flows:started", _endStartupPhase);
     }
-  } catch (e) { RED.log.trace("[portal-react] events.once: " + e.message); }
+  } catch (e) {
+    RED.log.trace("[portal-react] events.once: " + e.message);
+  }
   // Failsafe: if flows:started never arrives (module loaded mid-run, test harness, etc.)
   setTimeout(_endStartupPhase, 2000).unref?.();
 
@@ -366,7 +361,11 @@ module.exports = function (RED) {
      */
     async function next() {
       if (i >= fns.length) return;
-      try { await fns[i](); } catch (e) { RED.log.error("[portal-react] rebuild failed: " + e.message); }
+      try {
+        await fns[i]();
+      } catch (e) {
+        RED.log.error("[portal-react] rebuild failed: " + e.message);
+      }
       i++;
       if (i < fns.length) setImmediate(next);
     }
@@ -420,7 +419,11 @@ module.exports = function (RED) {
   function onProviderChange(kind) {
     if (kind === "identity") {
       for (const reset of Object.values(sessionResetters)) {
-        try { reset(); } catch (e) { RED.log.warn("[portal-react] session reset: " + e.message); }
+        try {
+          reset();
+        } catch (e) {
+          RED.log.warn("[portal-react] session reset: " + e.message);
+        }
       }
     } else if (kind === "css") {
       for (const nodeId of Object.keys(rebuildCallbacks)) scheduleRebuildSelf(nodeId);
@@ -428,10 +431,7 @@ module.exports = function (RED) {
   }
   const { buildPage, buildErrorPage, NR_HOOKS_SRC } = require("./lib/page-builder");
   const { createPortalPageHandler } = require("./lib/portal-page-route");
-  const {
-    extractUtilitySymbols,
-    registerRegistryNodes,
-  } = require("./lib/registry-nodes");
+  const { extractUtilitySymbols, registerRegistryNodes } = require("./lib/registry-nodes");
   const hooks = require("./lib/hooks")(RED);
   const router = require("./lib/router");
 
@@ -479,9 +479,7 @@ module.exports = function (RED) {
     // Config
     const subPathResult = validateSubPath(config.subPath);
     const legacyEndpoint =
-      typeof config.endpoint === "string" && config.endpoint.trim().length > 0
-        ? config.endpoint.trim()
-        : null;
+      typeof config.endpoint === "string" && config.endpoint.trim().length > 0 ? config.endpoint.trim() : null;
 
     if (!subPathResult.ok) {
       // No valid subPath. If there's a legacy endpoint, hard-fail with a
@@ -515,9 +513,7 @@ module.exports = function (RED) {
     // ── Duplicate endpoint check ──
     const existingOwner = endpointOwners[endpoint];
     if (existingOwner && existingOwner !== nodeId) {
-      node.error(
-        `Endpoint "${endpoint}" is already used by another portal node`,
-      );
+      node.error(`Endpoint "${endpoint}" is already used by another portal node`);
       node.status({
         fill: "red",
         shape: "ring",
@@ -665,7 +661,11 @@ module.exports = function (RED) {
         pageState[endpoint] = { building: true, wsPath, pageTitle };
         updateStatus();
         clients.forEach((ws) => {
-          try { if (ws.readyState === 1) ws.send(JSON.stringify({ type: "building" })); } catch (e) { RED.log.trace("[portal-react] ws send building: " + e.message); }
+          try {
+            if (ws.readyState === 1) ws.send(JSON.stringify({ type: "building" }));
+          } catch (e) {
+            RED.log.trace("[portal-react] ws send building: " + e.message);
+          }
         });
 
         // Selective injection: only include components referenced in user code (+ transitive deps)
@@ -712,9 +712,7 @@ module.exports = function (RED) {
         for (const [n, u] of allUtilEntries) {
           utilSymbols.set(n, extractUtilitySymbols(u.code || ""));
         }
-        const includedLibraryCode = [...needed]
-          .map((n) => registry[n]?.code || "")
-          .join("\n");
+        const includedLibraryCode = [...needed].map((n) => registry[n]?.code || "").join("\n");
         // identifierRe escapes regex metacharacters and handles `$`-edged
         // names — symbols come from user code, so both matter here.
         const referencesAnySymbol = (text, syms) => {
@@ -757,9 +755,7 @@ module.exports = function (RED) {
         // (A→B→C without a direct A→C reference), so a real topo sort is
         // required. Cycles (mutual references) fall back to registry
         // insertion order for the remainder.
-        const neededNames = allEntries
-          .filter(([n]) => needed.has(n))
-          .map(([n]) => n);
+        const neededNames = allEntries.filter(([n]) => needed.has(n)).map(([n]) => n);
         const indegree = new Map(neededNames.map((n) => [n, 0]));
         const dependents = new Map(neededNames.map((n) => [n, []]));
         for (const a of neededNames) {
@@ -787,16 +783,13 @@ module.exports = function (RED) {
         }
         const libraryJsx = ordered
           .map(
-            (name) =>
-              `// Library: ${name}\nconst ${name} = (() => {\n${registry[name].code}\nreturn ${name};\n})();`,
+            (name) => `// Library: ${name}\nconst ${name} = (() => {\n${registry[name].code}\nreturn ${name};\n})();`,
           )
           .join("\n\n");
 
         // Build utility block — raw top-level concat of needed utility codes.
         // No IIFE wrapper: a single utility node may declare many symbols.
-        const utilityJsx = [...neededUtils]
-          .map((n) => `// Utility: ${n}\n${utilities[n].code}`)
-          .join("\n\n");
+        const utilityJsx = [...neededUtils].map((n) => `// Utility: ${n}\n${utilities[n].code}`).join("\n\n");
 
         // Extract import statements from library/utility/user code so they
         // appear at top level. Comment-aware: an import inside a `//` or
@@ -850,10 +843,7 @@ module.exports = function (RED) {
           const m = imp.match(starRe);
           if (!m) continue;
           const [, localName, modulePath] = m;
-          const propRe = new RegExp(
-            `\\b${localName}\\s*\\??\\s*\\.\\s*(\\w+)`,
-            "g",
-          );
+          const propRe = new RegExp(`\\b${localName}\\s*\\??\\s*\\.\\s*(\\w+)`, "g");
           const props = new Set();
           let pm;
           while ((pm = propRe.exec(allCode)) !== null) props.add(pm[1]);
@@ -931,8 +921,7 @@ module.exports = function (RED) {
         // ── Check: App definition + missing return ──
         // Comment-aware: `// function App()` is not a definition and a
         // commented `// return …` inside App does not count as a return.
-        const { hasApp: hasAppDefinition, missingReturn } =
-          checkAppCode(cleanCompCode);
+        const { hasApp: hasAppDefinition, missingReturn } = checkAppCode(cleanCompCode);
 
         // ── Resolve compiled (success or unified error) ──
         let compiled;
@@ -950,14 +939,9 @@ module.exports = function (RED) {
           };
           errorKind = "missing-component";
           // Re-use errorSource for status/text — first missing name + count tail.
-          errorSource = plural
-            ? `${missingComps[0]} +${missingComps.length - 1}`
-            : missingComps[0];
+          errorSource = plural ? `${missingComps[0]} +${missingComps.length - 1}` : missingComps[0];
         } else if (errorSource) {
-          const srcErr =
-            errorSourceKind === "utility"
-              ? utilities[errorSource].error
-              : registry[errorSource].error;
+          const srcErr = errorSourceKind === "utility" ? utilities[errorSource].error : registry[errorSource].error;
           const label = errorSourceKind === "utility" ? "Utility" : "Component";
           compiled = {
             js: null,
@@ -1000,14 +984,14 @@ module.exports = function (RED) {
             (errorKind === "missing-component"
               ? "Missing component(s) in JSX: "
               : errorKind === "component"
-              ? `Component "${errorSource}" syntax error: `
-              : errorKind === "utility"
-              ? `Utility "${errorSource}" syntax error: `
-              : errorKind === "missing-app"
-              ? "App component is required: "
-              : errorKind === "missing-return"
-              ? "App component has no return statement: "
-              : "JSX transpile error: ") + compiled.error,
+                ? `Component "${errorSource}" syntax error: `
+                : errorKind === "utility"
+                  ? `Utility "${errorSource}" syntax error: `
+                  : errorKind === "missing-app"
+                    ? "App component is required: "
+                    : errorKind === "missing-return"
+                      ? "App component has no return statement: "
+                      : "JSX transpile error: ") + compiled.error,
           );
           // Status + WS frames handled below (lastGood-aware).
         } else {
@@ -1017,21 +1001,15 @@ module.exports = function (RED) {
             const sizes = output
               ? Object.entries(output.inputs)
                   .map(([name, info]) => ({
-                    name: name
-                      .replace(/^.*node_modules\//, "")
-                      .replace(/\.(js|mjs|cjs|ts|tsx)$/, ""),
+                    name: name.replace(/^.*node_modules\//, "").replace(/\.(js|mjs|cjs|ts|tsx)$/, ""),
                     bytes: info.bytesInOutput,
                   }))
                   .sort((a, b) => b.bytes - a.bytes)
                   .slice(0, 5)
               : [];
             const totalKB = Math.round(compiled.js.length / 1024);
-            const top = sizes
-              .map((s) => `${s.name} ${Math.round(s.bytes / 1024)}`)
-              .join(" · ");
-            node.log(
-              `[${node.id}] ${cacheHit ? "cached" : "built"} ${totalKB}KB · ${top}`,
-            );
+            const top = sizes.map((s) => `${s.name} ${Math.round(s.bytes / 1024)}`).join(" · ");
+            node.log(`[${node.id}] ${cacheHit ? "cached" : "built"} ${totalKB}KB · ${top}`);
           }
         }
 
@@ -1060,16 +1038,16 @@ module.exports = function (RED) {
               // a hash pointing at empty CSS would only 404.
               .then((r) => (r.css ? r : { css: "", cssHash: "" }))
               .catch((err) => {
-              // CSS generation failed (engine error, unknown engine, etc.).
-              // Surface as warn + flag pageState so updateStatus() shows a
-              // yellow ring "css-fail" — the portal page still loads (empty
-              // CSS), just unstyled. Cleared on the next successful build.
-              node.warn(`CSS generation failed (${cssEngine}): ${err.message}`);
-              const st = pageState[endpoint];
-              if (st) st.cssError = true;
-              updateStatus();
-              return { css: "", cssHash: "" };
-            })
+                // CSS generation failed (engine error, unknown engine, etc.).
+                // Surface as warn + flag pageState so updateStatus() shows a
+                // yellow ring "css-fail" — the portal page still loads (empty
+                // CSS), just unstyled. Cleared on the next successful build.
+                node.warn(`CSS generation failed (${cssEngine}): ${err.message}`);
+                const st = pageState[endpoint];
+                if (st) st.cssError = true;
+                updateStatus();
+                return { css: "", cssHash: "" };
+              })
           : Promise.resolve({ css: "", cssHash: "" });
 
         lastJsxHash = jsxHash;
@@ -1115,7 +1093,11 @@ module.exports = function (RED) {
             ? JSON.stringify({ type: "error", message: compiled.error, degraded: true })
             : JSON.stringify({ type: "error", message: compiled.error });
           clients.forEach((ws) => {
-            try { if (ws.readyState === 1) ws.send(frame); } catch (e) { RED.log.trace("[portal-react] ws send error: " + e.message); }
+            try {
+              if (ws.readyState === 1) ws.send(frame);
+            } catch (e) {
+              RED.log.trace("[portal-react] ws send error: " + e.message);
+            }
           });
         }
 
@@ -1123,7 +1105,11 @@ module.exports = function (RED) {
         if (!compiled.error && contentHash) {
           const versionFrame = JSON.stringify({ type: "version", hash: contentHash });
           clients.forEach((ws) => {
-            try { if (ws.readyState === 1) ws.send(versionFrame); } catch (e) { RED.log.trace("[portal-react] ws send version: " + e.message); }
+            try {
+              if (ws.readyState === 1) ws.send(versionFrame);
+            } catch (e) {
+              RED.log.trace("[portal-react] ws send version: " + e.message);
+            }
           });
         }
 
@@ -1185,7 +1171,11 @@ module.exports = function (RED) {
           degraded: !!prev?.lastGood,
         });
         clients.forEach((ws) => {
-          try { if (ws.readyState === 1) ws.send(frame); } catch (err) { RED.log.trace("[portal-react] ws send rebuild err: " + err.message); }
+          try {
+            if (ws.readyState === 1) ws.send(frame);
+          } catch (err) {
+            RED.log.trace("[portal-react] ws send rebuild err: " + err.message);
+          }
         });
       }
     }
@@ -1200,14 +1190,7 @@ module.exports = function (RED) {
     // reconstructs every node even when unchanged — without this check every portal
     // would rebuild on every Full deploy.
     const sig = hash(
-      [
-        componentCode,
-        JSON.stringify(libs),
-        pageTitle,
-        customHead,
-        String(portalAuth),
-        String(showWsStatus),
-      ].join("\0"),
+      [componentCode, JSON.stringify(libs), pageTitle, customHead, String(portalAuth), String(showWsStatus)].join("\0"),
     );
     const prevSig = portalSig[nodeId];
     const existing = pageState[endpoint];
@@ -1263,8 +1246,7 @@ module.exports = function (RED) {
           if (isClosing) return;
           let pathname;
           try {
-            pathname = new URL(request.url, `http://${request.headers.host}`)
-              .pathname;
+            pathname = new URL(request.url, `http://${request.headers.host}`).pathname;
           } catch {
             pathname = request.url;
           }
@@ -1272,19 +1254,25 @@ module.exports = function (RED) {
             // Plugin hook: plugins may reject the connection before upgrade.
             // Default (no plugins) = allowed, matches dashboard behavior.
             if (!hooks.allow("onIsValidConnection", request)) {
-              try { socket.destroy(); } catch (e) { RED.log.trace("[portal-react] socket destroy: " + e.message); }
+              try {
+                socket.destroy();
+              } catch (e) {
+                RED.log.trace("[portal-react] socket destroy: " + e.message);
+              }
               return;
             }
             // Identity is settled BEFORE the upgrade completes: a provider
             // may be async (token verification), and a socket that is open
             // before its user is known could receive auth-cast traffic as
             // anonymous, or the reverse.
-            const userReady = portalAuth
-              ? providers.resolveUser(request)
-              : Promise.resolve(null);
+            const userReady = portalAuth ? providers.resolveUser(request) : Promise.resolve(null);
             userReady.then((user) => {
               if (isClosing) {
-                try { socket.destroy(); } catch (e) { RED.log.trace("[portal-react] socket destroy: " + e.message); }
+                try {
+                  socket.destroy();
+                } catch (e) {
+                  RED.log.trace("[portal-react] socket destroy: " + e.message);
+                }
                 return;
               }
               wsServer.handleUpgrade(request, socket, head, (ws) => {
@@ -1300,7 +1288,11 @@ module.exports = function (RED) {
         sessionResetters[nodeId] = () => {
           clients.forEach((ws) => {
             wsSend(ws, { type: "reload" });
-            try { ws.close(1012, "identity provider changed"); } catch (e) { RED.log.trace("[portal-react] ws close: " + e.message); }
+            try {
+              ws.close(1012, "identity provider changed");
+            } catch (e) {
+              RED.log.trace("[portal-react] ws close: " + e.message);
+            }
           });
         };
 
@@ -1366,7 +1358,9 @@ module.exports = function (RED) {
           // ping interval lives in the module-level `_pingSweep` tick;
           // each client only needs the alive flag and pong listener here.
           ws._isAlive = true;
-          ws.on("pong", () => { ws._isAlive = true; });
+          ws.on("pong", () => {
+            ws._isAlive = true;
+          });
 
           ws.on("message", (raw) => {
             try {
@@ -1516,7 +1510,9 @@ module.exports = function (RED) {
           clients.forEach((ws) => {
             try {
               ws.close(1001, "node redeployed");
-            } catch (e) { RED.log.trace("[portal-react] ws close client: " + e.message); }
+            } catch (e) {
+              RED.log.trace("[portal-react] ws close client: " + e.message);
+            }
           });
           clients.clear();
 
@@ -1534,7 +1530,9 @@ module.exports = function (RED) {
             unregisterPingedServer(wsServer);
             try {
               wsServer.close();
-            } catch (e) { RED.log.trace("[portal-react] wsServer close: " + e.message); }
+            } catch (e) {
+              RED.log.trace("[portal-react] wsServer close: " + e.message);
+            }
             wsServer = null;
           }
 
@@ -1611,9 +1609,10 @@ module.exports = function (RED) {
       function wsSend(ws, obj) {
         try {
           if (ws.readyState === 1) ws.send(JSON.stringify(obj));
-        } catch (e) { RED.log.trace("[portal-react] wsSend: " + e.message); }
+        } catch (e) {
+          RED.log.trace("[portal-react] wsSend: " + e.message);
+        }
       }
-
     }); // end setImmediate
   }
 

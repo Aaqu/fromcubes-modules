@@ -11,11 +11,7 @@
  */
 
 const { createAdminSecurity, loadExpress } = require("./admin-security");
-const {
-  IDENTITY_TYPE,
-  CSS_TYPE,
-  API_VERSION,
-} = require("./providers");
+const { IDENTITY_TYPE, CSS_TYPE, API_VERSION } = require("./providers");
 
 module.exports = {
   // Plugin contract (see lib/providers.js)
