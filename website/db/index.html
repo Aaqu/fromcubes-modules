@@ -562,13 +562,35 @@
       transition: none !important;
     }
   }
+
+  figure.shot {
+    margin: 22px 0 6px;
+  }
+  figure.shot a {
+    display: block;
+  }
+  figure.shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  }
+  figure.shot figcaption {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--ink-soft);
+    text-align: center;
+  }
 </style>
 
 <header class="site">
   <div class="inner">
     <a class="logo" href="../">fromcubes-<span>db</span></a>
     <nav>
-      <a href="../">fromcubes-react</a>
+      <a href="../">All modules</a>
+      <a href="../react/">fromcubes-react</a>
       <a href="https://www.npmjs.com/package/@aaqu/fromcubes-db">npm</a>
       <a href="https://github.com/Aaqu/fromcubes-modules/tree/main/packages/fromcubes-db">GitHub</a>
       <a href="https://discord.gg/KYzsfKkYxX">Discord</a>
@@ -742,6 +764,17 @@ npm install @aaqu/fromcubes-db</code></pre>
       <p class="eyebrow">Five minutes</p>
       <h2>Your first query</h2>
       <p class="lede">Reading one user by id, from an inject node to a debug node.</p>
+      <figure class="shot">
+        <a href="img/db-01-flow.png"
+          ><img
+            src="img/db-01-flow.png"
+            alt="A Node-RED flow with fromcubes-db query nodes against SQLite"
+            loading="lazy"
+            width="1600"
+            height="950"
+        /></a>
+        <figcaption>Query nodes on the canvas: the database above each node, the result in its status.</figcaption>
+      </figure>
 
       <ol class="steps">
         <li>
@@ -767,6 +800,17 @@ npm install @aaqu/fromcubes-db</code></pre>
               them to <strong>environment variable</strong> and name it instead — see
               <a href="#connection-settings-login">User and password</a>.
             </p>
+            <figure class="shot">
+              <a href="img/db-02-connection.png"
+                ><img
+                  src="img/db-02-connection.png"
+                  alt="The connection dialog for PostgreSQL"
+                  loading="lazy"
+                  width="1600"
+                  height="950"
+              /></a>
+              <figcaption>The connection dialog shows only the settings the chosen database accepts.</figcaption>
+            </figure>
           </div>
         </li>
 
@@ -797,6 +841,19 @@ WHERE id = <span class="bind">:id</span></code></pre>
               <span class="box src">msg. payload.userId</span>
               <span class="box">integer</span>
             </div>
+            <figure class="shot">
+              <a href="img/db-03-query.png"
+                ><img
+                  src="img/db-03-query.png"
+                  alt="The db query dialog with SQL and parameters"
+                  loading="lazy"
+                  width="1600"
+                  height="950"
+              /></a>
+              <figcaption>
+                SQL with <code>:name</code> placeholders above, one parameter row per placeholder below.
+              </figcaption>
+            </figure>
           </div>
         </li>
 
@@ -1142,6 +1199,30 @@ WHERE id = <span class="bind">:id</span></code></pre>
         Edits land on the node with an undo entry (<kbd>Ctrl/Cmd+Z</kbd>), exactly as a dialog save would. Deploy is
         still yours: the header button or <kbd>Ctrl/Cmd+S</kbd>. <kbd>Esc</kbd> closes and keeps everything.
       </p>
+      <figure class="shot">
+        <a href="img/db-04-sql-editor.png"
+          ><img
+            src="img/db-04-sql-editor.png"
+            alt="The SQL Editor with a sample message and parameters"
+            loading="lazy"
+            width="1600"
+            height="950"
+        /></a>
+        <figcaption>Input: a sample message, its fields, and what each parameter resolves to.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="img/db-05-receives.png"
+          ><img
+            src="img/db-05-receives.png"
+            alt="The SQL Editor showing the compiled statement and bound values"
+            loading="lazy"
+            width="1600"
+            height="950"
+        /></a>
+        <figcaption>
+          What the database receives: the statement with placeholders, the values sent apart from it.
+        </figcaption>
+      </figure>
     </section>
 
     <section id="recipes">

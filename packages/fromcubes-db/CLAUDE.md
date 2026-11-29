@@ -374,10 +374,14 @@ each product documents its types, whether that page is complete, and every
 limit collected from it. Change a number in the catalogue and change the row it
 came from, or the next person has no way to tell which one is stale.
 
-The user guide is `website/db/index.html` at the repo root, served by the
-monorepo's GitHub Pages workflow (`pages.yml`, any change under `website/`) at
+The user guide is `website/db/index.html` at the repo root, deployed by
+`pages.yml` — called from `publish.yml` after a successful publish (never on its
+own push), or by hand via workflow_dispatch — at
 https://aaqu.github.io/fromcubes-modules/db/. It wears the main site's dark
-palette and header — keep it looking like `website/index.html`. The
+palette and header — keep it looking like `website/index.html` (the module index) and
+`website/react/index.html`. Screenshots live in `website/db/img/` (1600x950 @2x,
+light Node-RED theme, taken from the SQLite + portal demo flow); retake them when
+the dialogs or the SQL Editor change. The
 `<meta charset="utf-8">` must stay in the first kilobyte — without it the em
 dashes break when the file is opened from disk.
 
