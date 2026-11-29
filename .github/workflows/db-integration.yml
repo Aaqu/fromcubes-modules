@@ -1,11 +1,14 @@
 name: DB integration
 
 # @aaqu/fromcubes-db against real databases, in Docker, through testcontainers.
-# Every push and pull request that touches the package: the contract suite is what says a query behaves the same on all nine
-# products, and a claim nobody runs before merging is not a claim.
+# Every push and pull request that touches the package: the contract suite is
+# what says a query behaves the same on every product, and a claim nobody runs
+# before merging is not a claim.
 #
-# Runs on the self-hosted runner. Its image cache is the whole point — a warm
-# MySQL suite finishes in seconds where a cold runner spends minutes pulling.
+# Runs on GitHub's own runners (free for a public repository), one VM per
+# database. Nothing can hang for long: the job has a hard limit, the test step a
+# shorter one, and vitest its own per test and per container start. A newer push
+# cancels the run still going for the same branch.
 on:
   push:
     branches: [main, develop]
@@ -20,8 +23,9 @@ on:
       - ".github/workflows/db-integration.yml"
       - "vitest.config.mjs"
       - "package-lock.json"
+  # Weekly, for the moving tags (latest lines) changing under us without a push.
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "0 3 * * 1"
   workflow_dispatch:
 
 concurrency:
@@ -30,14 +34,16 @@ concurrency:
 
 jobs:
   contract:
-    runs-on: [self-hosted, linux, x64]
-    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    # Hard ceiling: a stuck container start or a hung query ends here, not in
+    # GitHub's default six hours.
+    timeout-minutes: 30
     strategy:
       # One job per database rather than one job running all of them: a red
-      # MySQL must not hide a red Oracle, and two heavy servers at once is what
-      # the runner's memory has to survive.
+      # MySQL must not hide a red Oracle. Each job is its own VM (4 CPU, 16 GB
+      # on a public repository), so SQL Server and Oracle never share memory.
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 8
       # The newest line of each product (tests/integration/images.js), plus
       # the older lines still supported and widely run, where the catalogue
       # skips what that version has not got (`since` in lib/sql/types.js).
@@ -67,7 +73,7 @@ jobs:
           - { suite: mssql, line: "2022", image: "FCDB_IMAGE_MSSQL=mcr.microsoft.com/mssql/server:2022-latest" }
           - { suite: yugabyte, line: "2025.2 LTS", image: "FCDB_IMAGE_YUGABYTEDB=yugabytedb/yugabyte:2025.2.9.1-b3" }
           - { suite: tidb, line: "8.1 LTS", image: "FCDB_IMAGE_TIDB=pingcap/tidb:v8.1.2" }
-          # 4.0 is published for amd64 only; on an arm64 runner Docker emulates it.
+          # 4.0 is published for amd64 only — ubuntu-latest is amd64.
           - { suite: firebird, line: "4.0", image: "FCDB_IMAGE_FIREBIRD=firebirdsql/firebird:4.0.7" }
           - { suite: clickhouse, line: "26.8 LTS", image: "FCDB_IMAGE_CLICKHOUSE=clickhouse/clickhouse-server:26.8" }
           - { suite: clickhouse, line: "26.3 LTS", image: "FCDB_IMAGE_CLICKHOUSE=clickhouse/clickhouse-server:26.3" }
@@ -80,7 +86,9 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: env ${{ matrix.image }} npx vitest run --project db-integration packages/fromcubes-db/tests/integration/${{ matrix.suite }}.test.js
-      # Ryuk is left enabled on purpose. A cloud runner is destroyed after the
-      # job and needs no reaper; this machine lives on, so a container a killed
-      # job leaked has to be cleaned up by something.
+      - name: Test
+        # Below the job's limit, so a hang still leaves time to print logs.
+        timeout-minutes: 25
+        run: env ${{ matrix.image }} npx vitest run --project db-integration packages/fromcubes-db/tests/integration/${{ matrix.suite }}.test.js
+      # Ryuk (testcontainers' reaper) stays on: it removes containers of a test
+      # killed mid-run. The VM is thrown away anyway; it costs nothing.

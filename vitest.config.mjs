@@ -3,8 +3,8 @@ import { defineConfig } from "vitest/config";
 // Three projects, because @aaqu/fromcubes-db has two suites that cannot share
 // the default pool: its node tests boot Node-RED (one file at a time), and its
 // integration suite needs Docker. `npm test` runs `unit` and `db-nodes`;
-// `npm run test:integration` is the Docker one, run by hand or on the
-// self-hosted runner (.github/workflows/db-integration.yml).
+// `npm run test:integration` is the Docker one, run by hand or on GitHub's
+// runners (.github/workflows/db-integration.yml).
 const DB = "packages/fromcubes-db/tests";
 
 export default defineConfig({

@@ -307,16 +307,19 @@ against a real `node:sqlite` file. Both need no Docker on purpose: they run in
 `npm test` on every push, where a fake-adapter-only suite would have let a
 broken settings-to-driver seam through.
 
-CI is the repo root's `.github/workflows/`: `ci.yml` (lint, format, every
-package's tests) on GitHub's runners and `db-integration.yml` (one job per
-database, plus `load` and `flow`) on a **self-hosted** runner, on every push
-and pull request that touches this package. A suite nobody runs before merging
-is not a claim.
+CI is the repo root's `.github/workflows/`, all on GitHub's own runners (free:
+the repository is public): `ci.yml` (lint, format, every package's tests) and
+`db-integration.yml` (one job per database line, plus `load` and `flow`) on every
+push and pull request that touches this package, and weekly for the moving image
+tags. A suite nobody runs before merging is not a claim.
 
-The self-hosted box is a 6-core / 16 GB machine, hence `max-parallel: 2` —
-SQL Server wants 3 GB and Oracle 2 GB, and those two landing together is the
-case that has to fit. Ryuk stays enabled there, unlike on a cloud runner that is
-thrown away after the job.
+Each matrix job is its own VM (4 CPU / 16 GB on a public repo), so SQL Server
+(3 GB) and Oracle (2 GB) never share memory; `max-parallel: 8` only keeps the
+queue polite. **Nothing may hang**: job `timeout-minutes: 30`, the test step 25
+(so logs still print), vitest 120 s per test and 600 s per hook (container
+start, first image pull), `ci.yml` 15. A newer push cancels the older run of
+the same branch (`concurrency`). A self-hosted runner was planned but never
+registered — a job pinned to one only sat queued for a day and failed.
 
 ## TiDB and YugabyteDB
 
