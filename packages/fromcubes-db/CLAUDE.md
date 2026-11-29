@@ -310,8 +310,10 @@ broken settings-to-driver seam through.
 CI is the repo root's `.github/workflows/`, all on GitHub's own runners (free:
 the repository is public): `ci.yml` (lint, format, every package's tests) and
 `db-integration.yml` (one job per database line, plus `load` and `flow`) on every
-push and pull request that touches this package, and weekly for the moving image
-tags. A suite nobody runs before merging is not a claim.
+push to develop and pull request that touches this package, and weekly for the
+moving image tags. **On main neither runs by itself**: `publish.yml` calls both
+(`workflow_call`) and its publish job `needs: [ci, db]`, so nothing reaches npm
+unless every test passed on that exact commit. A suite nobody runs before merging is not a claim.
 
 Each matrix job is its own VM (4 CPU / 16 GB on a public repo), so SQL Server
 (3 GB) and Oracle (2 GB) never share memory; `max-parallel: 8` only keeps the
