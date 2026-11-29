@@ -237,7 +237,11 @@ describe("selection", () => {
 
   it("survives RED.plugins being absent or throwing", async () => {
     const RED = fakeRED({ settings: { identityProvider: "sso" } });
-    RED.plugins = { getByType: () => { throw new Error("boom"); } };
+    RED.plugins = {
+      getByType: () => {
+        throw new Error("boom");
+      },
+    };
     const p = createProviders(RED);
     expect(await p.resolveUser(req())).toBeNull();
     delete RED.plugins;
@@ -273,14 +277,18 @@ describe("identity failure is anonymous", () => {
   });
 
   it("sync throw ⇒ null + warn", async () => {
-    const sso = identityPlugin("sso", () => { throw new Error("bad token"); });
+    const sso = identityPlugin("sso", () => {
+      throw new Error("bad token");
+    });
     const { p, RED } = make({ plugins: [sso], settings: { identityProvider: "sso" } });
     expect(await p.resolveUser(req())).toBeNull();
     expect(RED._logs.warn[0]).toMatch(/"sso" failed: bad token/);
   });
 
   it("async rejection ⇒ null", async () => {
-    const sso = identityPlugin("sso", async () => { throw new Error("jwks down"); });
+    const sso = identityPlugin("sso", async () => {
+      throw new Error("jwks down");
+    });
     const { p } = make({ plugins: [sso], settings: { identityProvider: "sso" } });
     expect(await p.resolveUser(req())).toBeNull();
   });
@@ -296,10 +304,7 @@ describe("identity failure is anonymous", () => {
 
   it("provider that never answers ⇒ null after the timeout", async () => {
     const sso = identityPlugin("sso", () => new Promise(() => {}));
-    const { p, RED } = make(
-      { plugins: [sso], settings: { identityProvider: "sso" } },
-      { identityTimeoutMs: 20 },
-    );
+    const { p, RED } = make({ plugins: [sso], settings: { identityProvider: "sso" } }, { identityTimeoutMs: 20 });
     expect(await p.resolveUser(req())).toBeNull();
     expect(RED._logs.warn[0]).toMatch(/timed out after 20 ms/);
   });
@@ -359,33 +364,25 @@ describe("sanitizeUser", () => {
   });
 
   it("drops non-string and empty fields", () => {
-    expect(
-      sanitizeUser({ userId: "u1", login: 5, email: "", role: { x: 1 }, displayName: ["a"] }),
-    ).toEqual({ userId: "u1", groups: [] });
+    expect(sanitizeUser({ userId: "u1", login: 5, email: "", role: { x: 1 }, displayName: ["a"] })).toEqual({
+      userId: "u1",
+      groups: [],
+    });
   });
 
   it("drops oversized strings instead of cutting them", () => {
     const big = "x".repeat(MAX_USER_STRING + 1);
     expect(sanitizeUser({ userId: big })).toBeNull();
     expect(sanitizeUser({ userId: "u1", login: big })).toEqual({ userId: "u1", groups: [] });
-    expect(sanitizeUser({ userId: "x".repeat(MAX_USER_STRING) }).userId).toHaveLength(
-      MAX_USER_STRING,
-    );
+    expect(sanitizeUser({ userId: "x".repeat(MAX_USER_STRING) }).userId).toHaveLength(MAX_USER_STRING);
   });
 
   it("groups: always an array, bad elements dropped, oversized list dropped whole", () => {
     expect(sanitizeUser({ userId: "u1" }).groups).toEqual([]);
     expect(sanitizeUser({ userId: "u1", groups: "ops,dev" }).groups).toEqual([]);
-    expect(sanitizeUser({ userId: "u1", groups: ["ops", 1, "", null, "dev"] }).groups).toEqual([
-      "ops",
-      "dev",
-    ]);
-    expect(sanitizeUser({ userId: "u1", groups: Array(MAX_GROUPS).fill("g") }).groups).toHaveLength(
-      MAX_GROUPS,
-    );
-    expect(sanitizeUser({ userId: "u1", groups: Array(MAX_GROUPS + 1).fill("g") }).groups).toEqual(
-      [],
-    );
+    expect(sanitizeUser({ userId: "u1", groups: ["ops", 1, "", null, "dev"] }).groups).toEqual(["ops", "dev"]);
+    expect(sanitizeUser({ userId: "u1", groups: Array(MAX_GROUPS).fill("g") }).groups).toHaveLength(MAX_GROUPS);
+    expect(sanitizeUser({ userId: "u1", groups: Array(MAX_GROUPS + 1).fill("g") }).groups).toEqual([]);
   });
 
   it("is applied to plugin output", async () => {
@@ -424,7 +421,9 @@ describe("css engine failure rejects", () => {
   });
 
   it("engine error propagates", async () => {
-    const uno = cssPlugin("uno", async () => { throw new Error("parse fail"); });
+    const uno = cssPlugin("uno", async () => {
+      throw new Error("parse fail");
+    });
     const { p } = make({ plugins: [uno], settings: { cssEngine: "uno" } });
     await expect(p.generateCss("x")).rejects.toThrow("parse fail");
   });
@@ -637,21 +636,27 @@ describe("editorClasses()", () => {
 
   // The first call loads Tailwind's design system and colours ~23 000
   // classes: well inside a second alone, slower beside parallel suites.
-  it("the real tailwind add-on ships Tailwind's own list, with swatches, modifiers and variants", { timeout: 30000 }, async () => {
-    const { p } = make();
-    const data = await p.editorClasses();
-    expect(data.describe).toBe(true);
-    expect(data.canonical).toBe(true);
-    expect(data.classes.length).toBeGreaterThan(20000);
-    const at = (name) => data.classes.indexOf(name);
-    expect(data.colors[at("bg-red-500")]).toBe("#fb2c36");
-    expect(data.colors[at("p-4")]).toBe("");
-    expect(data.modifiers[data.classModifiers[at("bg-red-500")]]).toContain("50");
-    expect(data.classModifiers[at("p-4")]).toBe(-1);
-    // v3 leftovers the old hand-kept list offered are gone
-    for (const gone of ["bg-gradient-to-r", "p-tight", "flex-grow", "z-px"]) expect(data.classes).not.toContain(gone);
-    expect(data.variants.find((v) => v.name === "md")).toMatchObject({ detail: "@media (width >= 48rem /* 768px */)" });
-  });
+  it(
+    "the real tailwind add-on ships Tailwind's own list, with swatches, modifiers and variants",
+    { timeout: 30000 },
+    async () => {
+      const { p } = make();
+      const data = await p.editorClasses();
+      expect(data.describe).toBe(true);
+      expect(data.canonical).toBe(true);
+      expect(data.classes.length).toBeGreaterThan(20000);
+      const at = (name) => data.classes.indexOf(name);
+      expect(data.colors[at("bg-red-500")]).toBe("#fb2c36");
+      expect(data.colors[at("p-4")]).toBe("");
+      expect(data.modifiers[data.classModifiers[at("bg-red-500")]]).toContain("50");
+      expect(data.classModifiers[at("p-4")]).toBe(-1);
+      // v3 leftovers the old hand-kept list offered are gone
+      for (const gone of ["bg-gradient-to-r", "p-tight", "flex-grow", "z-px"]) expect(data.classes).not.toContain(gone);
+      expect(data.variants.find((v) => v.name === "md")).toMatchObject({
+        detail: "@media (width >= 48rem /* 768px */)",
+      });
+    },
+  );
 
   it("none, unknown engine, or a plugin without editor: empty list", async () => {
     const plain = cssPlugin("plain", () => ({ css: "" }));
@@ -688,7 +693,12 @@ describe("editorClasses()", () => {
           ],
           variants: [
             { name: "hover", values: [], detail: "@media (hover: hover) { &:hover }" },
-            { name: "group", isArbitrary: true, values: ["hover", "x y"], valueDetails: ["&:is(:where(.group):hover *)", "z"] },
+            {
+              name: "group",
+              isArbitrary: true,
+              values: ["hover", "x y"],
+              valueDetails: ["&:is(:where(.group):hover *)", "z"],
+            },
             { name: "bad name" },
             "nope",
           ],
@@ -702,15 +712,37 @@ describe("editorClasses()", () => {
     expect(data.modifiers).toEqual([["0", "50"], ["75"]]);
     expect(data.classModifiers).toEqual([0, 0, -1, -1, 1]);
     expect(data.variants).toEqual([
-      { name: "hover", values: [], hasDash: true, isArbitrary: false, detail: "@media (hover: hover) { &:hover }", valueDetails: [], failed: false },
-      { name: "group", values: ["hover"], hasDash: true, isArbitrary: true, detail: null, valueDetails: ["&:is(:where(.group):hover *)"], failed: false },
+      {
+        name: "hover",
+        values: [],
+        hasDash: true,
+        isArbitrary: false,
+        detail: "@media (hover: hover) { &:hover }",
+        valueDetails: [],
+        failed: false,
+      },
+      {
+        name: "group",
+        values: ["hover"],
+        hasDash: true,
+        isArbitrary: true,
+        detail: null,
+        valueDetails: ["&:is(:where(.group):hover *)"],
+        failed: false,
+      },
     ]);
     expect(data.describe).toBe(false);
     expect(data.canonical).toBe(false);
   });
 
   it("completions() that throws or returns no classes array ⇒ empty list + warn", async () => {
-    const boom = cssPlugin("boom", () => ({ css: "" }), { editor: { completions: () => { throw new Error("nope"); } } });
+    const boom = cssPlugin("boom", () => ({ css: "" }), {
+      editor: {
+        completions: () => {
+          throw new Error("nope");
+        },
+      },
+    });
     const odd = cssPlugin("odd", () => ({ css: "" }), { editor: { completions: () => ({ classes: "p-4" }) } });
     for (const id of ["boom", "odd"]) {
       const { p, RED } = makeTw({ plugins: [boom, odd], settings: { cssEngine: id } });
@@ -737,7 +769,11 @@ describe("editorClasses()", () => {
 
   it("throw or non-array ⇒ empty list + warn, never a rejection", async () => {
     const boom = cssPlugin("boom", () => ({ css: "" }), {
-      editor: { classes: () => { throw new Error("nope"); } },
+      editor: {
+        classes: () => {
+          throw new Error("nope");
+        },
+      },
     });
     const odd = cssPlugin("odd", () => ({ css: "" }), { editor: { classes: () => "p-4 m-2" } });
     for (const id of ["boom", "odd"]) {
@@ -785,7 +821,13 @@ describe("describeClasses()", () => {
 
   it("an engine without describe(), or one that fails, answers null throughout", async () => {
     const plain = cssPlugin("plain", () => ({ css: "" }));
-    const boom = cssPlugin("boom", () => ({ css: "" }), { editor: { describe: () => { throw new Error("nope"); } } });
+    const boom = cssPlugin("boom", () => ({ css: "" }), {
+      editor: {
+        describe: () => {
+          throw new Error("nope");
+        },
+      },
+    });
     for (const cssEngine of ["none", "plain", "boom"]) {
       const { p } = make({ plugins: [plain, boom], settings: { cssEngine } });
       expect(await p.describeClasses(["p-4", "m-2"])).toEqual({ engine: cssEngine, results: [null, null] });
@@ -852,7 +894,13 @@ describe("canonicalClasses()", () => {
 
   it("no canonical(), a failing one, or junk answers: null", async () => {
     const plain = cssPlugin("plain", () => ({ css: "" }));
-    const boom = cssPlugin("boom", () => ({ css: "" }), { editor: { canonical: () => { throw new Error("nope"); } } });
+    const boom = cssPlugin("boom", () => ({ css: "" }), {
+      editor: {
+        canonical: () => {
+          throw new Error("nope");
+        },
+      },
+    });
     const odd = cssPlugin("odd", () => ({ css: "" }), { editor: { canonical: () => ["has space", "b", 5, "w-4"] } });
     for (const cssEngine of ["none", "plain", "boom"]) {
       const { p } = make({ plugins: [plain, boom, odd], settings: { cssEngine } });

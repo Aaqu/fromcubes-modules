@@ -14,8 +14,7 @@ const CANDIDATE_RE = /[a-zA-Z0-9_\-:.\/\[\]#%]+/g;
 // keeps arbitrary values with `(`, `)`, `,`, `!`, `@`, `'` intact — chars
 // CANDIDATE_RE cannot include globally without gluing candidates to
 // surrounding code (`className="w-…`). Single regex alternation, escape-aware.
-const STRING_LITERAL_RE =
-  /"([^"\\\n]*(?:\\.[^"\\\n]*)*)"|'([^'\\\n]*(?:\\.[^'\\\n]*)*)'|`([^`\\]*(?:\\.[^`\\]*)*)`/g;
+const STRING_LITERAL_RE = /"([^"\\\n]*(?:\\.[^"\\\n]*)*)"|'([^'\\\n]*(?:\\.[^'\\\n]*)*)'|`([^`\\]*(?:\\.[^`\\]*)*)`/g;
 
 // The stylesheet every portal is built from. The editor's class list
 // (candidates.js) loads the same one, so it offers exactly what builds.

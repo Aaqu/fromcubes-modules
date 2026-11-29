@@ -91,13 +91,13 @@ function safePath(rel, assetsDir) {
   if (segments.length === 0 || segments.length > MAX_PATH_DEPTH) return null;
   if (!segments.every(isSafePathSegment)) return null;
   const resolved = path.resolve(assetsDir, ...segments);
-  if (!resolved.startsWith(assetsDir + path.sep) && resolved !== assetsDir)
-    return null;
+  if (!resolved.startsWith(assetsDir + path.sep) && resolved !== assetsDir) return null;
   try {
     const real = fs.realpathSync(resolved);
-    if (!real.startsWith(assetsDir + path.sep) && real !== assetsDir)
-      return null;
-  } catch (_e) { /* path doesn't exist yet — OK for mkdir/upload */ }
+    if (!real.startsWith(assetsDir + path.sep) && real !== assetsDir) return null;
+  } catch (_e) {
+    /* path doesn't exist yet — OK for mkdir/upload */
+  }
   return resolved;
 }
 
@@ -138,16 +138,24 @@ function scanDir(dir, prefix) {
  * @returns {{size: number, count: number}}
  */
 function getAssetsStats(assetsDir) {
-  let size = 0, count = 0;
+  let size = 0,
+    count = 0;
   function walk(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       if (e.isSymbolicLink()) continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
-      else if (e.isFile()) { size += fs.statSync(p).size; count++; }
+      else if (e.isFile()) {
+        size += fs.statSync(p).size;
+        count++;
+      }
     }
   }
-  try { walk(assetsDir); } catch (_e) { /* ignore */ }
+  try {
+    walk(assetsDir);
+  } catch (_e) {
+    /* ignore */
+  }
   return { size, count };
 }
 
@@ -179,7 +187,9 @@ function authMiddleware(RED, scope) {
   if (RED.auth && typeof RED.auth.needsPermission === "function") {
     return RED.auth.needsPermission(scope);
   }
-  return function (_req, _res, next) { next(); };
+  return function (_req, _res, next) {
+    next();
+  };
 }
 
 /**
@@ -307,8 +317,7 @@ function registerAssets(RED, express, assetsDir, opts) {
       const stats = getAssetsStats(assetsDir);
       if (stats.size + bodyLen > MAX_ASSETS_BYTES)
         return res.status(413).json({ error: "storage limit exceeded (500MB)" });
-      if (stats.count >= MAX_ASSETS_FILES)
-        return res.status(413).json({ error: "file count limit exceeded (1000)" });
+      if (stats.count >= MAX_ASSETS_FILES) return res.status(413).json({ error: "file count limit exceeded (1000)" });
       try {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, req.body);

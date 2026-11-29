@@ -434,9 +434,7 @@ function createProviders(RED, opts = {}) {
       return { id: fromSettings, source: "settings" };
     }
     if (chosen[kind]) return { id: chosen[kind], source: "editor" };
-    const official = pluginsOf(k.type).some(
-      (p) => p.id === k.fallback && p.module === k.fallbackModule,
-    );
+    const official = pluginsOf(k.type).some((p) => p.id === k.fallback && p.module === k.fallbackModule);
     return { id: official ? k.fallback : NONE, source: "default", addonMissing: !official };
   }
 
@@ -623,9 +621,12 @@ function createProviders(RED, opts = {}) {
     // Called only for portals with Portal Auth on — so this is someone who
     // expects users and gets none.
     if (cur.addonMissing) {
-      explainNone("identity", "Portal Auth is on but no identity provider is installed, so every " +
-        "session is anonymous. For users from x-portal-user-* headers install " +
-        "@aaqu/fromcubes-auth-headers, or choose a provider in Settings → Fromcubes.");
+      explainNone(
+        "identity",
+        "Portal Auth is on but no identity provider is installed, so every " +
+          "session is anonymous. For users from x-portal-user-* headers install " +
+          "@aaqu/fromcubes-auth-headers, or choose a provider in Settings → Fromcubes.",
+      );
     }
     const { provider, error } = lookup(IDENTITY_TYPE, builtins.identity, id);
     if (!provider) {
@@ -641,10 +642,7 @@ function createProviders(RED, opts = {}) {
       const raw = await Promise.race([
         Promise.resolve().then(() => provider.resolveUser(req)),
         new Promise((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error(`timed out after ${identityTimeoutMs} ms`)),
-            identityTimeoutMs,
-          );
+          timer = setTimeout(() => reject(new Error(`timed out after ${identityTimeoutMs} ms`)), identityTimeoutMs);
         }),
       ]);
       return sanitizeUser(raw);
@@ -667,8 +665,11 @@ function createProviders(RED, opts = {}) {
     const cur = current("css");
     const id = cur.id;
     if (cur.addonMissing) {
-      explainNone("css", "No CSS engine is installed, so portals are served without a stylesheet. " +
-        "For Tailwind CSS install @aaqu/fromcubes-tailwind.");
+      explainNone(
+        "css",
+        "No CSS engine is installed, so portals are served without a stylesheet. " +
+          "For Tailwind CSS install @aaqu/fromcubes-tailwind.",
+      );
     }
     const { provider, error } = lookup(CSS_TYPE, builtins.css, id);
     if (!provider) throw new Error(error);
@@ -714,7 +715,9 @@ function createProviders(RED, opts = {}) {
     }
     const rawClasses = fn === "completions" ? raw && raw.classes : raw;
     if (!Array.isArray(rawClasses)) {
-      RED.log.warn(`[portal-react] css engine "${engine}" editor.${fn}() did not return ${fn === "completions" ? "a classes array" : "an array"}`);
+      RED.log.warn(
+        `[portal-react] css engine "${engine}" editor.${fn}() did not return ${fn === "completions" ? "a classes array" : "an array"}`,
+      );
     }
     const data = normalizeCompletions(rawClasses, fn === "completions" && raw ? raw.variants : []);
     classCache.set(provider, data);
@@ -802,7 +805,17 @@ function createProviders(RED, opts = {}) {
     }
   }
 
-  return { resolveUser, generateCss, identityId, cssEngineId, describe, select, editorClasses, describeClasses, canonicalClasses };
+  return {
+    resolveUser,
+    generateCss,
+    identityId,
+    cssEngineId,
+    describe,
+    select,
+    editorClasses,
+    describeClasses,
+    canonicalClasses,
+  };
 }
 
 module.exports = {

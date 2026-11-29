@@ -53,9 +53,7 @@ test("serves generated portal CSS only from the public runtime route", async () 
   const publicCss = await request(app).get("/fromcubes/css/abc123.css");
   expect(publicCss.status).toBe(200);
   expect(publicCss.headers["content-type"]).toMatch(/text\/css/);
-  expect(publicCss.headers["cache-control"]).toBe(
-    "public, max-age=31536000, immutable",
-  );
+  expect(publicCss.headers["cache-control"]).toBe("public, max-age=31536000, immutable");
   expect(publicCss.text).toBe(".text-red-500{color:red}");
 
   const adminCss = await request(app).get("/fromcubes-react/css/abc123.css");
@@ -77,7 +75,7 @@ test("serves the class-completion helper", async () => {
 
 test("className completion, resolve and hover run on the class-completion helper", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "nodes", "portal-react.html"), "utf8");
-  expect(html).toContain("registerHoverProvider(\"javascript\"");
+  expect(html).toContain('registerHoverProvider("javascript"');
   expect(html).toContain("resolveCompletionItem");
   expect(html).toContain('askCssEngine(data, data.describe, "css-describe"');
   // canonical spellings apart: slow engines never hold back hovers or conflicts
@@ -126,10 +124,7 @@ test("does not expose files above the editor directory", async () => {
 // ── Editor template wiring ────────────────────────────────────
 
 test("workspace registers a status bar button and a per-node entry point", () => {
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("RED.statusBar.add(");
   expect(js).toContain("fromcubes-react-editor");
   expect(js).toContain("openNodeFile");
@@ -159,23 +154,15 @@ test("the icon sprite ships every symbol the tree asks for", async () => {
 });
 
 test("the tree degrades to Font Awesome when the sprite never arrives", () => {
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("injectIconSprite");
   expect(js).toContain("FA_FALLBACK");
   expect(js).toContain("if (!spriteReady)");
 });
 
 test("file colours never reuse the ones that mean changed or broken", () => {
-  const css = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.css"),
-    "utf8",
-  );
-  ["--portal", "--component", "--utility", "--head"].forEach((k) =>
-    expect(css).toContain(".fc-ws-icon" + k),
-  );
+  const css = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.css"), "utf8");
+  ["--portal", "--component", "--utility", "--head"].forEach((k) => expect(css).toContain(".fc-ws-icon" + k));
   // #e2c08d is "changed, not deployed" and #f14c4c is "syntax error"; a file
   // type wearing either would make state unreadable.
   const kindColours = (css.match(/\.fc-ws-icon--\w+ \{\s*color: (#[0-9a-f]{6})/g) || []).join(" ");
@@ -184,10 +171,7 @@ test("file colours never reuse the ones that mean changed or broken", () => {
 });
 
 test("disabled nodes and flows are shown as such", () => {
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("markDisabled");
   expect(js).toContain("flow disabled in Node-RED");
   expect(js).toContain("node disabled in Node-RED");
@@ -201,32 +185,20 @@ test("the brand font ships with its licence and is wired up", async () => {
   // wOF2 magic — a truncated or LFS-pointer file would still 200.
   expect(res.body.slice(0, 4).toString("latin1")).toBe("wOF2");
 
-  const css = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.css"),
-    "utf8",
-  );
+  const css = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.css"), "utf8");
   expect(css).toContain('font-family: "Ark Pixel"');
   expect(css).toContain('url("ark-pixel.woff2") format("woff2")');
 
   // SIL OFL requires the licence to travel with the font.
-  const licence = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "ark-pixel.LICENSE.txt"),
-    "utf8",
-  );
+  const licence = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "ark-pixel.LICENSE.txt"), "utf8");
   expect(licence).toContain("SIL OPEN FONT LICENSE");
-  const notices = fs.readFileSync(
-    path.join(__dirname, "..", "THIRD-PARTY-NOTICES.md"),
-    "utf8",
-  );
+  const notices = fs.readFileSync(path.join(__dirname, "..", "THIRD-PARTY-NOTICES.md"), "utf8");
   expect(notices).toContain("Ark Pixel");
   expect(notices).toContain("ark-pixel.LICENSE.txt");
 });
 
 test("opening with nothing in mind follows the canvas, portal first", () => {
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("openDefaultFile");
   expect(js).toContain("RED.workspaces.active()");
   // Exactly one file opens — the flow's other files stay in the tree.
@@ -237,10 +209,7 @@ test("opening with nothing in mind follows the canvas, portal first", () => {
 });
 
 test("the tree follows the active tab", () => {
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("revealActiveInTree");
   // Collapsed ancestors are expanded first — otherwise there is no row to
   // scroll to. Expansion is explicit, because a portal's default is closed.
@@ -251,10 +220,7 @@ test("the tree follows the active tab", () => {
 });
 
 test("portal files offer an open-in-browser button, other files do not", () => {
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("fc-ws-open-portal");
   // The URL is built from httpNodeRoot + the hardcoded /fromcubes/ prefix.
   expect(js).toContain("RED.settings.httpNodeRoot");
@@ -265,10 +231,7 @@ test("portal files offer an open-in-browser button, other files do not", () => {
 });
 
 test("tree settings live in one localStorage object and default to flow grouping", () => {
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain('const SETTINGS_KEY = "fcWorkspaceSettings"');
   expect(js).toContain('DEFAULT_SETTINGS = { groupBy: "flow", showHead: true, showJs: true }');
   // One key, read and written in one place.
@@ -282,9 +245,7 @@ test("JSX tag suggestions carry a filterText that includes the bracket", () => {
   // ranges swallow the "<", so a bare label is dropped the moment a letter is
   // typed — every item in that provider needs filterText.
   expect(html).toContain("const filterFor = function (label)");
-  ["filterFor(tag)", "filterFor(name)", "filterFor(compTyped)"].forEach((call) =>
-    expect(html).toContain(call),
-  );
+  ["filterFor(tag)", "filterFor(name)", "filterFor(compTyped)"].forEach((call) => expect(html).toContain(call));
   // The Tailwind provider replaces a bare word and must stay untouched.
   const twProvider = html.slice(
     html.indexOf("Tailwind className completion provider"),
@@ -299,15 +260,12 @@ test("every fromcubes node dialog offers a React Editor button", () => {
     expect(html).toContain('id="' + id + '"');
     expect(html).toContain('$("#' + id + '").on("click"');
   });
-  expect(html).toContain("openNodeFile(node.id, \"compCode\")");
-  expect(html).toContain("openNodeFile(node.id, \"utilCode\")");
+  expect(html).toContain('openNodeFile(node.id, "compCode")');
+  expect(html).toContain('openNodeFile(node.id, "utilCode")');
 });
 
 test("Node-RED's toasts are lifted over the overlay, and only while it is open", () => {
-  const css = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.css"),
-    "utf8",
-  );
+  const css = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.css"), "utf8");
   expect(css).toContain("body.fc-ws-open #red-ui-notifications");
   // An unscoped rule would raise Node-RED's toasts over every other plugin's
   // overlay too — not our call to make.
@@ -315,10 +273,7 @@ test("Node-RED's toasts are lifted over the overlay, and only while it is open",
   expect(rules).toHaveLength(1);
   expect(rules[0]).toContain("body.fc-ws-open");
 
-  const js = fs.readFileSync(
-    path.join(__dirname, "..", "nodes", "editor", "workspace.js"),
-    "utf8",
-  );
+  const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   // The class rides with the overlay's own hidden attribute — one source of
   // truth for "the editor is open".
   const open = js.slice(js.indexOf("function open("), js.indexOf("function close()"));
@@ -330,12 +285,7 @@ test("Node-RED's toasts are lifted over the overlay, and only while it is open",
 // ── Formatting ────────────────────────────────────────────────
 
 test("serves Prettier's browser builds from node_modules", async () => {
-  for (const file of [
-    "standalone.js",
-    "plugins/babel.js",
-    "plugins/estree.js",
-    "plugins/html.js",
-  ]) {
+  for (const file of ["standalone.js", "plugins/babel.js", "plugins/estree.js", "plugins/html.js"]) {
     const res = await request(app).get("/fromcubes-react/prettier/" + file);
     expect(res.status, file).toBe(200);
     expect(res.headers["content-type"], file).toMatch(/javascript/);
@@ -353,12 +303,12 @@ test("formatting stands the TS formatter down only after Prettier loads", () => 
   const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "format.js"), "utf8");
   expect(js).toContain("registerDocumentFormattingEditProvider");
   expect(js).toContain("registerDocumentRangeFormattingEditProvider");
-  expect(js).toContain('parser: parser');
+  expect(js).toContain("parser: parser");
 
   // Monaco already has a TS formatter on `javascript`; two providers means one
   // loses silently. TS steps aside — but inside the success branch, so a failed
   // load leaves the built-in formatter working.
-  const success = js.slice(js.indexOf('.then(function () {'), js.indexOf('.catch(function (err) {'));
+  const success = js.slice(js.indexOf(".then(function () {"), js.indexOf(".catch(function (err) {"));
   expect(success).toContain("documentFormattingEdits: false");
   expect(success).toContain("documentRangeFormattingEdits: false");
   expect(js.slice(js.indexOf(".catch(function (err) {"))).not.toContain("documentFormattingEdits");
@@ -404,14 +354,9 @@ test("each node type wears its own badge", () => {
 });
 
 test("the Lucide notice ships with the package", () => {
-  const pkg = JSON.parse(
-    fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"),
-  );
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
   expect(pkg.files).toContain("THIRD-PARTY-NOTICES.md");
-  const notices = fs.readFileSync(
-    path.join(__dirname, "..", "THIRD-PARTY-NOTICES.md"),
-    "utf8",
-  );
+  const notices = fs.readFileSync(path.join(__dirname, "..", "THIRD-PARTY-NOTICES.md"), "utf8");
   expect(notices).toContain("ISC License");
   expect(notices).toContain("nodes/icons/");
   ["atom", "component", "wrench"].forEach((n) => expect(notices).toContain(n));
@@ -419,7 +364,9 @@ test("the Lucide notice ships with the package", () => {
 
 test("portal-react.html loads both editor scripts and the stylesheet", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "nodes", "portal-react.html"), "utf8");
-  expect(html).toContain('["file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js"]');
+  expect(html).toContain(
+    '["file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js"]',
+  );
   expect(html).toContain('base + "editor/workspace.css"');
   // In order: workspace.js needs file-tree.js, and dynamic scripts run as they
   // finish unless told otherwise.

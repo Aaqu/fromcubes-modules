@@ -45,11 +45,7 @@
     if (info.locked) {
       $('<p class="fc-ps-note"></p>')
         .append($("<i></i>").addClass("fa fa-lock"))
-        .append(
-          document.createTextNode(
-            " Set in settings.js (portalReact." + def.setting + ") — change it there.",
-          ),
-        )
+        .append(document.createTextNode(" Set in settings.js (portalReact." + def.setting + ") — change it there."))
         .appendTo(section);
     }
     if (info.missing) {
@@ -57,10 +53,10 @@
         .append($("<i></i>").addClass("fa fa-warning"))
         .append(
           document.createTextNode(
-            ' "' + info.selected + '" is selected but not installed' +
-              (def.kind === "identity"
-                ? " — every session is anonymous."
-                : " — portals are served without CSS."),
+            ' "' +
+              info.selected +
+              '" is selected but not installed' +
+              (def.kind === "identity" ? " — every session is anonymous." : " — portals are served without CSS."),
           ),
         )
         .appendTo(section);
@@ -89,10 +85,7 @@
   }
 
   function createPane() {
-    var pane = $('<div class="red-ui-help fc-ps"></div>').attr(
-      "id",
-      "red-ui-settings-tab-" + PANE_ID,
-    );
+    var pane = $('<div class="red-ui-help fc-ps"></div>').attr("id", "red-ui-settings-tab-" + PANE_ID);
     var body = $('<div class="fc-ps-body"></div>').appendTo(pane);
 
     function render(data) {

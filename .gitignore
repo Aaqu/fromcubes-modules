@@ -5,4 +5,7 @@ node_modules/
 .DS_Store
 CLAUDE.md
 docker/
-docs/
+/docs/
+*.tgz
+coverage/
+.env

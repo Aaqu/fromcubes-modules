@@ -13,7 +13,13 @@ const { registerAdminApi } = require("../nodes/lib/admin-api");
 const { createProviders, IDENTITY_TYPE, CSS_TYPE, API_VERSION } = require("../nodes/lib/providers");
 
 // Stand-in for the tailwind add-on, so the default CSS engine exists.
-const TAILWIND = { id: "tailwind", type: CSS_TYPE, apiVersion: API_VERSION, module: "@aaqu/fromcubes-tailwind", generate: () => ({ css: "" }) };
+const TAILWIND = {
+  id: "tailwind",
+  type: CSS_TYPE,
+  apiVersion: API_VERSION,
+  module: "@aaqu/fromcubes-tailwind",
+  generate: () => ({ css: "" }),
+};
 
 let tmpDir;
 let app;
@@ -73,8 +79,7 @@ function build({ plugins = [] } = {}) {
   return providers;
 }
 
-const put = (body) =>
-  request(app).put("/fromcubes-react/providers").set("Node-RED-API-Version", "v2").send(body);
+const put = (body) => request(app).put("/fromcubes-react/providers").set("Node-RED-API-Version", "v2").send(body);
 
 beforeEach(() => {
   tmpDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "provider-routes-")));
@@ -94,18 +99,16 @@ test("GET describes both kinds behind the read permission", async () => {
 
 test("PUT changes the provider, persists, notifies and logs who did it", async () => {
   build({
-    plugins: [
-      { id: "sso", type: IDENTITY_TYPE, apiVersion: API_VERSION, module: "sso-pkg", resolveUser: () => null },
-    ],
+    plugins: [{ id: "sso", type: IDENTITY_TYPE, apiVersion: API_VERSION, module: "sso-pkg", resolveUser: () => null }],
   });
   const res = await put({ kind: "identity", id: "sso" });
   expect(res.status).toBe(200);
   expect(res.body.identity).toMatchObject({ selected: "sso", source: "editor" });
   expect(changes).toEqual(["identity"]);
   expect(logs).toContainEqual(["warn", '[portal-react] identity provider set to "sso" by alice']);
-  expect(
-    JSON.parse(fs.readFileSync(path.join(tmpDir, "fromcubes", "providers.json"), "utf8")),
-  ).toEqual({ identity: "sso" });
+  expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "fromcubes", "providers.json"), "utf8"))).toEqual({
+    identity: "sso",
+  });
   for (const list of [gate.write, gate.csrf, gate.rate]) {
     expect(list).toContain("PUT /fromcubes-react/providers");
   }
@@ -186,7 +189,16 @@ test("no providers dependency, no routes", async () => {
 
 test("GET /fromcubes-react/css-classes lists the engine in force, behind read permission", async () => {
   const providers = build();
-  const empty = (engine) => ({ engine, classes: [], colors: [], modifiers: [], classModifiers: [], variants: [], describe: false, canonical: false });
+  const empty = (engine) => ({
+    engine,
+    classes: [],
+    colors: [],
+    modifiers: [],
+    classModifiers: [],
+    variants: [],
+    describe: false,
+    canonical: false,
+  });
   let res = await request(app).get("/fromcubes-react/css-classes");
   expect(res.status).toBe(200);
   // The TAILWIND stand-in has no editor data, so the list is empty here;
@@ -209,7 +221,9 @@ test("GET /fromcubes-react/css-describe explains newline-separated candidates, b
     editor: {
       describe: (list) => {
         seen.push(list);
-        return list.map((c) => (c === "p-4" ? { hover: ".p-4 {}", documentation: ".p-4 {}", detail: "padding: 1rem;", color: null } : null));
+        return list.map((c) =>
+          c === "p-4" ? { hover: ".p-4 {}", documentation: ".p-4 {}", detail: "padding: 1rem;", color: null } : null,
+        );
       },
     },
   };

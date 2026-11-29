@@ -63,7 +63,9 @@ function createAdminSecurity(RED) {
     if (RED.auth && typeof RED.auth.needsPermission === "function") {
       return RED.auth.needsPermission(scope);
     }
-    return function (_req, _res, next) { next(); };
+    return function (_req, _res, next) {
+      next();
+    };
   }
   const PERM_READ = needsPerm("portal-react.read");
   const PERM_WRITE = needsPerm("portal-react.write");
@@ -99,14 +101,9 @@ function createAdminSecurity(RED) {
   // Default = 60 tokens / 60 s → 1 req/s sustained, 60 burst. Tunable via
   // RED.settings.portalReact.rateLimit = { tokens, windowMs }. The buckets
   // are pruned every 5 minutes to bound memory usage.
-  const rateLimitCfg = (RED.settings.portalReact &&
-    RED.settings.portalReact.rateLimit) || {};
-  const RATE_LIMIT_TOKENS = Number.isFinite(rateLimitCfg.tokens)
-    ? rateLimitCfg.tokens
-    : 60;
-  const RATE_LIMIT_WINDOW_MS = Number.isFinite(rateLimitCfg.windowMs)
-    ? rateLimitCfg.windowMs
-    : 60_000;
+  const rateLimitCfg = (RED.settings.portalReact && RED.settings.portalReact.rateLimit) || {};
+  const RATE_LIMIT_TOKENS = Number.isFinite(rateLimitCfg.tokens) ? rateLimitCfg.tokens : 60;
+  const RATE_LIMIT_WINDOW_MS = Number.isFinite(rateLimitCfg.windowMs) ? rateLimitCfg.windowMs : 60_000;
   if (!RED.settings.portalReactRateBuckets) RED.settings.portalReactRateBuckets = new Map();
   const rateBuckets = RED.settings.portalReactRateBuckets;
 
@@ -132,10 +129,7 @@ function createAdminSecurity(RED) {
       rateBuckets.set(ip, b);
     }
     const elapsed = now - b.last;
-    b.tokens = Math.min(
-      RATE_LIMIT_TOKENS,
-      b.tokens + (elapsed * RATE_LIMIT_TOKENS) / RATE_LIMIT_WINDOW_MS,
-    );
+    b.tokens = Math.min(RATE_LIMIT_TOKENS, b.tokens + (elapsed * RATE_LIMIT_TOKENS) / RATE_LIMIT_WINDOW_MS);
     b.last = now;
     if (b.tokens < 1) {
       res.set("Retry-After", Math.ceil(RATE_LIMIT_WINDOW_MS / 1000));

@@ -30,11 +30,7 @@
  * @returns {string}
  */
 function esc(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 /**
@@ -104,9 +100,7 @@ function errorOverlayInnerHtml({ title, hint, message, statusLine, statusOk }) {
     `<h1>${esc(title)}</h1>` +
     (hint ? `<p class="__hint">${esc(hint)}</p>` : "") +
     `<pre>${esc(message)}</pre>` +
-    (statusLine
-      ? `<p class="__status${statusOk ? "" : " __off"}" id="__err_status">${esc(statusLine)}</p>`
-      : "")
+    (statusLine ? `<p class="__status${statusOk ? "" : " __off"}" id="__err_status">${esc(statusLine)}</p>` : "")
   );
 }
 
@@ -141,7 +135,9 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
       ${cssHash ? `<link rel="stylesheet" href="${nodeRoot}/fromcubes/css/${cssHash}.css">` : ""}
       ${escScript(customHead)}
       <style>${ERROR_OVERLAY_CSS}</style>
-      ${showWsStatus ? `<style>
+      ${
+        showWsStatus
+          ? `<style>
         #__cs {
           position: fixed; bottom: 6px; right: 6px;
           padding: 3px 8px; font-size: 10px; border-radius: 3px;
@@ -151,7 +147,9 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
         #__cs:hover { opacity: 1 }
         #__cs.ok { color: #4ade80 }
         #__cs.err { color: #f87171 }
-      </style>` : ""}
+      </style>`
+          : ""
+      }
     </head>
     <body>
       <div id="root"></div>

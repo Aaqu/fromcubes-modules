@@ -1,7 +1,5 @@
 {
-  "plugins": [
-    "../../node_modules/jsdoc-plugin-typescript"
-  ],
+  "plugins": ["../../node_modules/jsdoc-plugin-typescript"],
   "typescript": {
     "moduleRoot": "."
   },

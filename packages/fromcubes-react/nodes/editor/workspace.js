@@ -337,9 +337,7 @@
    * @returns {Object} Monaco model
    */
   function createModel(file, value) {
-    const uri = monaco.Uri.parse(
-      "file:///fc-ws-" + file.nodeId + "-" + file.field + "." + extOf(file),
-    );
+    const uri = monaco.Uri.parse("file:///fc-ws-" + file.nodeId + "-" + file.field + "." + extOf(file));
     const stale = monaco.editor.getModel(uri);
     if (stale) stale.dispose();
     const model = monaco.editor.createModel(value, file.lang, uri);
@@ -640,11 +638,7 @@
   function injectIconSprite() {
     $.ajax({ url: ASSET_BASE + "editor/icons.svg", dataType: "text" })
       .done(function (markup) {
-        $("<div>")
-          .attr("id", "fc-ws-icon-sprite")
-          .css("display", "none")
-          .html(markup)
-          .appendTo(document.body);
+        $("<div>").attr("id", "fc-ws-icon-sprite").css("display", "none").html(markup).appendTo(document.body);
         spriteReady = true;
         if (overlayVisible()) renderTree();
       })
@@ -816,11 +810,7 @@
       if (file.disabled) markDisabled(row, file.disabled);
       const err = errorFor(file);
       if (err) {
-        $("<span>")
-          .addClass("fc-ws-mark fc-ws-error")
-          .attr("title", err)
-          .text("\u25CF")
-          .appendTo(row);
+        $("<span>").addClass("fc-ws-mark fc-ws-error").attr("title", err).text("\u25CF").appendTo(row);
       } else if (isDirty(file)) {
         $("<span>")
           .addClass("fc-ws-mark fc-ws-dirty")
@@ -925,9 +915,7 @@
   function updateStatus() {
     if (!statusEl) return;
     const dirtyCount = files.filter(isDirty).length;
-    statusEl.text(
-      dirtyCount ? dirtyCount + " file(s) changed — not deployed" : "All changes deployed",
-    );
+    statusEl.text(dirtyCount ? dirtyCount + " file(s) changed — not deployed" : "All changes deployed");
     statusEl.toggleClass("fc-ws-has-changes", dirtyCount > 0);
     if (deployBtn) deployBtn.toggleClass("disabled", !RED.nodes.dirty());
   }
@@ -1166,9 +1154,7 @@
         renderTree();
       })
       .appendTo(filterRow);
-    const gear = $(
-      '<span class="fc-ws-toggle fc-ws-gear" title="Tree settings"><i class="fa fa-cog"></i></span>',
-    )
+    const gear = $('<span class="fc-ws-toggle fc-ws-gear" title="Tree settings"><i class="fa fa-cog"></i></span>')
       .on("click", function (ev) {
         ev.stopPropagation();
         toggleSettingsPanel();
@@ -1249,10 +1235,7 @@
       }
       window.__fcApplyJsxDefaults();
       monacoHost.empty();
-      editor = monaco.editor.create(
-        monacoHost[0],
-        Object.assign({ model: null }, window.__fcEditorOpts),
-      );
+      editor = monaco.editor.create(monacoHost[0], Object.assign({ model: null }, window.__fcEditorOpts));
       // Same JSX affordances as the node dialogs. Self-close collapse is JSX
       // shaped; head.html files are the rare exception where it can fire.
       if (window.__fcAttachSelfClose) window.__fcAttachSelfClose(editor);
@@ -1471,11 +1454,15 @@
         ev.preventDefault();
         open();
       });
-    $("<img>")
-      .addClass("fc-ws-statusbar-icon")
-      .attr("src", ASSET_BASE + "icons/fromcubes-react.svg")
-      .attr("alt", "")
-      .appendTo(el);
+    // The node icon as a mask filled with the button's own text colour: the
+    // icon's dark ink would vanish on a dark Node-RED theme otherwise. Inlined
+    // as a data URL — Chrome fetches a mask-image by URL in CORS mode and
+    // draws nothing when that fails, where a data URL always lands.
+    const icon = $('<span aria-hidden="true"></span>').addClass("fc-ws-statusbar-icon").appendTo(el);
+    $.ajax({ url: ASSET_BASE + "icons/fromcubes-react.svg", dataType: "text" }).done(function (svg) {
+      const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+      icon.css({ "-webkit-mask-image": url, "mask-image": url });
+    });
     $("<span>").text(EDITOR_NAME).appendTo(el);
     RED.statusBar.add({ id: "fromcubes-react-editor", align: "right", element: el });
     RED.actions.add("fromcubes:open-react-editor", function () {
@@ -1517,10 +1504,10 @@
         entry.lastSynced = nodeValue;
         entry.model.setValue(nodeValue);
       } else {
-        RED.notify(
-          entry.file.path + " changed outside the editor — keeping your version.",
-          { type: "warning", timeout: 6000 },
-        );
+        RED.notify(entry.file.path + " changed outside the editor — keeping your version.", {
+          type: "warning",
+          timeout: 6000,
+        });
       }
     });
     renderAll();
@@ -1544,11 +1531,9 @@
     collect();
     refreshErrors(renderAll);
 
-    ["nodes:add", "nodes:remove", "nodes:change", "flows:change", "workspace:change"].forEach(
-      function (evt) {
-        RED.events.on(evt, onFlowsChanged);
-      },
-    );
+    ["nodes:add", "nodes:remove", "nodes:change", "flows:change", "workspace:change"].forEach(function (evt) {
+      RED.events.on(evt, onFlowsChanged);
+    });
     RED.events.on("deploy", function () {
       refreshErrors(renderAll);
       renderAll();

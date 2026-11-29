@@ -1,0 +1,662 @@
+<style>
+  /* The connection badge drawn above each query node. Node-RED's own theme
+     variables carry it through light and dark; the fallbacks keep it legible
+     on themes that do not define them. */
+  .fromcubes-db-conn-badge div {
+    font-size: 10px;
+    line-height: 16px;
+    text-align: left;
+    /* Lines the text up with the node's left edge rather than its icon. */
+    padding-left: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--red-ui-node-label-color, #666);
+    opacity: 0.75;
+  }
+</style>
+
+<script type="text/javascript">
+  // The SQL Editor (nodes/editor/) loads from this package's versioned asset
+  // path, which the runtime exports as a node setting: a cache in front of
+  // Node-RED can then never hand this template an older editor script.
+  (function () {
+    const base = (RED.settings && RED.settings.fromcubesDbQueryAssetBase) || "fromcubes-db/";
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = base + "editor/sql-editor.css";
+    document.head.appendChild(link);
+    ["sql-model.js", "sql-editor.js"].forEach(function (file) {
+      const s = document.createElement("script");
+      s.src = base + "editor/" + file;
+      s.async = false;
+      document.head.appendChild(s);
+    });
+  })();
+</script>
+
+<script type="text/javascript">
+  (function () {
+    // Kept in step with lib/params.js. These are the plain JS checks, and they
+    // stay in the picker for good: every deployed flow has one of these eight
+    // words saved in it, and dropping one would change what that flow means.
+    const PARAM_TYPES = ["auto", "string", "number", "integer", "boolean", "date", "json", "buffer"];
+
+    // Column types per product, fetched once each from the admin endpoint so
+    // that lib/sql/types.js stays the only list. Keyed by product id.
+    const columnTypes = {};
+
+    function loadColumnTypes(product) {
+      if (!product) return Promise.resolve([]);
+      if (columnTypes[product]) return Promise.resolve(columnTypes[product]);
+      return $.getJSON("fromcubes-db/types/" + encodeURIComponent(product))
+        .then(function (types) {
+          columnTypes[product] = types;
+          return types;
+        })
+        .catch(function () {
+          // An older runtime, or a product it does not know: the generic types
+          // still work, so the dialog carries on without the native ones.
+          columnTypes[product] = [];
+          return [];
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // The database a query runs against is written above the node, so a node
+    // can carry both its own name and its connection type. The badge is drawn
+    // into the node's own SVG group, which means it follows the node through
+    // drags, zoom and panning for free.
+    //
+    // Everything below is decoration. It hangs off RED.hooks, the editor's
+    // documented extension point, and never touches Node-RED's own DOM or CSS
+    // classes. If a future release drops the hooks or changes their payload,
+    // the badge silently stops being drawn and the editor is unaffected.
+    // ---------------------------------------------------------------------
+
+    const BADGE_CLASS = "fromcubes-db-conn-badge";
+    const SVG_NS = "http://www.w3.org/2000/svg";
+
+    /**
+     * The dialect names come from the connection node's own definition, so
+     * adding a dialect never means remembering to edit this file too. An
+     * unknown dialect falls back to its own id rather than vanishing.
+     */
+    function dialectLabel(dialect) {
+      const def = typeof RED.nodes.getType === "function" ? RED.nodes.getType("fromcubes-db-connection") : null;
+      const labels = (def && def.dialectLabels) || {};
+      return labels[dialect] || dialect;
+    }
+
+    /** The badge text, or '' when this node should carry no badge. */
+    function connLabel(node) {
+      const conn = node && node.connection ? RED.nodes.node(node.connection) : null;
+      // Connections saved before the checkbox existed have no showDialect,
+      // so only an explicit false opts out.
+      if (!conn || conn.showDialect === false || !conn.dialect) return "";
+      return dialectLabel(conn.dialect);
+    }
+
+    function paintBadge(evt) {
+      const node = evt && evt.node;
+      const el = evt && evt.el;
+      if (!node || node.type !== "fromcubes-db-query") return;
+      if (!el || typeof el.appendChild !== "function" || typeof el.querySelector !== "function") return;
+
+      // Scoped to our own child; nothing else in the group is ours to touch.
+      let holder = el.querySelector(":scope > ." + BADGE_CLASS);
+      const text = connLabel(node);
+
+      if (!text) {
+        if (holder) holder.remove();
+        return;
+      }
+
+      if (!holder) {
+        holder = document.createElementNS(SVG_NS, "foreignObject");
+        holder.setAttribute("class", BADGE_CLASS);
+        holder.setAttribute("height", "16");
+        holder.setAttribute("y", "-18"); // above the node body
+        holder.setAttribute("x", "0");
+        holder.setAttribute("pointer-events", "none"); // clicks belong to the node
+        holder.appendChild(document.createElement("div"));
+        el.appendChild(holder);
+      }
+
+      // The redraw hook fires for every node on every redraw, so only write
+      // what actually changed.
+      const width = String(node.w || 140);
+      if (holder.getAttribute("width") !== width) holder.setAttribute("width", width);
+      const div = holder.firstChild;
+      if (div && div.textContent !== text) div.textContent = text;
+    }
+
+    function safePaint(evt) {
+      // A throw in a hook would break the redraw pass for the whole canvas.
+      try {
+        paintBadge(evt);
+      } catch (err) {
+        /* the badge is decoration; the editor is not */
+      }
+    }
+
+    if (RED.hooks && typeof RED.hooks.add === "function") {
+      RED.hooks.add("viewAddNode.fromcubes-db", safePaint);
+      RED.hooks.add("viewRedrawNode.fromcubes-db", safePaint);
+    }
+
+    // Editing a connection does not mark the query nodes using it as dirty,
+    // so ask for a redraw after any dialog save.
+    if (RED.events && typeof RED.events.on === "function") {
+      RED.events.on("editor:save", function () {
+        try {
+          RED.nodes.eachNode(function (n) {
+            if (n.type === "fromcubes-db-query") n.dirty = true;
+          });
+          if (RED.view && typeof RED.view.redraw === "function") RED.view.redraw();
+        } catch (err) {
+          /* as above */
+        }
+      });
+    }
+
+    /** Pulls :name / :...name out of the SQL, skipping literals and comments. */
+    function placeholdersIn(sql) {
+      const found = [];
+      const stripped = String(sql || "")
+        .replace(/'(?:[^']|'')*'/g, "''")
+        .replace(/"(?:[^"]|"")*"/g, '""')
+        .replace(/`(?:[^`])*`/g, "``")
+        .replace(/--[^\n]*/g, "")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/::/g, "  ");
+      const re = /:(\.\.\.)?([A-Za-z_][A-Za-z0-9_$]*)/g;
+      let m;
+      while ((m = re.exec(stripped)) !== null) {
+        if (found.indexOf(m[2]) === -1) found.push(m[2]);
+      }
+      return found;
+    }
+
+    RED.nodes.registerType("fromcubes-db-query", {
+      category: "fromcubes",
+      color: "#5eead4",
+      defaults: {
+        name: { value: "" },
+        connection: { value: "", type: "fromcubes-db-connection", required: true },
+        sql: { value: "", required: true },
+        params: { value: [] },
+        output: { value: "rows" },
+        target: { value: "payload", required: true },
+        timeoutMs: { value: "", validate: RED.validators.number(true) },
+      },
+      inputs: 1,
+      outputs: 1,
+      icon: "fromcubes-db.svg",
+      paletteLabel: "db query",
+      label: function () {
+        // Which database this runs against is written above the node by the
+        // badge, so the label stays free for the user's own name.
+        return this.name || "db query";
+      },
+      labelStyle: function () {
+        return this.name ? "node_label_italic" : "";
+      },
+      oneditprepare: function () {
+        const node = this;
+
+        const tabs = RED.tabs.create({
+          id: "fromcubes-db-query-tabs",
+          onchange: function (tab) {
+            $("#fromcubes-db-query-tabs-content").children().hide();
+            $("#" + tab.id).show();
+            // The SQL editor is laid out from the tray height, which it can only
+            // measure while its tab is the visible one.
+            if (tab.id === "fromcubes-db-query-tab-sql") RED.tray.resize();
+          },
+        });
+        tabs.addTab({ id: "fromcubes-db-query-tab-sql", iconClass: "fa fa-file-code-o", label: "Query" });
+        tabs.addTab({
+          id: "fromcubes-db-query-tab-connection",
+          iconClass: "fa fa-database",
+          label: "Connection",
+        });
+        tabs.activateTab("fromcubes-db-query-tab-sql");
+
+        // Saves and closes this dialog (its oneditsave owns the same fields),
+        // then opens the SQL Editor on this node.
+        $("#fcdb-btn-sql-editor").on("click", function (ev) {
+          ev.preventDefault();
+          if (window.__fcdbSqlEditor) window.__fcdbSqlEditor.openNode(node.id);
+          else RED.notify("The SQL Editor did not load — reload the editor page.", "warning");
+        });
+
+        node.editor = RED.editor.createEditor({
+          id: "node-input-sql-editor",
+          mode: "ace/mode/sql",
+          value: node.sql || "",
+        });
+
+        // --- parameter type picker -------------------------------------
+        // The list of column types depends on the connection, so it is built
+        // from the product the connection node carries and rebuilt when that
+        // connection changes.
+
+        function selectedProduct() {
+          const id = $("#node-input-connection").val();
+          const conn = id ? RED.nodes.node(id) : null;
+          return conn && conn.dialect ? conn.dialect : "";
+        }
+
+        function typeMeta(name) {
+          const types = columnTypes[selectedProduct()] || [];
+          for (let i = 0; i < types.length; i++) if (types[i].name === name) return types[i];
+          return null;
+        }
+
+        function showArgsFor(as, asArgs) {
+          const meta = typeMeta(as.val());
+          const takesArgs = !!meta && meta.args !== "none";
+          asArgs.toggle(takesArgs);
+          let hint = "n";
+          if (meta && meta.args === "precision") hint = "p,s";
+          else if (meta && meta.formats && meta.formats.length) hint = "n, " + meta.formats.join("|");
+          asArgs.attr("placeholder", hint);
+          asArgs.attr("title", hint);
+          if (!takesArgs) asArgs.val("");
+        }
+
+        function fillTypePicker(as, asArgs, selected) {
+          as.empty();
+          const generic = $("<optgroup/>", { label: "generic" }).appendTo(as);
+          PARAM_TYPES.forEach(function (t) {
+            generic.append($("<option/>", { value: t }).text(t));
+          });
+
+          const product = selectedProduct();
+          return loadColumnTypes(product).then(function (types) {
+            const groups = {};
+            types.forEach(function (t) {
+              if (!groups[t.category]) {
+                groups[t.category] = $("<optgroup/>", { label: t.category }).appendTo(as);
+              }
+              let suffix = t.args === "none" ? "" : t.args === "precision" ? "(p,s)" : "(n)";
+              if (t.formats && t.formats.length) suffix = "(n, format)";
+              if (t.since) suffix += " — " + t.since + "+";
+              groups[t.category].append($("<option/>", { value: t.name }).text(t.name + suffix));
+            });
+
+            as.val(selected);
+            // A type this product does not have — an older flow, or the
+            // connection was just switched to another database. Keeping it
+            // selected beats turning it into 'auto' behind the user's back.
+            if (as.val() === null) {
+              $("<optgroup/>", { label: "not in " + (product || "this database") })
+                .append($("<option/>", { value: selected }).text(selected))
+                .appendTo(as);
+              as.val(selected);
+            }
+            showArgsFor(as, asArgs);
+          });
+        }
+
+        $("#node-input-connection").on("change", function () {
+          $("#node-input-params-container")
+            .editableList("items")
+            .each(function () {
+              const row = $(this);
+              const as = row.find(".node-input-param-as");
+              fillTypePicker(as, row.find(".node-input-param-as-args"), as.val() || "auto");
+            });
+        });
+
+        const list = $("#node-input-params-container");
+        list.css({ "min-height": "150px", "min-width": "450px" }).editableList({
+          removable: true,
+          sortable: true,
+          addItem: function (container, index, data) {
+            const row = $("<div/>", { style: "display:flex; gap:6px; align-items:center;" }).appendTo(container);
+
+            $("<span/>", { style: "color:#888;" }).text(":").appendTo(row);
+
+            const name = $("<input/>", {
+              class: "node-input-param-name",
+              type: "text",
+              placeholder: "name",
+              style: "width:120px;",
+            })
+              .appendTo(row)
+              .val(data.name || "");
+
+            const value = $("<input/>", { class: "node-input-param-value", type: "text" })
+              .appendTo(row)
+              .typedInput({
+                default: data.type || "msg",
+                types: ["msg", "flow", "global", "str", "num", "bool", "json", "bin", "date", "env", "jsonata"],
+              });
+            value.typedInput("type", data.type || "msg");
+            value.typedInput("value", data.value === undefined ? "" : data.value);
+
+            // Declared type. "auto" binds whatever arrives; anything else is
+            // checked before the value reaches the driver.
+            const as = $("<select/>", {
+              class: "node-input-param-as",
+              title: "expected type",
+              style: "width:130px; flex:none;",
+            }).appendTo(row);
+
+            // Length or precision for the types that take one: varchar -> 50,
+            // numeric -> 10,2. Kept apart from the name so the picker can stay
+            // a picker rather than a free-text field.
+            const asArgs = $("<input/>", {
+              class: "node-input-param-as-args",
+              type: "text",
+              placeholder: "n",
+              title: "length or precision",
+              style: "width:60px; flex:none;",
+            })
+              .appendTo(row)
+              .val(data.asArgs || "");
+
+            fillTypePicker(as, asArgs, data.as || "auto");
+            as.on("change", function () {
+              showArgsFor(as, asArgs);
+            });
+
+            name.on("change keyup", updateHint);
+          },
+          removeItem: updateHint,
+        });
+
+        (node.params || []).forEach(function (param) {
+          list.editableList("addItem", param);
+        });
+
+        node.editor.on("change", updateHint);
+        updateHint();
+
+        function updateHint() {
+          // Deferred so the value is read after editableList finishes its DOM work.
+          setTimeout(function () {
+            const declared = list
+              .editableList("items")
+              .map(function () {
+                return $(this).find(".node-input-param-name").val();
+              })
+              .get()
+              .filter(Boolean);
+            const used = placeholdersIn(node.editor ? node.editor.getValue() : node.sql);
+
+            const missing = used.filter(function (n) {
+              return declared.indexOf(n) === -1;
+            });
+            const unused = declared.filter(function (n) {
+              return used.indexOf(n) === -1;
+            });
+
+            const parts = [];
+            if (missing.length) parts.push("no value for :" + missing.join(", :"));
+            if (unused.length) parts.push("never used: :" + unused.join(", :"));
+
+            $("#node-input-params-hint")
+              .text(parts.join(" — "))
+              .css("color", missing.length ? "#a94442" : "#888");
+          }, 0);
+        }
+      },
+      oneditsave: function () {
+        const node = this;
+        node.sql = node.editor.getValue();
+        node.editor.destroy();
+        delete node.editor;
+
+        const params = [];
+        $("#node-input-params-container")
+          .editableList("items")
+          .each(function () {
+            const row = $(this);
+            const name = row.find(".node-input-param-name").val();
+            if (!name) return;
+            const value = row.find(".node-input-param-value");
+            params.push({
+              name: name.trim(),
+              type: value.typedInput("type"),
+              value: value.typedInput("value"),
+              as: row.find(".node-input-param-as").val() || "auto",
+              asArgs: (row.find(".node-input-param-as-args").val() || "").trim(),
+            });
+          });
+        node.params = params;
+      },
+      oneditcancel: function () {
+        if (this.editor) {
+          this.editor.destroy();
+          delete this.editor;
+        }
+      },
+      oneditresize: function (size) {
+        // Everything outside the tab content — the name row and the tab strip —
+        // plus every sibling of the editor inside the tab, is what the editor
+        // does not get.
+        let height = size.height;
+        $("#dialog-form")
+          .children()
+          .each(function () {
+            if (this.id !== "fromcubes-db-query-tabs-content") height -= $(this).outerHeight(true);
+          });
+        $("#fromcubes-db-query-tab-sql")
+          .children()
+          .each(function () {
+            if (!$(this).hasClass("node-text-editor-row")) height -= $(this).outerHeight(true);
+          });
+
+        const editorRow = $("#fromcubes-db-query-tab-sql > .node-text-editor-row");
+        height -= (parseInt(editorRow.css("marginTop"), 10) || 0) + (parseInt(editorRow.css("marginBottom"), 10) || 0);
+
+        $("#node-input-sql-editor").css("height", Math.max(120, height) + "px");
+        if (this.editor) this.editor.resize();
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="fromcubes-db-query">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="optional" />
+  </div>
+
+  <!-- The statement and its parameters are what this node is about; where it
+       runs and what it returns are set once and rarely touched again, so they
+       move off to their own tab instead of pushing the SQL editor down. -->
+  <div class="form-row fromcubes-db-tabs-row">
+    <ul style="min-width: 450px; margin-bottom: 20px" id="fromcubes-db-query-tabs"></ul>
+  </div>
+
+  <div id="fromcubes-db-query-tabs-content" style="min-height: calc(100% - 95px)">
+    <div id="fromcubes-db-query-tab-sql" style="display: none">
+      <div class="form-row" style="margin-bottom: 0">
+        <label for="node-input-sql-editor"><i class="fa fa-file-code-o"></i> SQL</label>
+        <button
+          type="button"
+          id="fcdb-btn-sql-editor"
+          class="red-ui-button red-ui-button-small"
+          style="float: right"
+          title="Edit the SQL and its parameters against a sample message"
+        >
+          <i class="fa fa-expand"></i> SQL Editor
+        </button>
+      </div>
+      <div class="form-row node-text-editor-row">
+        <div style="height: 200px; min-height: 120px" class="node-text-editor" id="node-input-sql-editor"></div>
+      </div>
+      <div class="form-tips" style="margin-bottom: 10px">
+        Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
+        pasted into the statement.
+      </div>
+
+      <div class="form-row">
+        <label><i class="fa fa-list"></i> Parameters</label>
+        <ol id="node-input-params-container"></ol>
+        <div id="node-input-params-hint" style="font-size: 0.85em; color: #888; margin-top: 4px"></div>
+      </div>
+    </div>
+
+    <div id="fromcubes-db-query-tab-connection" style="display: none">
+      <div class="form-row">
+        <label for="node-input-connection"><i class="fa fa-database"></i> Connection</label>
+        <input type="text" id="node-input-connection" />
+      </div>
+
+      <div class="form-row">
+        <label for="node-input-output"><i class="fa fa-sign-out"></i> Result</label>
+        <select id="node-input-output">
+          <option value="rows">all rows (array)</option>
+          <option value="single">first row only</option>
+          <option value="count">affected row count</option>
+          <option value="msgPerRow">one message per row</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label for="node-input-target">to</label>
+        <!-- The result always lands on the message, so the dialog says so
+             instead of leaving the user to guess what "payload" is relative to. -->
+        <span style="color: var(--red-ui-form-text-color, #666); margin-right: 2px">msg.</span>
+        <input type="text" id="node-input-target" placeholder="payload" style="width: 160px" />
+      </div>
+
+      <div class="form-row">
+        <label for="node-input-timeoutMs">Timeout</label>
+        <input type="text" id="node-input-timeoutMs" placeholder="connection default" style="width: 120px" />
+        ms
+      </div>
+      <div class="form-tips">
+        Covers the whole wait, queueing included. Setting it above the connection's own Query timeout changes nothing on
+        PostgreSQL, Oracle and SQL Server — their drivers cancel at the connection's value.
+      </div>
+    </div>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="fromcubes-db-query">
+  <p>Runs a SQL statement with values bound as parameters.</p>
+  <p>
+    The statement comes from this dialog and nothing else. Values arrive through the parameter list and are bound by the
+    driver, so message content cannot change what the statement does — SQL injection has no way in.
+  </p>
+  <p>
+    <b>Query</b> holds the statement and its parameters. <b>Connection</b> holds the things you set once: which database
+    this runs against, what the result looks like, which message property it lands on, and the timeout.
+  </p>
+
+  <h3>Placeholders</h3>
+  <dl class="message-properties">
+    <dt>:name</dt>
+    <dd>One value. Works for strings, numbers, booleans, dates, buffers and null.</dd>
+    <dt>:...name</dt>
+    <dd>An array expanded into a value list, for <code>IN (:...ids)</code>. An empty array matches nothing.</dd>
+  </dl>
+  <h3>Parameter types</h3>
+  <p>
+    The select next to each parameter declares what the value must be. With
+    <code>auto</code> it is bound as it arrives. Anything else is checked first, so a bad value fails with the
+    parameter's name instead of a driver error about a column you did not mention.
+  </p>
+  <dl class="message-properties">
+    <dt>string</dt>
+    <dd>Numbers, booleans and dates are converted; objects are rejected — use json.</dd>
+    <dt>number / integer</dt>
+    <dd>Numeric strings are accepted; <code>"abc"</code>, NaN and Infinity are not.</dd>
+    <dt>boolean</dt>
+    <dd><code>true</code>/<code>false</code>, <code>"yes"</code>/<code>"no"</code>, <code>1</code>/<code>0</code>.</dd>
+    <dt>date</dt>
+    <dd>A Date, an ISO string or an epoch number. An unparseable date is an error.</dd>
+    <dt>json</dt>
+    <dd>An object, an array, or a JSON string that is parsed first.</dd>
+    <dt>buffer</dt>
+    <dd>A Buffer, a Uint8Array, or a base64 string.</dd>
+  </dl>
+  <p>
+    For a spread parameter the check runs on every element, so
+    <code>IN (:...ids)</code> declared as <code>integer</code> rejects the whole message if one id is junk.
+  </p>
+
+  <h3>Column types</h3>
+  <p>
+    Below the generic types the select lists the column types of the database this node's connection points at, with a
+    field beside it for the length or precision. The value is then checked against that type as the product defines it.
+    The declaration is read before binding and never reaches the SQL text.
+  </p>
+  <p>
+    Each product's own rules apply, which is the reason to pick one:
+    <code>varchar(50)</code> is 50 characters on PostgreSQL, MySQL, MariaDB and CockroachDB, but 50 <b>bytes</b> on SQL
+    Server — <code>'ółć'</code> is six of them. Oracle counts bytes too, unless the length says
+    <code>varchar2(50 char)</code>. <code>tinyint</code> is 0…255 on SQL Server and −128…127 on MySQL.
+  </p>
+  <p>
+    Beyond length it checks integer ranges, decimal digit budgets, date ranges — <code>datetime</code> on SQL Server
+    starts in 1753 and MySQL's <code>TIMESTAMP</code> stops in 2038, a fraction the column rounds away checked as
+    rounded — and the shapes of <code>uuid</code>, <code>inet</code>, <code>macaddr</code>, <code>bit</code>, ranges and
+    SQL Server's <code>time</code>.
+  </p>
+  <p>
+    <code>vector</code> takes the number of dimensions, and on SQL Server and Oracle a storage format after it:
+    <code>3, float32</code>. The value is an array of numbers, a typed array or its JSON text.
+  </p>
+  <p>
+    The declared type also picks the driver's bind type — a Date for <code>datetime2</code> is not sent as the legacy
+    <code>DATETIME</code>, a JSON array is not turned into a PostgreSQL array. On Oracle any object is bound as JSON,
+    declared or not, so a payload can never be read as a bind definition.
+  </p>
+  <p>
+    <b>Dates are UTC.</b> A column without a time zone receives the Date's UTC wall clock and is read back the same way,
+    whatever zone Node-RED runs in; text without a zone means UTC. More digits than a Date holds, or an offset
+    (<code>timestamptz</code>, <code>datetimeoffset</code>), travel as text so nothing is cut.
+  </p>
+  <p>
+    Numbers too large for a JavaScript double are kept exactly: a BigInt stays a BigInt and a numeric string stays a
+    string, so a 19-digit id reaches the database as the id you sent rather than as the one
+    <code>Number()</code> rounds it to.
+  </p>
+  <p>
+    SQLite accepts <code>VARCHAR(5)</code> and then stores anything at all in it. The length check there is this node's,
+    not the database's.
+  </p>
+
+  <p>
+    Each dialect gets its own binding syntax automatically —
+    <code>$1</code> on Postgres, <code>@p1</code> on SQL Server, <code>:p1</code> on Oracle, <code>?</code> on MySQL.
+  </p>
+
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">array | object | number</span></dt>
+    <dd>Rows, the first row, or the affected row count, depending on Result.</dd>
+    <dt>rowCount <span class="property-type">number</span></dt>
+    <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE.</dd>
+  </dl>
+  <p>
+    Exact numbers are JS numbers only when that is exactly the value — a <code>BIGINT</code> past 2<sup>53</sup> arrives
+    as text, never rounded. Vectors are arrays, binary is a Buffer. SQL Server's <code>decimal</code> and
+    <code>money</code> arrive as doubles: cast them to <code>varchar</code> in the SQL when every digit counts.
+  </p>
+
+  <h3>On the canvas</h3>
+  <p>
+    The database this node runs against is written in small type above the node, leaving the node's own label for the
+    name you give it. The checkbox under the database picker on the connection turns that off.
+  </p>
+  <p>
+    The status marker says whose news it is. A <b>ring</b> is the shared connection — <code>connected</code> appears on
+    every node using that connection the moment any one of them opens it, because they all share the same pool, and red
+    appears on all of them if the server goes away. A <b>filled dot</b> is this node alone: <code>querying</code>, then
+    the row count or the error from its own statement.
+  </p>
+
+  <h3>Errors</h3>
+  <p>
+    Failures are reported through <code>done()</code>, so a Catch node picks them up. Constraint violations arrive as
+    recognisable errors (<code>UniqueViolationError</code>, <code>ForeignKeyViolationError</code>, ...) regardless of
+    which database raised them.
+  </p>
+</script>

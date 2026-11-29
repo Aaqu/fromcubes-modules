@@ -123,9 +123,7 @@ function registerRegistryNodes(RED, deps) {
 
     const existingOwner = compNameOwners[compName];
     if (existingOwner && existingOwner !== node.id) {
-      node.error(
-        `Component name "${compName}" is already used by another node`,
-      );
+      node.error(`Component name "${compName}" is already used by another node`);
       node.status({
         fill: "red",
         shape: "ring",
@@ -225,9 +223,7 @@ function registerRegistryNodes(RED, deps) {
 
     const existingOwner = compNameOwners[utilName];
     if (existingOwner && existingOwner !== node.id) {
-      node.error(
-        `Name "${utilName}" is already used by another component or utility`,
-      );
+      node.error(`Name "${utilName}" is already used by another component or utility`);
       node.status({
         fill: "red",
         shape: "ring",
@@ -263,10 +259,7 @@ function registerRegistryNodes(RED, deps) {
     }
 
     const syntaxErr = quickCheckSyntax(newCode);
-    const dupErr =
-      conflicts.length > 0
-        ? "duplicate symbols: " + conflicts.join(", ")
-        : null;
+    const dupErr = conflicts.length > 0 ? "duplicate symbols: " + conflicts.join(", ") : null;
     const combinedErr = syntaxErr || dupErr;
 
     utilities[utilName] = { code: newCode, error: combinedErr };

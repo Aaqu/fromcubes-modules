@@ -92,9 +92,7 @@ module.exports = function (RED) {
       try {
         result = h.fn(...args);
       } catch (e) {
-        RED.log.error(
-          `[portal-react] hook ${name} (${h.id}) threw: ${e.message}`,
-        );
+        RED.log.error(`[portal-react] hook ${name} (${h.id}) threw: ${e.message}`);
         return false;
       }
       if (result === false) return false;
@@ -122,9 +120,7 @@ module.exports = function (RED) {
         const next = h.fn(current, ...args);
         if (next !== undefined) current = next;
       } catch (e) {
-        RED.log.error(
-          `[portal-react] hook ${name} (${h.id}) threw: ${e.message}`,
-        );
+        RED.log.error(`[portal-react] hook ${name} (${h.id}) threw: ${e.message}`);
       }
     }
     return current;

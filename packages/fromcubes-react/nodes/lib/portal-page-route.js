@@ -28,16 +28,7 @@ function withNoStore(res) {
  * @returns {Function}
  */
 function createPortalPageHandler(opts) {
-  const {
-    endpoint,
-    pageState,
-    wsPath,
-    pageTitle,
-    nodeRoot,
-    buildPage,
-    buildErrorPage,
-    resolveUser,
-  } = opts;
+  const { endpoint, pageState, wsPath, pageTitle, nodeRoot, buildPage, buildErrorPage, resolveUser } = opts;
 
   return async function portalPageHandler(req, res) {
     let cssTimer = null;
@@ -45,9 +36,7 @@ function createPortalPageHandler(opts) {
       const state = pageState[endpoint];
       if (!state || state.building || !state.compiled) {
         const bWsPath = state?.wsPath || wsPath;
-        withNoStore(res)
-          .type("text/html")
-          .send(buildBuildingPage(bWsPath));
+        withNoStore(res).type("text/html").send(buildBuildingPage(bWsPath));
         return;
       }
 
@@ -75,23 +64,14 @@ function createPortalPageHandler(opts) {
         res
           .status(500)
           .type("text/html")
-          .send(
-            buildErrorPage(
-              state.pageTitle,
-              state.compiled.error,
-              state.wsPath,
-            ),
-          );
+          .send(buildErrorPage(state.pageTitle, state.compiled.error, state.wsPath));
         return;
       }
 
       const { cssHash } = await Promise.race([
         state.cssReady,
         new Promise((_, reject) => {
-          cssTimer = setTimeout(
-            () => reject(new Error("CSS generation timeout")),
-            15000,
-          );
+          cssTimer = setTimeout(() => reject(new Error("CSS generation timeout")), 15000);
         }),
       ]);
       // Clear the losing timer — without this every request leaves a 15 s
@@ -117,13 +97,7 @@ function createPortalPageHandler(opts) {
       res
         .status(500)
         .type("text/html")
-        .send(
-          buildErrorPage(
-            pageTitle,
-            "Page build failed: " + e.message,
-            wsPath,
-          ),
-        );
+        .send(buildErrorPage(pageTitle, "Page build failed: " + e.message, wsPath));
     }
   };
 }

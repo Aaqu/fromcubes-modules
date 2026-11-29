@@ -135,9 +135,11 @@
       function (id) {
         return id || "Flow";
       };
-    const flowOff = options.flowDisabled || function () {
-      return false;
-    };
+    const flowOff =
+      options.flowDisabled ||
+      function () {
+        return false;
+      };
 
     (nodes || []).forEach(function (node) {
       if (!node || !isPortalNodeType(node.type)) return;

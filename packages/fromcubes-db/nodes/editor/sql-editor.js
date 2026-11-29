@@ -1,0 +1,1490 @@
+/**
+ * SQL Editor — a full-screen editor for every db query node, built the way the
+ * React Editor in @aaqu/fromcubes-react is (one Monaco, one model per node,
+ * edits written onto the node with an undo entry, deploy left to the user),
+ * without depending on it.
+ *
+ * Under the SQL sits the Input panel: a sample message (typed, or captured
+ * from the node as it runs), its fields, and the parameters — each checked
+ * against the sample with the same functions a deployed node runs
+ * (POST fromcubes-db/sql/preview), so what it says is what the deploy does.
+ *
+ * Writes go to the node, never to the server. Close does not discard.
+ */
+(function () {
+  "use strict";
+
+  const PREFIX = "[fcdb-sql-editor]";
+  const EDITOR_NAME = "SQL Editor";
+  const FLUSH_DEBOUNCE_MS = 400;
+  const PREVIEW_DEBOUNCE_MS = 250;
+  const CAPTURE_POLL_MS = 1000;
+  const SAMPLES_KEY = "fcdbSqlEditorSamples";
+  const SETTINGS_KEY = "fcdbSqlEditorSettings";
+  const DEFAULT_SETTINGS = { treeWidth: 250, panelHeight: 300, panelTab: "input" };
+  const SOURCES = ["msg", "flow", "global", "str", "num", "bool", "json", "bin", "date", "env", "jsonata"];
+  const PARAM_TYPES = ["auto", "string", "number", "integer", "boolean", "date", "json", "buffer"];
+  const DEFAULT_SAMPLE = '{\n  "payload": {}\n}\n';
+
+  const ASSET_BASE = (RED.settings && RED.settings.fromcubesDbQueryAssetBase) || "fromcubes-db/";
+
+  let M = null; // window.__fcdbSqlModel
+
+  // DOM
+  let overlay = null;
+  let treeEl = null;
+  let tabsEl = null;
+  let monacoHost = null;
+  let fallbackEl = null;
+  let placeholderEl = null;
+  let panelEl = null;
+  let statusEl = null;
+  let deployBtn = null;
+  let filterEl = null;
+  let sampleHost = null;
+  let sampleFallback = null;
+  let sampleStatus = null;
+  let captureBtn = null;
+  let fieldsEl = null;
+  let paramsEl = null;
+  let connSelect = null;
+  let receivesEl = null;
+
+  // Monaco
+  let editor = null;
+  let sampleEditor = null;
+  let monacoReady = false;
+  let monacoFailed = false;
+  let completionRegistered = false;
+
+  /** nodeId → working state of an open node */
+  const entries = {};
+  const openIds = [];
+  let activeId = null;
+  let queries = [];
+  let filterText = "";
+  let settings = Object.assign({}, DEFAULT_SETTINGS);
+  let samples = {};
+  const flushTimers = {};
+  let previewTimer = null;
+  let previewSeq = 0;
+  let resyncTimer = null;
+  let selfEmitting = false;
+  let captureTimer = null;
+  const columnTypes = {};
+
+  // ── Settings and samples (localStorage, never the flow) ────
+
+  function loadJson(key, fallback) {
+    try {
+      const v = JSON.parse(localStorage.getItem(key) || "null");
+      return v && typeof v === "object" ? v : fallback;
+    } catch (err) {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (err) {
+      /* private mode, full storage: only persistence is lost */
+    }
+  }
+
+  function loadSettings() {
+    const s = loadJson(SETTINGS_KEY, {});
+    settings = Object.assign({}, DEFAULT_SETTINGS);
+    if (Number(s.treeWidth) >= 150) settings.treeWidth = Number(s.treeWidth);
+    if (Number(s.panelHeight) >= 120) settings.panelHeight = Number(s.panelHeight);
+    if (s.panelTab === "input" || s.panelTab === "receives") settings.panelTab = s.panelTab;
+    // A sample is the user's test data, kept in this browser only: it may hold
+    // things that do not belong in flows.json.
+    samples = loadJson(SAMPLES_KEY, {});
+  }
+
+  // ── Nodes ──────────────────────────────────────────────────
+
+  function queryNodes() {
+    const out = [];
+    RED.nodes.eachNode(function (n) {
+      if (n.type === "fromcubes-db-query") out.push(n);
+    });
+    return out;
+  }
+
+  function flowOf(id) {
+    return RED.nodes.workspace(id) || RED.nodes.subflow(id) || null;
+  }
+
+  function connections() {
+    const out = [];
+    RED.nodes.eachConfig(function (c) {
+      if (c.type === "fromcubes-db-connection") out.push(c);
+    });
+    out.sort(function (a, b) {
+      return label(a).localeCompare(label(b));
+    });
+    return out;
+  }
+
+  function label(conn) {
+    const def = RED.nodes.getType("fromcubes-db-connection");
+    try {
+      return def && def.label ? def.label.call(conn) : conn.name || conn.id;
+    } catch (err) {
+      return conn.name || conn.id;
+    }
+  }
+
+  function collect() {
+    queries = M.collectQueries(queryNodes(), flowOf, function (id) {
+      return RED.nodes.node(id);
+    });
+  }
+
+  function productOf(entry) {
+    const conn = entry && entry.connection ? RED.nodes.node(entry.connection) : null;
+    return conn && conn.dialect ? conn.dialect : "";
+  }
+
+  // ── Entries: what is being edited, per node ────────────────
+
+  function modelGone(entry) {
+    return !entry.model || (entry.model.isDisposed && entry.model.isDisposed());
+  }
+
+  function ensureModel(entry) {
+    if (!monacoReady) return;
+    if (modelGone(entry)) {
+      // Node-RED disposes every Monaco model when any of its own dialogs
+      // closes; the text lives in the entry too, so nothing is lost.
+      const uri = monaco.Uri.parse("file:///fcdb-sql-" + entry.id + ".sql");
+      const stale = monaco.editor.getModel(uri);
+      if (stale) stale.dispose();
+      entry.model = monaco.editor.createModel(entry.sql, "sql", uri);
+      entry.model.onDidChangeContent(function () {
+        entry.sql = entry.model.getValue();
+        scheduleFlush(entry.id);
+        schedulePreview();
+      });
+    }
+    if (!entry.sampleModel || (entry.sampleModel.isDisposed && entry.sampleModel.isDisposed())) {
+      const uri = monaco.Uri.parse("file:///fcdb-sample-" + entry.id + ".json");
+      const stale = monaco.editor.getModel(uri);
+      if (stale) stale.dispose();
+      entry.sampleModel = monaco.editor.createModel(entry.sample, "json", uri);
+      entry.sampleModel.onDidChangeContent(function () {
+        setSample(entry, entry.sampleModel.getValue(), true);
+      });
+    }
+  }
+
+  function ensureEntry(id) {
+    const node = RED.nodes.node(id);
+    if (!node) return null;
+    let entry = entries[id];
+    if (!entry) {
+      entry = entries[id] = {
+        id: id,
+        sql: node.sql || "",
+        params: M.normalizeParams(node.params),
+        connection: node.connection || "",
+        sample: typeof samples[id] === "string" ? samples[id] : DEFAULT_SAMPLE,
+        sampleMsg: {},
+        sampleError: "",
+        synced: null,
+        preview: null,
+        viewState: null,
+      };
+      entry.synced = { sql: entry.sql, params: M.normalizeParams(entry.params), connection: entry.connection };
+      parseSample(entry);
+    }
+    ensureModel(entry);
+    return entry;
+  }
+
+  function parseSample(entry) {
+    try {
+      const v = entry.sample.trim() === "" ? {} : JSON.parse(entry.sample);
+      if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error('a message is an object: { "payload": … }');
+      entry.sampleMsg = v;
+      entry.sampleError = "";
+    } catch (err) {
+      entry.sampleError = err.message;
+    }
+  }
+
+  function setSample(entry, text, fromModel) {
+    entry.sample = text;
+    samples[entry.id] = text;
+    saveJson(SAMPLES_KEY, samples);
+    parseSample(entry);
+    if (!fromModel && entry.sampleModel && !entry.sampleModel.isDisposed() && entry.sampleModel.getValue() !== text) {
+      entry.sampleModel.setValue(text);
+    }
+    if (entry.id === activeId) {
+      renderSampleStatus();
+      renderFields();
+      schedulePreview();
+    }
+  }
+
+  function isDirty(entry) {
+    const node = RED.nodes.node(entry.id);
+    if (!node) return false;
+    return (
+      (node.sql || "") !== entry.sql ||
+      (node.connection || "") !== entry.connection ||
+      !M.sameParams(node.params, entry.params)
+    );
+  }
+
+  // ── Write-back: onto the node, with an undo entry ──────────
+
+  function flush(id) {
+    const entry = entries[id];
+    clearTimeout(flushTimers[id]);
+    delete flushTimers[id];
+    if (!entry) return false;
+    const node = RED.nodes.node(id);
+    if (!node) return false;
+
+    const changes = {};
+    if ((node.sql || "") !== entry.sql) changes.sql = node.sql;
+    if (!M.sameParams(node.params, entry.params)) changes.params = node.params;
+    if ((node.connection || "") !== entry.connection) changes.connection = node.connection;
+    entry.synced = { sql: entry.sql, params: M.normalizeParams(entry.params), connection: entry.connection };
+    if (!Object.keys(changes).length) return false;
+
+    const wasDirty = RED.nodes.dirty();
+    const wasChanged = node.changed;
+    if ("sql" in changes) node.sql = entry.sql;
+    if ("params" in changes) node.params = M.normalizeParams(entry.params);
+    if ("connection" in changes) moveUser(node, changes.connection, entry.connection);
+    node.changed = true;
+    node.dirty = true;
+    RED.nodes.dirty(true);
+    try {
+      RED.history.push({ t: "edit", node: node, changes: changes, dirty: wasDirty, changed: wasChanged });
+    } catch (err) {
+      console.warn(PREFIX, "history push failed", err);
+    }
+    try {
+      if (RED.editor && RED.editor.validateNode) RED.editor.validateNode(node);
+    } catch (err) {
+      /* validation is decoration here */
+    }
+    selfEmitting = true;
+    try {
+      RED.events.emit("nodes:change", node);
+      if (RED.view && RED.view.redraw) RED.view.redraw();
+    } finally {
+      selfEmitting = false;
+    }
+    return true;
+  }
+
+  /** A node's config reference, as the dialog would move it: the users lists follow. */
+  function moveUser(node, fromId, toId) {
+    node.connection = toId;
+    const from = fromId ? RED.nodes.node(fromId) : null;
+    const to = toId ? RED.nodes.node(toId) : null;
+    if (from && Array.isArray(from.users)) {
+      const i = from.users.indexOf(node);
+      if (i !== -1) from.users.splice(i, 1);
+    }
+    if (to && Array.isArray(to.users) && to.users.indexOf(node) === -1) to.users.push(node);
+  }
+
+  function flushAll() {
+    openIds.slice().forEach(flush);
+    renderAll();
+  }
+
+  function scheduleFlush(id) {
+    clearTimeout(flushTimers[id]);
+    flushTimers[id] = setTimeout(function () {
+      flush(id);
+      renderTree();
+      renderTabs();
+      updateStatus();
+    }, FLUSH_DEBOUNCE_MS);
+    renderTabs();
+  }
+
+  // ── Preview: the server's answer for the active node ───────
+
+  function schedulePreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(runPreview, PREVIEW_DEBOUNCE_MS);
+  }
+
+  function runPreview() {
+    const entry = entries[activeId];
+    if (!entry) return;
+    const product = productOf(entry);
+    if (!product) {
+      entry.preview = { error: { kind: "connection", message: "Pick a connection" } };
+      renderPreview();
+      return;
+    }
+    const seq = ++previewSeq;
+    $.ajax({
+      url: "fromcubes-db/sql/preview",
+      method: "POST",
+      contentType: "application/json",
+      data: JSON.stringify({
+        product: product,
+        sql: entry.sql,
+        params: entry.params,
+        msg: entry.sampleMsg,
+      }),
+    })
+      .done(function (answer) {
+        if (seq !== previewSeq) return; // an older answer, overtaken
+        entry.preview = answer;
+        if (entry.id === activeId) renderPreview();
+      })
+      .fail(function (xhr) {
+        if (seq !== previewSeq) return;
+        entry.preview = { error: { kind: "server", message: "Preview unavailable (" + xhr.status + ")" } };
+        if (entry.id === activeId) renderPreview();
+      });
+  }
+
+  // ── Monaco ─────────────────────────────────────────────────
+
+  /**
+   * Monaco from this package (fromcubes-db/<version>/vs), unless the page
+   * already has one — Node-RED's own, or the React Editor's: one Monaco per
+   * page, whoever loaded it.
+   */
+  function loadMonaco(cb) {
+    if (window.monaco && window.monaco.editor) {
+      cb();
+      return;
+    }
+    // Another loader is already on its way (the React Editor's): wait for it
+    // rather than start a second AMD loader beside it.
+    if (window.require && window.require.config && document.querySelector('script[src$="vs/loader.js"]')) {
+      let waited = 0;
+      const tick = function () {
+        if (window.monaco && window.monaco.editor) return cb();
+        waited += 100;
+        if (waited > 15000) return cb(true);
+        setTimeout(tick, 100);
+      };
+      tick();
+      return;
+    }
+    const s = document.createElement("script");
+    s.src = ASSET_BASE + "vs/loader.js";
+    s.onload = function () {
+      window.require.config({ paths: { vs: ASSET_BASE + "vs" } });
+      window.require(
+        ["vs/editor/editor.main"],
+        function () {
+          cb();
+        },
+        function () {
+          cb(true);
+        },
+      );
+    };
+    s.onerror = function () {
+      cb(true);
+    };
+    document.head.appendChild(s);
+  }
+
+  const EDITOR_OPTS = {
+    theme: "vs-dark",
+    minimap: { enabled: false },
+    fontSize: 13,
+    fontFamily: "'Cascadia Code','Fira Code',Consolas,monospace",
+    scrollBeyondLastLine: false,
+    automaticLayout: true,
+    tabSize: 2,
+    padding: { top: 8, bottom: 8 },
+  };
+
+  function ensureMonaco(done) {
+    if (monacoFailed) return done();
+    if (monacoReady && editor && editor.getDomNode() && sampleEditor && sampleEditor.getDomNode()) return done();
+    monacoReady = false;
+    editor = null;
+    sampleEditor = null;
+    loadMonaco(function (failed) {
+      if (failed || !window.monaco) {
+        monacoFailed = true;
+        console.warn(PREFIX, "Monaco unavailable — falling back to text areas");
+        return done();
+      }
+      monacoHost.empty();
+      sampleHost.empty();
+      editor = monaco.editor.create(monacoHost[0], Object.assign({ model: null }, EDITOR_OPTS));
+      sampleEditor = monaco.editor.create(
+        sampleHost[0],
+        Object.assign({ model: null }, EDITOR_OPTS, { lineNumbers: "off", folding: true, fontSize: 12 }),
+      );
+      editor.addAction({
+        id: "fcdb-deploy",
+        label: "Deploy",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+        run: deploy,
+      });
+      editor.addAction({
+        id: "fcdb-filter",
+        label: "Filter queries",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP],
+        run: function () {
+          filterEl.trigger("focus").trigger("select");
+        },
+      });
+      registerCompletion();
+      monacoReady = true;
+      Object.keys(entries).forEach(function (id) {
+        ensureModel(entries[id]);
+      });
+      done();
+    });
+  }
+
+  /**
+   * `:` offers the node's parameters, then every field of the sample message
+   * as a new one — picking a field writes `:name` and binds it to that field.
+   */
+  function registerCompletion() {
+    if (completionRegistered) return;
+    completionRegistered = true;
+    const bindCommand = editor.addCommand(0, function (_ctx, name, path) {
+      const entry = entries[activeId];
+      if (entry) addParam(entry, { name: name, type: "msg", value: path, as: "auto", asArgs: "" });
+    });
+    monaco.languages.registerCompletionItemProvider("sql", {
+      triggerCharacters: [":"],
+      provideCompletionItems: function (model, position) {
+        const entry = Object.keys(entries)
+          .map(function (id) {
+            return entries[id];
+          })
+          .filter(function (e) {
+            return e.model === model;
+          })[0];
+        if (!entry) return { suggestions: [] };
+        const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
+        const m = /(?:^|[^:\w])(:(?:\.\.\.)?)([A-Za-z_]\w*)?$/.exec(line);
+        if (!m) return { suggestions: [] };
+        const typed = (m[2] || "").length;
+        const range = new monaco.Range(
+          position.lineNumber,
+          position.column - typed,
+          position.lineNumber,
+          position.column,
+        );
+        const bound = {};
+        const suggestions = entry.params
+          .filter(function (p) {
+            return p.name;
+          })
+          .map(function (p) {
+            bound[p.name] = true;
+            return {
+              label: p.name,
+              kind: monaco.languages.CompletionItemKind.Variable,
+              detail: p.type + (p.value === "" ? "" : " " + p.value) + (p.as && p.as !== "auto" ? " · " + p.as : ""),
+              insertText: p.name,
+              range: range,
+              sortText: "0" + p.name,
+            };
+          });
+        M.messageFields(entry.sampleMsg).forEach(function (f) {
+          if (f.kind === "object") return;
+          const name = M.nameFor(f);
+          if (bound[name]) return;
+          bound[name] = true;
+          suggestions.push({
+            label: name,
+            kind: monaco.languages.CompletionItemKind.Field,
+            detail: "bind msg." + f.path + " = " + f.preview,
+            insertText: name,
+            range: range,
+            sortText: "1" + name,
+            command: { id: bindCommand, title: "bind", arguments: [name, f.path] },
+          });
+        });
+        return { suggestions: suggestions };
+      },
+    });
+  }
+
+  function applyMarkers(entry) {
+    if (!monacoReady || modelGone(entry)) return;
+    const p = entry.preview;
+    const markers = [];
+    if (p && p.placeholders) {
+      const byName = {};
+      (p.params || []).forEach(function (r) {
+        if (r.name) byName[r.name] = r;
+      });
+      p.placeholders.forEach(function (ph) {
+        const start = entry.model.getPositionAt(ph.start);
+        const end = entry.model.getPositionAt(ph.end);
+        const r = byName[ph.name];
+        let severity = null;
+        let message = "";
+        if (!r) {
+          severity = monaco.MarkerSeverity.Warning;
+          message = "No value bound to :" + ph.name + " — add it under Input";
+        } else if (r.status === "error") {
+          severity = monaco.MarkerSeverity.Error;
+          message = r.message;
+        } else if (r.status === "missing") {
+          severity = monaco.MarkerSeverity.Info;
+          message = r.message;
+        }
+        if (severity === null) return;
+        markers.push({
+          severity: severity,
+          message: message,
+          startLineNumber: start.lineNumber,
+          startColumn: start.column,
+          endLineNumber: end.lineNumber,
+          endColumn: end.column,
+          source: "fromcubes-db",
+        });
+      });
+    }
+    monaco.editor.setModelMarkers(entry.model, "fromcubes-db", markers);
+  }
+
+  // ── Parameters ─────────────────────────────────────────────
+
+  function uniqueName(entry, base) {
+    const taken = {};
+    entry.params.forEach(function (p) {
+      taken[p.name] = true;
+    });
+    if (!taken[base]) return base;
+    for (let i = 2; ; i++) if (!taken[base + "_" + i]) return base + "_" + i;
+  }
+
+  function addParam(entry, param) {
+    entry.params.push(param);
+    paramsChanged(entry, true);
+  }
+
+  function paramsChanged(entry, structural) {
+    scheduleFlush(entry.id);
+    if (structural) renderParams();
+    schedulePreview();
+  }
+
+  /** A field clicked in the list: `:name` at the cursor, bound to that field. */
+  function bindField(field) {
+    const entry = entries[activeId];
+    if (!entry) return;
+    let name = M.nameFor(field);
+    const existing = entry.params.filter(function (p) {
+      return p.name === name;
+    })[0];
+    if (existing && !(existing.type === "msg" && existing.value === field.path)) name = uniqueName(entry, name);
+    if (!existing || existing.name !== name) {
+      entry.params.push({ name: name, type: "msg", value: field.path, as: "auto", asArgs: "" });
+      paramsChanged(entry, true);
+    }
+    insertAtCursor(":" + name);
+  }
+
+  function insertAtCursor(text) {
+    if (editor && monacoReady) {
+      const sel = editor.getSelection();
+      editor.executeEdits("fcdb", [{ range: sel, text: text, forceMoveMarkers: true }]);
+      editor.focus();
+    } else if (fallbackEl) {
+      const el = fallbackEl[0];
+      const at = el.selectionStart || 0;
+      el.value = el.value.slice(0, at) + text + el.value.slice(el.selectionEnd || at);
+      fallbackEl.trigger("input");
+    }
+  }
+
+  function loadColumnTypes(product) {
+    if (!product) return $.Deferred().resolve([]).promise();
+    if (columnTypes[product]) return $.Deferred().resolve(columnTypes[product]).promise();
+    return $.getJSON("fromcubes-db/types/" + encodeURIComponent(product)).then(
+      function (types) {
+        columnTypes[product] = types;
+        return types;
+      },
+      function () {
+        columnTypes[product] = [];
+        return $.Deferred().resolve([]).promise();
+      },
+    );
+  }
+
+  function fillTypes(select, args, product, selected) {
+    select.empty();
+    const generic = $("<optgroup/>", { label: "generic" }).appendTo(select);
+    PARAM_TYPES.forEach(function (t) {
+      generic.append($("<option/>", { value: t }).text(t));
+    });
+    loadColumnTypes(product).then(function (types) {
+      const groups = {};
+      types.forEach(function (t) {
+        if (!groups[t.category]) groups[t.category] = $("<optgroup/>", { label: t.category }).appendTo(select);
+        let suffix = t.args === "none" ? "" : t.args === "precision" ? "(p,s)" : t.args === "type" ? "(…)" : "(n)";
+        if (t.since) suffix += " — " + t.since + "+";
+        groups[t.category].append($("<option/>", { value: t.name }).text(t.name + suffix));
+      });
+      select.val(selected);
+      if (select.val() === null) {
+        $("<optgroup/>", { label: "not in " + (product || "this database") })
+          .append($("<option/>", { value: selected }).text(selected))
+          .appendTo(select);
+        select.val(selected);
+      }
+      const meta = types.filter(function (t) {
+        return t.name === selected;
+      })[0];
+      args.toggle(!!meta && meta.args !== "none");
+      args.attr(
+        "placeholder",
+        meta && meta.args === "precision" ? "p,s" : meta && meta.args === "type" ? "Int32" : "n",
+      );
+    });
+  }
+
+  function renderParams() {
+    const entry = entries[activeId];
+    paramsEl.empty();
+    if (!entry) return;
+    const product = productOf(entry);
+    const rows = M.rowsFor(entry.params, entry.preview);
+    const table = $('<div class="fcdb-params"></div>').appendTo(paramsEl);
+    rows.forEach(function (row) {
+      const el = $('<div class="fcdb-param"></div>').attr(
+        "data-row",
+        row.kind + ":" + (row.kind === "param" ? row.index : row.name),
+      );
+      if (row.kind === "missing") {
+        el.addClass("fcdb-param--missing");
+        $('<span class="fcdb-param-name"></span>')
+          .text(":" + row.name)
+          .appendTo(el);
+        $('<span class="fcdb-param-hint"></span>').text("in the SQL, no value bound").appendTo(el);
+        $('<button type="button" class="red-ui-button red-ui-button-small"><i class="fa fa-link"></i> bind</button>')
+          .attr("title", "Bind :" + row.name + " to msg." + M.suggestPath(row.name, M.messageFields(entry.sampleMsg)))
+          .on("click", function () {
+            addParam(entry, M.newParam(row.name, M.messageFields(entry.sampleMsg)));
+          })
+          .appendTo(el);
+        el.appendTo(table);
+        return;
+      }
+      const p = entry.params[row.index];
+      $('<span class="fcdb-param-colon">:</span>').appendTo(el);
+      const name = $('<input type="text" class="fcdb-param-name-input" placeholder="name">')
+        .val(p.name)
+        .on("input", function () {
+          p.name = this.value.trim();
+          paramsChanged(entry, false);
+        })
+        .appendTo(el);
+      const valueWrap = $('<span class="fcdb-param-value"></span>').appendTo(el);
+      const value = $('<input type="text">').appendTo(valueWrap);
+      value.typedInput({ default: p.type || "msg", types: SOURCES });
+      value.typedInput("type", p.type || "msg");
+      value.typedInput("value", p.value === undefined ? "" : p.value);
+      value.on("change", function () {
+        p.type = value.typedInput("type");
+        p.value = value.typedInput("value");
+        paramsChanged(entry, false);
+      });
+      const as = $('<select class="fcdb-param-as" title="declared type"></select>').appendTo(el);
+      const args = $('<input type="text" class="fcdb-param-args" title="length, precision or inner type">')
+        .val(p.asArgs || "")
+        .on("input", function () {
+          p.asArgs = this.value.trim();
+          paramsChanged(entry, false);
+        })
+        .appendTo(el);
+      fillTypes(as, args, product, p.as || "auto");
+      as.on("change", function () {
+        p.as = as.val() || "auto";
+        if (p.as === "auto") p.asArgs = "";
+        fillTypes(as, args, product, p.as);
+        paramsChanged(entry, false);
+      });
+      $('<span class="fcdb-param-result"></span>').appendTo(el);
+      $(
+        '<button type="button" class="red-ui-button red-ui-button-small fcdb-param-remove" title="Remove"><i class="fa fa-times"></i></button>',
+      )
+        .on("click", function () {
+          entry.params.splice(row.index, 1);
+          paramsChanged(entry, true);
+        })
+        .appendTo(el);
+      void name;
+      el.appendTo(table);
+    });
+    $(
+      '<button type="button" class="red-ui-button red-ui-button-small fcdb-param-add"><i class="fa fa-plus"></i> parameter</button>',
+    )
+      .on("click", function () {
+        addParam(entry, { name: uniqueName(entry, "param"), type: "msg", value: "payload", as: "auto", asArgs: "" });
+      })
+      .appendTo(paramsEl);
+    renderParamResults();
+  }
+
+  /** Status cells only — the inputs keep their focus while the preview updates. */
+  function renderParamResults() {
+    const entry = entries[activeId];
+    if (!entry) return;
+    const rows = M.rowsFor(entry.params, entry.preview);
+    const missing = rows
+      .filter(function (r) {
+        return r.kind === "missing";
+      })
+      .map(function (r) {
+        return r.name;
+      });
+    const shownMissing = paramsEl
+      .find(".fcdb-param--missing")
+      .map(function () {
+        return $(this).attr("data-row").slice("missing:".length);
+      })
+      .get();
+    if (missing.join("\u0000") !== shownMissing.join("\u0000")) {
+      // The SQL gained or lost a placeholder: the row set itself changed.
+      renderParams();
+      return;
+    }
+    rows.forEach(function (row) {
+      if (row.kind !== "param") return;
+      const el = paramsEl.find('[data-row="param:' + row.index + '"]');
+      const cell = el.find(".fcdb-param-result").empty().removeClass("ok error warn runtime");
+      el.toggleClass("fcdb-param--unused", !!row.name && !row.used && !!entry.preview && !entry.preview.error);
+      if (row.name && !row.used && entry.preview && !entry.preview.error) {
+        cell.addClass("warn").text("not in the SQL");
+        return;
+      }
+      if (row.status === "ok") {
+        cell.addClass("ok").attr("title", row.value && row.value.text);
+        $('<i class="fa fa-check"></i>').appendTo(cell);
+        $("<span>")
+          .text(" " + describeValue(row.value))
+          .appendTo(cell);
+      } else if (row.status === "error") {
+        cell.addClass("error").attr("title", row.message);
+        $('<i class="fa fa-times"></i>').appendTo(cell);
+        $("<span>")
+          .text(" " + row.message.replace(/^Parameter :\S+ — /, ""))
+          .appendTo(cell);
+      } else if (row.status === "missing" || row.status === "runtime") {
+        cell.addClass(row.status === "runtime" ? "runtime" : "warn").attr("title", row.message);
+        $('<i class="fa ' + (row.status === "runtime" ? "fa-clock-o" : "fa-question") + '"></i>').appendTo(cell);
+        $("<span>")
+          .text(" " + row.message)
+          .appendTo(cell);
+      }
+    });
+  }
+
+  function describeValue(v) {
+    if (!v) return "";
+    if (v.kind === "null") return "NULL";
+    if (v.kind === "undefined") return "undefined";
+    const text = v.kind === "string" ? JSON.stringify(v.text) : v.text;
+    return (text.length > 60 ? text.slice(0, 60) + "…" : text) + (v.as ? "  · " + v.as : "");
+  }
+
+  // ── Rendering ──────────────────────────────────────────────
+
+  function renderTree() {
+    if (!treeEl) return;
+    treeEl.empty();
+    const groups = M.groupByFlow(queries, filterText);
+    if (!groups.length) {
+      $('<div class="fcdb-empty"></div>')
+        .text(queries.length ? "No query matches the filter." : "No db query nodes yet — drop one on the canvas.")
+        .appendTo(treeEl);
+      return;
+    }
+    groups.forEach(function (g) {
+      const head = $('<div class="fcdb-row fcdb-row--flow"></div>').appendTo(treeEl);
+      $('<i class="fa fa-sitemap fcdb-icon"></i>').appendTo(head);
+      $('<span class="fcdb-name"></span>').text(g.flowLabel).appendTo(head);
+      if (g.disabled) head.addClass("fcdb-off").attr("title", "This flow is disabled");
+      g.items.forEach(function (q) {
+        const row = $('<div class="fcdb-row fcdb-row--query"></div>').attr("data-id", q.id).appendTo(treeEl);
+        if (q.id === activeId) row.addClass("fcdb-active");
+        $('<i class="fa fa-database fcdb-icon"></i>').appendTo(row);
+        $('<span class="fcdb-name"></span>').text(q.label).appendTo(row);
+        $('<span class="fcdb-conn"></span>')
+          .text(q.connectionLabel ? q.product || q.connectionLabel : "no connection")
+          .appendTo(row);
+        const node = RED.nodes.node(q.id);
+        const entry = entries[q.id];
+        if ((entry && isDirty(entry)) || (node && node.changed)) {
+          $('<span class="fcdb-mark fcdb-mark--dirty" title="Changed, not deployed">●</span>').appendTo(row);
+        }
+        if (entry && entry.preview && previewHasProblem(entry.preview)) {
+          $('<span class="fcdb-mark fcdb-mark--error" title="A parameter or the SQL has a problem">●</span>').appendTo(
+            row,
+          );
+        }
+        if (q.disabled) {
+          row
+            .addClass("fcdb-off")
+            .attr("title", q.disabled === "node" ? "This node is disabled" : "Its flow is disabled");
+        }
+        row.on("click", function () {
+          openQuery(q.id);
+        });
+        row.on("contextmenu", function (ev) {
+          ev.preventDefault();
+          close();
+          if (RED.view && RED.view.reveal) RED.view.reveal(q.id);
+        });
+      });
+    });
+  }
+
+  function previewHasProblem(p) {
+    if (p.error) return p.error.kind === "sql";
+    return (
+      (p.missing && p.missing.length > 0) ||
+      (p.params || []).some(function (r) {
+        return r.status === "error" && r.used;
+      })
+    );
+  }
+
+  function renderTabs() {
+    if (!tabsEl) return;
+    tabsEl.empty();
+    openIds.forEach(function (id) {
+      const node = RED.nodes.node(id);
+      const entry = entries[id];
+      const tab = $('<div class="fcdb-tab"></div>')
+        .toggleClass("fcdb-active", id === activeId)
+        .appendTo(tabsEl);
+      $('<i class="fa fa-database"></i>').appendTo(tab);
+      $("<span>")
+        .text(node ? node.name || "db query" : "(deleted)")
+        .appendTo(tab);
+      if (entry && isDirty(entry)) $('<span class="fcdb-mark fcdb-mark--dirty">●</span>').appendTo(tab);
+      $('<span class="fcdb-tab-close" title="Close tab">×</span>')
+        .on("click", function (ev) {
+          ev.stopPropagation();
+          closeTab(id);
+        })
+        .appendTo(tab);
+      tab.on("click", function () {
+        setActive(id);
+      });
+    });
+  }
+
+  function renderConnection() {
+    const entry = entries[activeId];
+    connSelect.empty();
+    $("<option/>", { value: "" }).text("— pick a connection —").appendTo(connSelect);
+    connections().forEach(function (c) {
+      $("<option/>", { value: c.id }).text(label(c)).appendTo(connSelect);
+    });
+    connSelect.val(entry ? entry.connection : "");
+  }
+
+  function renderSampleStatus() {
+    const entry = entries[activeId];
+    sampleStatus.removeClass("error").text("");
+    if (!entry) return;
+    if (entry.sampleError) sampleStatus.addClass("error").text("Not JSON: " + entry.sampleError);
+  }
+
+  function renderFields() {
+    const entry = entries[activeId];
+    fieldsEl.empty();
+    if (!entry) return;
+    const fields = M.messageFields(entry.sampleMsg);
+    if (!fields.length) {
+      $('<div class="fcdb-empty"></div>').text("Type a message on the left, or capture one.").appendTo(fieldsEl);
+      return;
+    }
+    fields.forEach(function (f) {
+      const row = $('<div class="fcdb-field"></div>')
+        .css("padding-left", 6 + f.depth * 12 + "px")
+        .attr(
+          "title",
+          f.kind === "object"
+            ? "msg." + f.path
+            : "Click: write :" + M.nameFor(f) + " at the cursor, bound to msg." + f.path,
+        )
+        .appendTo(fieldsEl);
+      $('<span class="fcdb-field-key"></span>').text(f.key).appendTo(row);
+      $('<span class="fcdb-field-preview"></span>').text(f.preview).appendTo(row);
+      if (f.kind === "object") row.addClass("fcdb-field--branch");
+      else
+        row.on("click", function () {
+          bindField(f);
+        });
+    });
+  }
+
+  function renderReceives() {
+    const entry = entries[activeId];
+    receivesEl.empty();
+    if (!entry || !entry.preview) return;
+    const p = entry.preview;
+    if (p.error) {
+      $('<div class="fcdb-problem"></div>').text(p.error.message).appendTo(receivesEl);
+      return;
+    }
+    const c = p.compiled || {};
+    if (c.error) {
+      $('<div class="fcdb-problem"></div>').text(c.error).appendTo(receivesEl);
+      return;
+    }
+    $('<div class="fcdb-cap"></div>').text("Statement — the same text whatever the values are").appendTo(receivesEl);
+    $('<pre class="fcdb-sql"></pre>').text(c.text).appendTo(receivesEl);
+    $('<div class="fcdb-cap"></div>')
+      .text("Values — sent apart from it, " + (c.binding === "named" ? "by name" : "in order"))
+      .appendTo(receivesEl);
+    const list = $('<div class="fcdb-values"></div>').appendTo(receivesEl);
+    const vals = c.values || {};
+    const keys = Array.isArray(vals)
+      ? vals.map(function (_v, i) {
+          return i;
+        })
+      : Object.keys(vals);
+    if (!keys.length)
+      $('<div class="fcdb-empty"></div>').text("No values: the statement has no placeholders.").appendTo(list);
+    keys.forEach(function (k) {
+      const row = $('<div class="fcdb-value"></div>').appendTo(list);
+      $('<span class="fcdb-value-key"></span>')
+        .text(Array.isArray(vals) ? "#" + (k + 1) : k)
+        .appendTo(row);
+      $('<span class="fcdb-value-text"></span>').text(describeValue(vals[k])).appendTo(row);
+    });
+  }
+
+  function renderPreview() {
+    const entry = entries[activeId];
+    if (!entry) return;
+    renderParamResults();
+    renderReceives();
+    applyMarkers(entry);
+    renderTree();
+    updateStatus();
+  }
+
+  function updateStatus() {
+    if (!statusEl) return;
+    const entry = entries[activeId];
+    const node = entry ? RED.nodes.node(entry.id) : null;
+    const flow = node ? flowOf(node.z) : null;
+    statusEl.text(node ? (flow ? (flow.label || flow.name) + " / " : "") + (node.name || "db query") : "");
+    if (deployBtn) deployBtn.toggleClass("disabled", !RED.nodes.dirty());
+  }
+
+  function renderPanelTab() {
+    panelEl.find(".fcdb-panel-tab").each(function () {
+      $(this).toggleClass("fcdb-active", $(this).attr("data-tab") === settings.panelTab);
+    });
+    panelEl.find(".fcdb-panel-input").toggle(settings.panelTab === "input");
+    panelEl.find(".fcdb-panel-receives").toggle(settings.panelTab === "receives");
+    if (sampleEditor) sampleEditor.layout();
+  }
+
+  function renderAll() {
+    renderTree();
+    renderTabs();
+    updateStatus();
+    const has = !!entries[activeId];
+    placeholderEl.toggle(!has);
+    panelEl.toggle(has);
+    if (monacoFailed) {
+      monacoHost.hide();
+      fallbackEl.toggle(has);
+      sampleHost.hide();
+      sampleFallback.show();
+    } else {
+      monacoHost.toggle(has);
+      fallbackEl.hide();
+    }
+  }
+
+  // ── Opening, switching, closing ────────────────────────────
+
+  function openQuery(id) {
+    if (!ensureEntry(id)) return;
+    if (openIds.indexOf(id) === -1) openIds.push(id);
+    setActive(id);
+  }
+
+  function setActive(id) {
+    const prev = entries[activeId];
+    if (prev && editor && !modelGone(prev)) prev.viewState = editor.saveViewState();
+    activeId = id;
+    const entry = ensureEntry(id);
+    if (!entry) return;
+    stopCapture();
+    if (monacoReady) {
+      editor.setModel(entry.model);
+      if (entry.viewState) editor.restoreViewState(entry.viewState);
+      sampleEditor.setModel(entry.sampleModel);
+      editor.focus();
+    } else {
+      fallbackEl.val(entry.sql);
+      sampleFallback.val(entry.sample);
+    }
+    renderConnection();
+    renderSampleStatus();
+    renderFields();
+    renderParams();
+    renderReceives();
+    renderAll();
+    runPreview();
+  }
+
+  function closeTab(id) {
+    flush(id);
+    const i = openIds.indexOf(id);
+    if (i !== -1) openIds.splice(i, 1);
+    if (activeId === id) {
+      activeId = null;
+      const next = openIds[Math.min(i, openIds.length - 1)];
+      if (next) setActive(next);
+      else {
+        if (editor) editor.setModel(null);
+        if (sampleEditor) sampleEditor.setModel(null);
+      }
+    }
+    renderAll();
+  }
+
+  function trayOpen() {
+    return $("#red-ui-tray").length > 0 || $(".red-ui-tray").length > 0;
+  }
+
+  function deploy() {
+    flushAll();
+    if (!RED.nodes.dirty()) {
+      RED.notify("Nothing to deploy", "info");
+      return;
+    }
+    try {
+      RED.actions.invoke("core:deploy-flows");
+    } catch (err) {
+      $("#red-ui-header-button-deploy").trigger("click");
+    }
+  }
+
+  function open(id) {
+    if (trayOpen()) {
+      RED.notify("Close the node edit dialog first", "warning");
+      return;
+    }
+    buildOverlay();
+    collect();
+    overlay.removeAttr("hidden");
+    $(document.body).addClass("fcdb-sql-open");
+    $(document).on("keydown.fcdb-sql", onKeyDown);
+    ensureMonaco(function () {
+      if (id) openQuery(id);
+      else openDefault();
+      renderAll();
+      if (editor) editor.layout();
+      if (sampleEditor) sampleEditor.layout();
+    });
+  }
+
+  /** The canvas tab you are on is the best guess; keep your place if it is there. */
+  function openDefault() {
+    if (activeId && entries[activeId] && RED.nodes.node(activeId)) {
+      setActive(activeId);
+      return;
+    }
+    const flowId = RED.workspaces && RED.workspaces.active ? RED.workspaces.active() : null;
+    const pick =
+      queries.filter(function (q) {
+        return q.flowId === flowId;
+      })[0] ||
+      queries.filter(function (q) {
+        return !q.disabled;
+      })[0] ||
+      queries[0];
+    if (pick) openQuery(pick.id);
+  }
+
+  /** From a node's edit dialog: save and close it (its oneditsave owns the same fields), then open. */
+  function openNode(id) {
+    if (trayOpen()) $("#node-dialog-ok").trigger("click");
+    let waited = 0;
+    const tick = function () {
+      if (!trayOpen()) return open(id);
+      waited += 100;
+      if (waited > 3000) return RED.notify("Close the node edit dialog first", "warning");
+      setTimeout(tick, 100);
+    };
+    setTimeout(tick, 100);
+  }
+
+  function close() {
+    if (!overlay) return;
+    const entry = entries[activeId];
+    if (entry && editor && !modelGone(entry)) entry.viewState = editor.saveViewState();
+    stopCapture();
+    flushAll();
+    overlay.attr("hidden", true);
+    $(document.body).removeClass("fcdb-sql-open");
+    $(document).off("keydown.fcdb-sql");
+  }
+
+  function onKeyDown(ev) {
+    if (ev.key === "Escape") {
+      // Esc inside a typedInput menu or Monaco's suggest list closes that, not the editor.
+      if ($(".red-ui-typedInput-options:visible").length) return;
+      if ($(ev.target).closest(".monaco-editor").length && $(".suggest-widget.visible").length) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      close();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")) {
+      ev.preventDefault();
+      if (monacoHost && $.contains(monacoHost[0], ev.target)) return; // Monaco's own action
+      deploy();
+    }
+  }
+
+  // ── Capture: the next message the deployed node receives ───
+
+  function startCapture() {
+    const entry = entries[activeId];
+    if (!entry) return;
+    const id = entry.id;
+    $.ajax({ url: "fromcubes-db/sql/capture/" + encodeURIComponent(id), method: "POST" })
+      .done(function () {
+        captureBtn.addClass("fcdb-waiting").html('<i class="fa fa-circle-o-notch fa-spin"></i> waiting for a message…');
+        sampleStatus.removeClass("error").text("Send a message into this node — the next one is copied here.");
+        const poll = function () {
+          $.getJSON("fromcubes-db/sql/capture/" + encodeURIComponent(id)).done(function (got) {
+            if (activeId !== id) return;
+            if (got.msg) {
+              stopCapture(true);
+              setSample(entries[id], JSON.stringify(got.msg, null, 2) + "\n");
+              sampleStatus.text("Captured " + new Date(got.at).toLocaleTimeString());
+              return;
+            }
+            if (got.error) {
+              stopCapture(true);
+              sampleStatus.addClass("error").text("The message " + got.error);
+              return;
+            }
+            if (!got.waiting) {
+              stopCapture(true);
+              sampleStatus.text("No message arrived in five minutes.");
+              return;
+            }
+            captureTimer = setTimeout(poll, CAPTURE_POLL_MS);
+          });
+        };
+        captureTimer = setTimeout(poll, CAPTURE_POLL_MS);
+      })
+      .fail(function (xhr) {
+        RED.notify(
+          xhr.status === 404
+            ? "Deploy this node first — only a running node can capture."
+            : "Capture failed (" + xhr.status + ")",
+          "warning",
+        );
+      });
+  }
+
+  function stopCapture(arrived) {
+    if (captureTimer === null && !(captureBtn && captureBtn.hasClass("fcdb-waiting"))) return;
+    clearTimeout(captureTimer);
+    captureTimer = null;
+    if (captureBtn) captureBtn.removeClass("fcdb-waiting").html('<i class="fa fa-download"></i> Capture next message');
+    if (!arrived) {
+      openIds.forEach(function (id) {
+        $.ajax({ url: "fromcubes-db/sql/capture/" + encodeURIComponent(id), method: "DELETE" });
+      });
+    }
+  }
+
+  // ── Overlay ────────────────────────────────────────────────
+
+  function buildOverlay() {
+    if (overlay) return;
+    overlay = $('<div id="fcdb-sql-overlay" hidden></div>');
+
+    const header = $('<div class="fcdb-header"></div>').appendTo(overlay);
+    const brand = $('<div class="fcdb-brand"></div>').appendTo(header);
+    $('<img class="fcdb-mark-logo" alt="fromcubes">')
+      .attr("src", ASSET_BASE + "editor/mark.svg")
+      .appendTo(brand);
+    const brandText = $('<span class="fcdb-brand-text"></span>').appendTo(brand);
+    $('<span class="fcdb-brand-name">fromcubes-</span>').appendTo(brandText);
+    $('<span class="fcdb-brand-accent">db</span>').appendTo(brandText);
+    statusEl = $('<div class="fcdb-status"></div>').appendTo(header);
+    $('<div class="fcdb-spacer"></div>').appendTo(header);
+    deployBtn = $(
+      '<button type="button" class="red-ui-button red-ui-button-small fcdb-deploy">' +
+        '<i class="fa fa-cloud-upload"></i> Deploy <span class="fcdb-kbd">Ctrl+S</span></button>',
+    )
+      .on("click", function (ev) {
+        ev.preventDefault();
+        deploy();
+      })
+      .appendTo(header);
+    $(
+      '<button type="button" class="red-ui-button red-ui-button-small fcdb-close"><i class="fa fa-times"></i> Close <span class="fcdb-kbd">Esc</span></button>',
+    )
+      .on("click", close)
+      .appendTo(header);
+
+    const body = $('<div class="fcdb-body"></div>').appendTo(overlay);
+    const treePane = $('<div class="fcdb-tree-pane"></div>')
+      .css("width", settings.treeWidth + "px")
+      .appendTo(body);
+    filterEl = $('<input type="text" class="fcdb-filter" placeholder="Filter queries…">')
+      .on("input", function () {
+        filterText = this.value;
+        renderTree();
+      })
+      .appendTo($('<div class="fcdb-filter-row"></div>').appendTo(treePane));
+    treeEl = $('<div class="fcdb-tree"></div>').appendTo(treePane);
+
+    dragSplitter(
+      $('<div class="fcdb-vsplit"></div>').appendTo(body),
+      "x",
+      function (start, delta) {
+        settings.treeWidth = Math.max(150, start.tree + delta);
+        treePane.css("width", settings.treeWidth + "px");
+      },
+      function () {
+        return { tree: treePane.width() };
+      },
+    );
+
+    const main = $('<div class="fcdb-main"></div>').appendTo(body);
+    tabsEl = $('<div class="fcdb-tabs"></div>').appendTo(main);
+    placeholderEl = $('<div class="fcdb-placeholder"></div>')
+      .html(
+        "Pick a query on the left.<br /><kbd>Esc</kbd> closes · <kbd>Ctrl/Cmd+S</kbd> deploys · <kbd>:</kbd> offers parameters",
+      )
+      .appendTo(main);
+    monacoHost = $('<div class="fcdb-monaco"></div>').hide().appendTo(main);
+    fallbackEl = $('<textarea class="fcdb-fallback" spellcheck="false"></textarea>')
+      .hide()
+      .on("input", function () {
+        const entry = entries[activeId];
+        if (!entry) return;
+        entry.sql = this.value;
+        scheduleFlush(entry.id);
+        schedulePreview();
+      })
+      .appendTo(main);
+
+    const hsplit = $('<div class="fcdb-hsplit"></div>').appendTo(main);
+    panelEl = $('<div class="fcdb-panel"></div>')
+      .css("height", settings.panelHeight + "px")
+      .hide()
+      .appendTo(main);
+    dragSplitter(
+      hsplit,
+      "y",
+      function (start, delta) {
+        settings.panelHeight = Math.max(120, Math.min(main.height() - 120, start.panel - delta));
+        panelEl.css("height", settings.panelHeight + "px");
+      },
+      function () {
+        return { panel: panelEl.height() };
+      },
+    );
+
+    const panelTabs = $('<div class="fcdb-panel-tabs"></div>').appendTo(panelEl);
+    [
+      ["input", "fa-sign-in", "Input"],
+      ["receives", "fa-database", "What the database receives"],
+    ].forEach(function (t) {
+      $('<div class="fcdb-panel-tab"></div>')
+        .attr("data-tab", t[0])
+        .html('<i class="fa ' + t[1] + '"></i> ')
+        .append($("<span>").text(t[2]))
+        .on("click", function () {
+          settings.panelTab = t[0];
+          saveJson(SETTINGS_KEY, settings);
+          renderPanelTab();
+        })
+        .appendTo(panelTabs);
+    });
+
+    const input = $('<div class="fcdb-panel-input"></div>').appendTo(panelEl);
+    const msgCol = $('<div class="fcdb-col fcdb-col--msg"></div>').appendTo(input);
+    const msgHead = $('<div class="fcdb-col-head"></div>').appendTo(msgCol);
+    $("<span>").text("Sample message").appendTo(msgHead);
+    captureBtn = $(
+      '<button type="button" class="red-ui-button red-ui-button-small"><i class="fa fa-download"></i> Capture next message</button>',
+    )
+      .attr("title", "Copy the next message this deployed node receives")
+      .on("click", function () {
+        if (captureBtn.hasClass("fcdb-waiting")) stopCapture();
+        else startCapture();
+      })
+      .appendTo(msgHead);
+    sampleHost = $('<div class="fcdb-sample"></div>').appendTo(msgCol);
+    sampleFallback = $('<textarea class="fcdb-sample-fallback" spellcheck="false"></textarea>')
+      .hide()
+      .on("input", function () {
+        const entry = entries[activeId];
+        if (entry) setSample(entry, this.value, true);
+      })
+      .appendTo(msgCol);
+    sampleStatus = $('<div class="fcdb-sample-status"></div>').appendTo(msgCol);
+
+    const fieldCol = $('<div class="fcdb-col fcdb-col--fields"></div>').appendTo(input);
+    $('<div class="fcdb-col-head"></div>').append($("<span>").text("Fields — click to bind")).appendTo(fieldCol);
+    fieldsEl = $('<div class="fcdb-fields"></div>').appendTo(fieldCol);
+
+    const paramCol = $('<div class="fcdb-col fcdb-col--params"></div>').appendTo(input);
+    const paramHead = $('<div class="fcdb-col-head"></div>').appendTo(paramCol);
+    $("<span>").text("Connection").appendTo(paramHead);
+    connSelect = $('<select class="fcdb-conn-select"></select>')
+      .on("change", function () {
+        const entry = entries[activeId];
+        if (!entry) return;
+        entry.connection = this.value;
+        scheduleFlush(entry.id);
+        renderParams();
+        schedulePreview();
+      })
+      .appendTo(paramHead);
+    paramsEl = $('<div class="fcdb-params-wrap"></div>').appendTo(paramCol);
+
+    receivesEl = $('<div class="fcdb-panel-receives"></div>').appendTo(panelEl);
+
+    $(document.body).append(overlay);
+    renderPanelTab();
+  }
+
+  function dragSplitter(el, axis, onMove, measure) {
+    el.on("mousedown", function (ev) {
+      ev.preventDefault();
+      const origin = axis === "x" ? ev.pageX : ev.pageY;
+      const start = measure();
+      const move = function (e) {
+        onMove(start, (axis === "x" ? e.pageX : e.pageY) - origin);
+        if (editor) editor.layout();
+        if (sampleEditor) sampleEditor.layout();
+      };
+      const up = function () {
+        $(document).off("mousemove", move).off("mouseup", up);
+        saveJson(SETTINGS_KEY, settings);
+      };
+      $(document).on("mousemove", move).on("mouseup", up);
+    });
+  }
+
+  // ── External changes: dialog save, undo, deploy, delete ────
+
+  function onFlowsChanged() {
+    if (selfEmitting) return;
+    clearTimeout(resyncTimer);
+    resyncTimer = setTimeout(resync, 100);
+  }
+
+  function resync() {
+    collect();
+    openIds.slice().forEach(function (id) {
+      const entry = entries[id];
+      const node = RED.nodes.node(id);
+      if (!node) {
+        closeTab(id);
+        delete entries[id];
+        return;
+      }
+      const nodeState = {
+        sql: node.sql || "",
+        params: M.normalizeParams(node.params),
+        connection: node.connection || "",
+      };
+      const mine = { sql: entry.sql, params: M.normalizeParams(entry.params), connection: entry.connection };
+      if (JSON.stringify(nodeState) === JSON.stringify(mine)) return;
+      if (JSON.stringify(mine) === JSON.stringify(entry.synced)) {
+        // Nothing unflushed here: the node is newer, take it.
+        entry.synced = nodeState;
+        entry.params = nodeState.params;
+        entry.connection = nodeState.connection;
+        if (entry.sql !== nodeState.sql) {
+          entry.sql = nodeState.sql;
+          if (!modelGone(entry)) entry.model.setValue(nodeState.sql);
+          else if (id === activeId) fallbackEl.val(nodeState.sql);
+        }
+        if (id === activeId) {
+          renderConnection();
+          renderParams();
+          schedulePreview();
+        }
+      } else {
+        RED.notify((node.name || "db query") + " changed outside the SQL Editor — keeping your version.", {
+          type: "warning",
+          timeout: 6000,
+        });
+      }
+    });
+    if (overlay && !overlay.attr("hidden")) renderAll();
+  }
+
+  // ── Entry points ───────────────────────────────────────────
+
+  function registerStatusBar() {
+    if (!RED.statusBar || !RED.statusBar.add) return;
+    const el = $('<button type="button" class="red-ui-footer-button fcdb-statusbar-btn"></button>')
+      .attr("title", "fromcubes-db — open the " + EDITOR_NAME)
+      .on("click", function (ev) {
+        ev.preventDefault();
+        open();
+      });
+    // The node icon as a mask filled with the button's own text colour: the
+    // icon's dark ink would vanish on a dark Node-RED theme otherwise. Inlined
+    // as a data URL — Chrome fetches a mask-image by URL in CORS mode and
+    // draws nothing when that fails, where a data URL always lands.
+    const icon = $('<span class="fcdb-statusbar-icon" aria-hidden="true"></span>').appendTo(el);
+    $.ajax({ url: ASSET_BASE + "icons/fromcubes-db.svg", dataType: "text" }).done(function (svg) {
+      const url = 'url("data:image/svg+xml,' + encodeURIComponent(svg) + '")';
+      icon.css({ "-webkit-mask-image": url, "mask-image": url });
+    });
+    $("<span>").text(EDITOR_NAME).appendTo(el);
+    RED.statusBar.add({ id: "fromcubes-db-sql-editor", align: "right", element: el });
+    RED.actions.add("fromcubes:open-sql-editor", function () {
+      open();
+    });
+  }
+
+  function init() {
+    if (typeof RED === "undefined" || !RED.events || !window.__fcdbSqlModel) {
+      setTimeout(init, 200);
+      return;
+    }
+    M = window.__fcdbSqlModel;
+    loadSettings();
+    registerStatusBar();
+    ["nodes:add", "nodes:remove", "nodes:change", "flows:change", "workspace:change"].forEach(function (evt) {
+      RED.events.on(evt, onFlowsChanged);
+    });
+    RED.events.on("deploy", function () {
+      if (overlay && !overlay.attr("hidden")) renderAll();
+    });
+    window.__fcdbSqlEditor = { open: open, openNode: openNode, close: close, refresh: resync };
+  }
+
+  init();
+})();

@@ -1,0 +1,4 @@
+# Local Node-RED instance used to try the nodes by hand
+.playground/
+# Icon previews written by tools/build-icon.mjs
+tools/preview*.png

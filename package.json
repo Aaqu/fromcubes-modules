@@ -1,23 +1,32 @@
 {
   "name": "fromcubes-modules",
   "private": true,
-  "description": "Fromcubes monorepo: @aaqu/fromcubes-react and its add-ons",
+  "description": "Fromcubes monorepo: @aaqu/fromcubes-react, its add-ons and @aaqu/fromcubes-db",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
     "start": "node-red",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run --project unit --project db-nodes",
+    "test:watch": "vitest --project unit",
+    "test:integration": "vitest run --project db-integration",
+    "lint": "eslint packages/fromcubes-db",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "docs": "npm run docs -w @aaqu/fromcubes-react"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.8.0",
     "express": "^4.22.3",
+    "globals": "^16.0.0",
     "jsdoc": "^4.0.5",
     "jsdoc-plugin-typescript": "^3.2.1",
     "node-red": "5.0.7",
     "node-red-node-test-helper": "^0.3.6",
+    "prettier": "^3.9.6",
     "supertest": "^7.2.2",
+    "testcontainers": "^12.1.0",
     "vitest": "^5.0.1",
     "ws": "^8.21.3"
   },

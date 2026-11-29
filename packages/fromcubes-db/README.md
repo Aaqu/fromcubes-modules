@@ -1,0 +1,443 @@
+# @aaqu/fromcubes-db
+
+[![npm version](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-db.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-db)
+[![npm downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-db.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-db)
+[![node](https://img.shields.io/node/v/%40aaqu%2Ffromcubes-db.svg)](https://www.npmjs.com/package/@aaqu/fromcubes-db)
+[![Node-RED](https://img.shields.io/badge/Node--RED-%E2%89%A5%205.0-8f0000.svg)](https://nodered.org)
+[![license](https://img.shields.io/npm/l/%40aaqu%2Ffromcubes-db.svg)](./LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
+
+Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, Microsoft SQL
+Server, Oracle, SQLite, Firebird and ClickHouse** behind one connection node and one query node.
+Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB
+8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0 and ClickHouse 26.11.
+
+**[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — installing, the first query, parameters, declared
+types, every database's connection settings.
+
+Each database is its own entry in the picker, with its own name, port and saved value — even
+where two of them currently run on the same engine and the same driver:
+
+| Database             | Picked as     | Engine today | Driver today                   |
+| -------------------- | ------------- | ------------ | ------------------------------ |
+| PostgreSQL           | `postgres`    | `postgres`   | `pg`                           |
+| CockroachDB          | `cockroachdb` | `postgres`   | `pg` — Postgres wire protocol  |
+| YugabyteDB           | `yugabytedb`  | `postgres`   | `pg` — YSQL, port 5433         |
+| MySQL                | `mysql`       | `mysql`      | `mysql2`                       |
+| MariaDB              | `mariadb`     | `mysql`      | `mysql2`                       |
+| TiDB                 | `tidb`        | `mysql`      | `mysql2` — MySQL protocol, 4000 |
+| Microsoft SQL Server | `mssql`       | `mssql`      | `mssql` / tedious              |
+| Oracle               | `oracle`      | `oracle`     | `oracledb`, Thin mode          |
+| SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
+| Firebird             | `firebird`    | `firebird`   | `node-firebird`, pure JS, 3050 |
+| ClickHouse           | `clickhouse`  | `clickhouse` | `@clickhouse/client`, HTTP, 8123 |
+
+"Today" is the point: MariaDB is not MySQL and CockroachDB is not PostgreSQL, they merely
+behave alike for now. Keeping them apart means the day one needs its own driver, settings or
+binding rule, it gets one — without unpicking the choice from every saved flow first.
+
+Every one of them has its own integration suite running the same contract against a real
+server — CockroachDB, YugabyteDB, MariaDB and TiDB included, so "it speaks the same protocol" is
+tested, not assumed. It is also how their differences were found: TiDB has no spatial types and
+takes a vector as `[1,2.5]` text; YugabyteDB's `numeric` refuses `NaN` and `Infinity`.
+
+Two things this package is strict about:
+
+1. **SQL injection has no way in.** The statement comes from the node's edit dialog and nothing
+   else. Values arrive through a parameter list and are bound by the driver. No message content
+   can change what a statement does.
+2. **Connections do not leak.** One pool per connection node, shared by every query node that
+   uses it, drained and closed on redeploy.
+
+**[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — install, first query, recipes, troubleshooting and what the package deliberately will not do. Source: `website/db/index.html` in the monorepo.
+
+## Install
+
+Palette manager → install `@aaqu/fromcubes-db`, or:
+
+```bash
+cd ~/.node-red
+npm install @aaqu/fromcubes-db
+```
+
+All drivers ship with the package, so nothing else needs installing. Oracle runs in Thin mode —
+no Oracle Instant Client required — and SQLite uses `node:sqlite` from Node itself, so there is
+no native build step anywhere.
+
+**Node 24 or newer, Node-RED 5 or newer.** That is what CI runs and the only combination the
+suites are executed against.
+
+## Use
+
+Drop a **db query** node, create a connection, type SQL with `:name` placeholders, and map each
+placeholder to a value:
+
+```sql
+SELECT id, name, email
+FROM users
+WHERE tenant_id = :tenant
+  AND status = :status
+```
+
+| Parameter | Source                         |
+| --------- | ------------------------------ |
+| `tenant`  | `msg.payload.tenantId`         |
+| `status`  | `active` (string)              |
+
+The parameter rows are normal Node-RED typedInputs — `msg`, `flow`, `global`, `env`, JSONata,
+or a literal. The connection's user and password are not typedInputs, because a credential is
+stored encrypted and outside the flow file; they take an environment variable through a source
+picker of their own — see [User and password](#user-and-password).
+
+Result lands on `msg.payload` (configurable), with `msg.rowCount` alongside.
+
+The dialog is split in two: **Query** carries the statement and its parameters, **Connection**
+carries what you set once — the connection itself, the result shape, the message property it
+lands on, and the timeout.
+
+### Placeholders
+
+| Syntax      | Meaning                                                                |
+| ----------- | ---------------------------------------------------------------------- |
+| `:name`     | One value: string, number, boolean, date, buffer or null.              |
+| `:...name`  | An array expanded into a value list, for `IN (:...ids)`.               |
+
+Each database gets its own binding syntax automatically:
+
+| Database   | What the driver receives                     |
+| ---------- | -------------------------------------------- |
+| PostgreSQL | `WHERE id = $1 AND name = $2`                |
+| SQL Server | `WHERE id = @p1 AND name = @p2`              |
+| Oracle     | `WHERE id = :p1 AND name = :p2`              |
+| MySQL      | `WHERE id = ? AND name = ?`                  |
+| SQLite     | `WHERE id = ? AND name = ?`                  |
+
+An empty `:...list` renders as `IN (NULL)` — valid SQL that matches nothing.
+
+### Parameter types
+
+Each parameter row has a type select. With `auto` the value is bound as it arrives. Pick anything
+else and the value is checked first, so a bad message fails naming the parameter instead of
+surfacing as a driver error about a column you never mentioned.
+
+| Type              | Accepts                                          | Rejects                        |
+| ----------------- | ------------------------------------------------ | ------------------------------ |
+| `string`          | strings, numbers, booleans, Dates (→ ISO)        | objects — use `json`           |
+| `number`/`integer`| numbers, numeric strings                          | `"abc"`, NaN, Infinity, booleans |
+| `boolean`         | `true`/`false`, `"yes"`/`"no"`, `1`/`0`          | `"maybe"`, `2`                 |
+| `date`            | a Date, an ISO string, an epoch number            | unparseable dates              |
+| `json`            | objects, arrays, JSON strings                     | invalid JSON                   |
+| `buffer`          | Buffer, Uint8Array, base64 string                 | numbers                        |
+
+`null` and `undefined` always pass through — whether a missing value is an error is decided by
+**Bind missing parameters as NULL** on the connection.
+
+For a spread parameter the check runs per element, so `IN (:...ids)` declared as `integer`
+rejects the whole message when one id is junk, naming it: `Parameter :ids[1] — expected an
+integer, got string "x"`.
+
+### Column types
+
+Below the generic types the select also offers the column types of the database the connection
+points at — `varchar`, `numeric`, `tinyint`, `varchar2` — with a small field beside it for the
+length or precision. Then the value is checked against that type as the product defines it, and
+never reaches the SQL text: the declaration is read before binding and nowhere else.
+
+Each product's own limits apply, which is the point of picking one:
+
+| Declared         | On                          | Means                                             |
+| ---------------- | --------------------------- | ------------------------------------------------- |
+| `varchar(50)`    | PostgreSQL, MySQL, MariaDB, CockroachDB | 50 **characters**                     |
+| `varchar(50)`    | SQL Server                  | 50 **bytes** — `'ółć'` is 6                       |
+| `nvarchar(50)`   | SQL Server                  | 50 UTF-16 units                                   |
+| `varchar2(50)`   | Oracle                      | 50 bytes; `varchar2(50 char)` for characters      |
+| `tinyint`        | MySQL                       | −128…127, or 0…255 with `unsigned`                |
+| `tinyint`        | SQL Server                  | 0…255                                             |
+
+Beyond length, the check covers what each type actually holds: integer ranges, `decimal(p,s)`
+digit budgets, date ranges (`datetime` on SQL Server starts in 1753, MySQL's `TIMESTAMP` stops in
+2038 — and a fraction the column rounds away is checked as rounded), and the shapes of `uuid`,
+`inet`, `macaddr`, `bit`, ranges and SQL Server's `time`.
+
+**Vectors** are a column type on seven of the eleven: `vector(3)` on CockroachDB, MySQL 9, TiDB 8.4+
+and MariaDB 11.7+, `vector(3, float32)` on SQL Server 2025 and Oracle 23ai+, `QBit(Float32, 3)` on
+ClickHouse 25.10+
+(the second argument is the storage format, checked against what that product has). The value is
+an array of numbers, a typed array or its JSON text; a declared length must match exactly.
+
+**The declared type also picks the bind type.** Left to themselves the drivers guess from the JS
+value, and several guesses corrupt data rather than fail: SQL Server's driver sends every Date as
+the legacy `DATETIME`, `pg` turns a json array into a PostgreSQL array, and `oracledb` reads any
+object as a bind definition (`{val, dir, type}`) — so on Oracle an object always goes as JSON,
+typed or not. The declaration still never reaches the SQL text.
+
+**Dates are UTC everywhere.** A Date is an instant; a column without a time zone receives its UTC
+wall clock and is read back the same way, whatever zone Node-RED runs in. Text without a zone
+(`"2026-11-28 10:20"`) means that wall clock in UTC. MySQL and Oracle sessions are set to UTC
+(Oracle with ISO `NLS_*` formats); a timestamp with more digits than a Date holds, or an offset a
+Date would lose (`timestamptz`, `datetimeoffset`), travels as text so nothing is cut.
+
+**Numbers a double cannot hold are kept exactly.** `bigint` is 19 digits, Oracle's `NUMBER` 38,
+PostgreSQL's `numeric` a thousand — and `Number('9223372036854775807')` quietly returns
+9223372036854776000. A BigInt stays a BigInt and a numeric string stays a string, both of which
+every driver here binds, and range checks compare in BigInt rather than in doubles.
+
+SQLite is the exception worth knowing: it accepts `VARCHAR(5)` and then stores anything at all
+in it. The length check there is ours, not the database's — which is exactly why it is useful.
+
+[`docs/column-types.md`](https://github.com/Aaqu/fromcubes-modules/blob/main/packages/fromcubes-db/docs/column-types.md)
+lists where each product documents its types and every limit collected
+from it. The full catalogue is `lib/sql/types.js`, and the integration suite creates a column of
+every type in it on a real server, so a name in the picker is a name the database has.
+
+Placeholders inside string literals, comments and quoted identifiers are left alone, so
+`created::text` on Postgres and `[a:b]` on SQL Server keep working.
+
+### Result shapes
+
+| Result             | `msg.payload`                     |
+| ------------------ | --------------------------------- |
+| all rows           | array of row objects              |
+| first row only     | one row object, or `null`         |
+| affected row count | number                            |
+| one message per row| one message per row, each a clone |
+
+### Values read back
+
+Rows keep the driver's shape except where that shape loses data — then the same value comes back
+the same way from every database:
+
+- **Exact numbers** are a JS number when the double *is* that number, and text otherwise:
+  `BIGINT` 42 is `42`, 9223372036854775807 is `"9223372036854775807"`. MySQL, MariaDB and Oracle
+  used to round those silently (…993 arrived as …992); PostgreSQL's `BIGINT` used to be text
+  even for 42. `NUMERIC`/`DECIMAL` stay text on PostgreSQL, CockroachDB, MySQL and MariaDB; Oracle's
+  `NUMBER` follows the same rule as integers.
+- **Vectors** are arrays of numbers (CockroachDB, MySQL, Oracle). TiDB reports a vector column as
+  plain text, so it arrives as its `[1,2.5]` text there.
+- **Binary** is a `Buffer` everywhere, SQLite included; **CLOB** is text, not a stream object.
+- **SQLite** reads an `INTEGER` past 2⁵³ (which used to fail the whole row) and parses columns
+  declared `JSON`.
+
+Two the drivers give no way to fix — cast in the SQL when it matters:
+
+| Database   | Column                  | Arrives as                         | For the exact value              |
+| ---------- | ----------------------- | ---------------------------------- | -------------------------------- |
+| SQL Server | `decimal`, `money`      | a double — 38 digits become 17     | `CAST(c AS varchar(50))`         |
+| SQL Server | `json`, `vector`        | text                               | `JSON.parse` in the flow         |
+| MariaDB    | `vector`                | its float32 bytes                  | `VEC_ToText(c)`                  |
+
+### Column names
+
+Rows come through exactly as the driver reported them — the package does not rewrite column
+names. Note that Oracle reports them in UPPER CASE (`FULL_NAME`) where the others report what
+you wrote (`full_name`). Moving a flow between the two, alias the columns in the SQL:
+
+```sql
+SELECT full_name AS "fullName" FROM users
+```
+
+### On the canvas
+
+Query nodes carry the database they run against in small type above the node — `PostgreSQL`,
+`SQLite` — so a node can show both its own name and where it goes. The checkbox under the
+database picker on the connection turns that off for every node using it.
+
+### SQL Editor
+
+A full-screen editor for every query node in the flow: **SQL Editor** in Node-RED's status bar,
+or the button above the SQL in a query node's dialog. Every query node sits in a tree by flow
+tab; the SQL opens in Monaco (served from this package, no CDN).
+
+Under the SQL is the **Input** panel:
+
+- **Sample message** — type one, or **Capture next message** to copy the next message the
+  deployed node receives. Samples stay in this browser (localStorage), never in `flows.json`.
+- **Fields** — the sample's fields as `msg` paths. Click one to write `:name` at the cursor,
+  bound to that field. Typing `:` offers the node's parameters and the sample's fields.
+- **Parameters** — source, declared type and what each resolves to against the sample, with
+  the same check a deployed node runs. A placeholder with no parameter is underlined in the
+  SQL and gets a **bind** button.
+
+**What the database receives** shows the compiled statement and its values apart from it.
+Nothing runs: the preview uses the functions the node uses (parse, type check, compile), never
+a database. `flow`, `global`, `env` and JSONata are read only when the flow runs — env never
+reaches the browser.
+
+Edits go onto the node with an undo entry (Ctrl/Cmd+Z), like a dialog save. Deploy stays
+manual: the header button or Ctrl/Cmd+S. Esc closes without losing anything.
+
+### Examples
+
+Import → Examples → `@aaqu/fromcubes-db`:
+
+- **Quick Start → one per database** (PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server,
+  Oracle, SQLite, Firebird, ClickHouse) — creates the table `fromcubes_demo` on deploy, then buttons insert a row
+  with declared types, read the latest ten and clear the table. Every result goes to the Debug sidebar and to the
+  Node-RED log. The tab's info has the `docker run` line for a matching local server and the user to enter (an
+  example cannot carry credentials).
+- **Quick Start → All Databases** — the same rows for all eleven on one tab, driven by four buttons at once; a
+  server that is not running only fails its own row. MariaDB is on 3307 there, beside MySQL.
+
+The Quick Start files are generated by `tools/build-examples.mjs` from one table of statements, so the combined
+flow cannot drift from the single ones; each database's integration suite deploys its own file against a real
+server.
+
+- **Select With Parameters** — a typed `SELECT`, then an audit `INSERT` (PostgreSQL; edit the connection first).
+- **SQLite Sensor Log With Portal** — no server needed. A simulated sensor writes into the SQLite database
+  `sensor-log` every 3 s; a [`@aaqu/fromcubes-react`](https://www.npmjs.com/package/@aaqu/fromcubes-react) page at
+  `/fromcubes/sensor-log` shows the rows live, adds a reading and clears the table. A value its declared type refuses
+  goes back to the page that sent it. `tests/nodes/examples.test.js` checks every example and runs this one's
+  statements on a real SQLite file.
+
+## Connection settings
+
+Pick the database first — the dialog then shows only what that database accepts, instead of
+expecting you to know each driver's config shape.
+
+| Database   | Fields                                                                      |
+| ---------- | --------------------------------------------------------------------------- |
+| PostgreSQL | SSL mode (off / require / verify CA / verify CA and hostname), CA certificate, schema (`search_path`), application name |
+| MySQL      | SSL, verify certificate, charset, timezone                                   |
+| SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
+| Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
+| SQLite     | database name (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |
+
+### SQLite databases
+
+A SQLite connection names a database, not a file: `sensors` is
+`<userDir>/fromcubes-db/sensors.db` (usually `~/.node-red/fromcubes-db/`). The folder and the file
+are created on the first query, and the dialog lists the databases already there, so several
+connections can each use their own. Names are letters, digits and `. _ -`; `.sqlite` and
+`.sqlite3` are kept, anything else gets `.db`. A path is refused, as is a database file replaced by
+a link — nothing a connection names can be outside that folder. Back up the folder, back up every
+database. Used as a library (below), `file` is still a plain path of your choosing.
+
+### User and password
+
+Each is either a **value** — kept in Node-RED's encrypted credentials, outside the flow file, so
+an exported flow never carries it — or the name of an **environment variable**, read when the
+node starts:
+
+| Source                 | What you type            | Where it lives                |
+| ---------------------- | ------------------------ | ----------------------------- |
+| `value` (default)      | the user / the password  | encrypted credentials file    |
+| `environment variable` | `POSTGRES_PASSWORD`      | the process, group or flow env |
+
+The variable is for a flow built before the login it will use exists — an image that ships to a
+device provisioned with its own password, handed to the container through `--env-file`. The
+variable *name* is a normal setting and does travel in an exported flow; the value never does,
+because it is the device's rather than the flow's.
+
+The name is resolved the way every other environment reference in Node-RED is, so a variable set
+on the group or the enclosing flow is found before the process one. Unset when the node starts is
+a hard stop: the node logs an error, shows red, and no pool is built — a login that is silently
+`undefined` would otherwise surface much later as the server's own authentication failure.
+
+The two sources are independent; a fixed user with the password from the environment is the usual
+pairing. Leaving both alone is what every existing flow does, and it behaves as it always has.
+
+**Advanced** stays as the escape hatch: JSON in the shape the driver's own documentation uses,
+merged key by key over the fields above. Adding one option does not discard the rest.
+
+```json
+{ "keepAlive": true }
+```
+
+## Connection handling
+
+A Node-RED redeploy tears every node down and builds it again. Without care that leaves open
+sockets behind until the server runs out of connections. What this package does:
+
+- **One pool per connection node**, reference counted. Ten query nodes on one connection share
+  one pool.
+- **Lazy connect** — an unused connection node costs nothing.
+- **Drain on close**: in-flight queries are awaited (up to 10 s, under Node-RED's 15 s limit),
+  then the pool closes and `done()` is called.
+- **Bounded queue**: the node admits at most `poolMax` queries at a time and lets at most
+  `queueMax` wait. Past that they fail with `QueueOverflowError` instead of piling up in memory.
+  This is enforced here rather than left to the driver — `pg` has no queue limit at all, and
+  `mssql` and `node:sqlite` have none either.
+- **Timeouts**: applied by the driver where it supports them (`statement_timeout`,
+  `requestTimeout`, `callTimeout`) plus a hard stop in the node.
+- **Backoff on failure**, evaluated when a query arrives rather than on a background timer — a
+  stray timer is exactly what survives an unload.
+- **No listener build-up**: every `pool.on('error')` and status subscription is removed on close.
+
+## Errors
+
+Failures go through `done()`, so a **Catch** node picks them up. Constraint violations get the
+same type whichever database raised them:
+
+`UniqueViolationError`, `ForeignKeyViolationError`, `NotNullViolationError`,
+`CheckViolationError`, `ConnectionError`, `TimeoutError`, `QueueOverflowError`,
+`PoolClosedError`, `ParameterError`, `SqlSyntaxError`, `QueryError`.
+
+The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number).
+
+## Using it outside Node-RED
+
+The core is a plain module:
+
+```js
+const { ManagedPool } = require('@aaqu/fromcubes-db');
+
+const pool = new ManagedPool({
+  dialect: 'postgres',
+  host: 'localhost',
+  database: 'app',
+  user: 'app',
+  password: '...',
+});
+
+const { rows } = await pool.query('SELECT * FROM users WHERE id = :id', { id: 5 });
+await pool.close();
+```
+
+## Development
+
+From the monorepo root ([fromcubes-modules](https://github.com/Aaqu/fromcubes-modules)):
+
+```bash
+npm test                   # every package: parser, compiler, pool, and the nodes through node-red-node-test-helper
+npm run test:integration   # real databases in Docker (testcontainers)
+npm run lint && npm run format:check
+```
+
+Integration tests start one container per database (images in `tests/integration/images.js`;
+`FCDB_IMAGE_MYSQL=mysql:8.4` and the like swap one). CI runs the newest line of each product and
+the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7, MariaDB
+10.11, 11.4, 11.8 and 12.3, SQL Server 2022 — where types a version lacks (MySQL `VECTOR` before 9.0,
+SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite needs none, it runs against a temp
+file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
+large and slow on first pull.
+
+All eleven products run the same contract suite: binding and injection, spread lists, nulls and
+empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
+statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
+running server — 62 on ClickHouse, 54 on PostgreSQL and YugabyteDB, 43 on MariaDB, 39 on MySQL,
+38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 28 on Oracle, 23 on Firebird, 11 on SQLite — so the picker cannot offer a type the database does not
+have — then binds a value of each type through its declaration, reads it back and compares, sends
+every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables, `RDB$TYPES`, `system.data_type_families`): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
+real server and counts connections through `pg_stat_activity` — including across restarts — and
+`tests/nodes/startup.test.js` starts a 144-node flow with eleven unreachable servers to prove that
+start-up never waits for a database.
+
+GitHub Actions runs them on every push and pull request touching the package, one job per
+database (`.github/workflows/db-integration.yml`).
+
+```bash
+npx vitest run --project db-integration packages/fromcubes-db/tests/integration/sqlite.test.js   # one dialect
+```
+
+To try it in a real editor:
+
+```bash
+cd ~/.node-red && npm install /path/to/fromcubes-modules/packages/fromcubes-db && node-red
+```
+
+## License
+
+Apache-2.0 — see `LICENSE` and `NOTICE`.
+
+The node icon is the "database" icon from [Lucide](https://lucide.dev), used under the ISC
+License. Its required notice is reproduced in `THIRD-PARTY-NOTICES.md`.

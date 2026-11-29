@@ -169,9 +169,7 @@ function getHttpRouter(app) {
  */
 function removeRoute(router, path) {
   if (!router || !router.stack) return;
-  router.stack = router.stack.filter(
-    (layer) => !(layer.route && layer.route.path === path),
-  );
+  router.stack = router.stack.filter((layer) => !(layer.route && layer.route.path === path));
 }
 
 /**
@@ -201,12 +199,7 @@ function removeRoute(router, path) {
  */
 function formatEsbuildError(e) {
   return e.errors?.length
-    ? e.errors
-        .map(
-          (err) =>
-            `${err.text}${err.location ? ` (line ${err.location.line})` : ""}`,
-        )
-        .join("\n")
+    ? e.errors.map((err) => `${err.text}${err.location ? ` (line ${err.location.line})` : ""}`).join("\n")
     : e.message;
 }
 
@@ -238,15 +231,7 @@ function quickCheckSyntax(jsx) {
 // Identifiers that resolve at runtime through the bundler shim (React et al.)
 // rather than through registry / utility / local-def lookup. Anything in this
 // set is treated as "always satisfied" by findMissingComponentRefs.
-const REACT_BUILTIN_TAGS = new Set([
-  "React",
-  "Fragment",
-  "Suspense",
-  "StrictMode",
-  "Profiler",
-  "ReactDOM",
-  "App",
-]);
+const REACT_BUILTIN_TAGS = new Set(["React", "Fragment", "Suspense", "StrictMode", "Profiler", "ReactDOM", "App"]);
 
 const PASCAL_TAG_RE = /<\s*([A-Z][A-Za-z0-9_]*)/g;
 const RE_ESCAPE = /[.*+?^${}()|[\]\\]/g;
@@ -370,8 +355,7 @@ function stripComments(code, blankStrings = false) {
     if (!/[A-Za-z_$>]/.test(next)) return false; // <ident, </? no, <> fragment yes
     if (prev === "") return true;
     if (prev === "<") return false; // `a << b`
-    if (/[A-Za-z0-9_$)\]}"'`]/.test(prev))
-      return JSX_PREFIX_KEYWORDS.has(word); // `return <div/>` vs `a < b`
+    if (/[A-Za-z0-9_$)\]}"'`]/.test(prev)) return JSX_PREFIX_KEYWORDS.has(word); // `return <div/>` vs `a < b`
     if (prev === ">") return prev2 === "="; // arrow `=> <div/>`
     return true; // ( , ? : = & | [ { ; ! …
   }
@@ -522,8 +506,7 @@ function stripComments(code, blankStrings = false) {
     if (c === "}") {
       if (top.depth === 0 && stack.length > 1) {
         stack.pop(); // end of `{…}` expression — back to tag/children
-        if (stack[stack.length - 1].t === "tag")
-          stack[stack.length - 1].slash = false;
+        if (stack[stack.length - 1].t === "tag") stack[stack.length - 1].slash = false;
         i++;
         continue;
       }
@@ -602,9 +585,7 @@ function checkAppCode(code) {
     /\b(?:const|let|var)\s+App\s*=/.test(src);
 
   let missingReturn = false;
-  const appFnMatch = src.match(
-    /(?:export\s+default\s+)?function\s+App\s*\([^)]*\)\s*\{/,
-  );
+  const appFnMatch = src.match(/(?:export\s+default\s+)?function\s+App\s*\([^)]*\)\s*\{/);
   if (appFnMatch) {
     let depth = 1;
     let i = appFnMatch.index + appFnMatch[0].length;
@@ -660,10 +641,7 @@ function findMissingComponentRefs(userCode, knownNames) {
     if (REACT_BUILTIN_TAGS.has(name)) continue;
     if (known.has(name)) continue;
     const escaped = name.replace(RE_ESCAPE, "\\$&");
-    const stripped = src.replace(
-      new RegExp(`<\\s*/?\\s*${escaped}\\b`, "g"),
-      "",
-    );
+    const stripped = src.replace(new RegExp(`<\\s*/?\\s*${escaped}\\b`, "g"), "");
     if (new RegExp(`\\b${escaped}\\b`).test(stripped)) continue;
     missing.add(name);
   }
@@ -735,9 +713,7 @@ function shouldSkipInstall(event) {
   if (event.version) {
     let installed;
     try {
-      installed = JSON.parse(
-        fs.readFileSync(path.join(modDir, "package.json"), "utf8"),
-      ).version;
+      installed = JSON.parse(fs.readFileSync(path.join(modDir, "package.json"), "utf8")).version;
     } catch (_) {
       return false;
     }
@@ -784,10 +760,7 @@ function bundledPackageDirs(metafile, cwd) {
  */
 function readPackageVersion(dir) {
   try {
-    return (
-      JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"))
-        .version || null
-    );
+    return JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version || null;
   } catch (_) {
     return null;
   }
@@ -804,8 +777,7 @@ function readPackageVersion(dir) {
  * @returns {boolean}
  */
 function depsUnchanged(recorded, read = readPackageVersion) {
-  if (!recorded || typeof recorded !== "object" || Array.isArray(recorded))
-    return false;
+  if (!recorded || typeof recorded !== "object" || Array.isArray(recorded)) return false;
   for (const [dir, version] of Object.entries(recorded)) {
     if (read(dir) !== version) return false;
   }
@@ -869,9 +841,7 @@ function createHelpers(RED) {
   RED.hooks.add("preInstall.portalReact", (event) => {
     try {
       if (shouldSkipInstall(event)) {
-        RED.log.info(
-          `[portal-react] ${event.module} already in node_modules, skipping install`,
-        );
+        RED.log.info(`[portal-react] ${event.module} already in node_modules, skipping install`);
         return false;
       }
     } catch (e) {
@@ -896,17 +866,13 @@ function createHelpers(RED) {
     try {
       let deps = null;
       try {
-        deps = JSON.parse(
-          fs.readFileSync(path.join(cacheDir, jsxHash + ".deps.json"), "utf8"),
-        );
+        deps = JSON.parse(fs.readFileSync(path.join(cacheDir, jsxHash + ".deps.json"), "utf8"));
       } catch (_) {}
       if (!depsUnchanged(deps)) return null;
       const js = fs.readFileSync(path.join(cacheDir, jsxHash + ".js"), "utf8");
       let metafile = null;
       try {
-        metafile = JSON.parse(
-          fs.readFileSync(path.join(cacheDir, jsxHash + ".meta.json"), "utf8"),
-        );
+        metafile = JSON.parse(fs.readFileSync(path.join(cacheDir, jsxHash + ".meta.json"), "utf8"));
       } catch (_) {}
       return { js, metafile, error: null };
     } catch (_) {
@@ -926,22 +892,14 @@ function createHelpers(RED) {
     try {
       fs.writeFileSync(path.join(cacheDir, jsxHash + ".js"), js, "utf8");
       if (metafile) {
-        fs.writeFileSync(
-          path.join(cacheDir, jsxHash + ".meta.json"),
-          JSON.stringify(metafile),
-          "utf8",
-        );
+        fs.writeFileSync(path.join(cacheDir, jsxHash + ".meta.json"), JSON.stringify(metafile), "utf8");
         // Versions of every bundled package — checked by readCachedJS.
         // esbuild resolves metafile paths against process.cwd() (no absWorkingDir).
         const deps = {};
         for (const dir of bundledPackageDirs(metafile, process.cwd())) {
           deps[dir] = readPackageVersion(dir);
         }
-        fs.writeFileSync(
-          path.join(cacheDir, jsxHash + ".deps.json"),
-          JSON.stringify(deps),
-          "utf8",
-        );
+        fs.writeFileSync(path.join(cacheDir, jsxHash + ".deps.json"), JSON.stringify(deps), "utf8");
       }
     } catch (e) {
       RED.log.warn("[portal-react] cache write failed: " + e.message);
@@ -956,10 +914,7 @@ function createHelpers(RED) {
    */
   function readCachedCSS(jsxHash) {
     try {
-      const css = fs.readFileSync(
-        path.join(cacheDir, jsxHash + ".css"),
-        "utf8",
-      );
+      const css = fs.readFileSync(path.join(cacheDir, jsxHash + ".css"), "utf8");
       return { css, cssHash: jsxHash };
     } catch (_) {
       return null;
@@ -1009,8 +964,7 @@ function createHelpers(RED) {
    */
   function isHashInUse(jsxHash, pageState, excludeEndpoint) {
     for (const ep in pageState) {
-      if (ep !== excludeEndpoint && pageState[ep]?.jsxHash === jsxHash)
-        return true;
+      if (ep !== excludeEndpoint && pageState[ep]?.jsxHash === jsxHash) return true;
     }
     return false;
   }
@@ -1054,12 +1008,8 @@ function createHelpers(RED) {
         logOverride: { "import-is-undefined": "silent" },
         nodePaths: [path.join(userDir, "node_modules")],
         alias: {
-          react: path.dirname(
-            require.resolve("react/package.json", { paths: [pkgRoot] }),
-          ),
-          "react-dom": path.dirname(
-            require.resolve("react-dom/package.json", { paths: [pkgRoot] }),
-          ),
+          react: path.dirname(require.resolve("react/package.json", { paths: [pkgRoot] })),
+          "react-dom": path.dirname(require.resolve("react-dom/package.json", { paths: [pkgRoot] })),
         },
       });
       return {

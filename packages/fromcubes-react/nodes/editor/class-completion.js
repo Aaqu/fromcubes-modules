@@ -633,7 +633,13 @@
       items.push(item);
     }
 
-    return { range: { start: start, end: 0 }, variants: existingVariants, important: important, modifiers: false, items: items };
+    return {
+      range: { start: start, end: 0 },
+      variants: existingVariants,
+      important: important,
+      modifiers: false,
+      items: items,
+    };
   }
 
   /**
@@ -937,10 +943,7 @@
     "teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen"
   ).split(" ");
 
-  const PRESENTATION_RE = new RegExp(
-    "-\\[(" + COLOR_NAMES.join("|") + "|(?:(?:#|rgba?\\(|hsla?\\())[^\\]]+)\\]$",
-    "i",
-  );
+  const PRESENTATION_RE = new RegExp("-\\[(" + COLOR_NAMES.join("|") + "|(?:(?:#|rgba?\\(|hsla?\\())[^\\]]+)\\]$", "i");
 
   // culori's serializers: channels clamped and rounded to 0–255, alpha and
   // HSL to two decimals.
@@ -958,7 +961,9 @@
   };
 
   function formatHex8(c) {
-    return "#" + hex2(to255(c.r)) + hex2(to255(c.g)) + hex2(to255(c.b)) + hex2(to255(c.alpha === undefined ? 1 : c.alpha));
+    return (
+      "#" + hex2(to255(c.r)) + hex2(to255(c.g)) + hex2(to255(c.b)) + hex2(to255(c.alpha === undefined ? 1 : c.alpha))
+    );
   }
 
   function formatRgb(c) {

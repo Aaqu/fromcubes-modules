@@ -23,8 +23,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
 
       - name: Update npm
         run: npm install -g npm@latest
@@ -35,7 +35,7 @@ jobs:
           npm test
 
       # Each package is released on its own, when its version differs from
-      # its latest tag. Add-ons go first: they peer-depend on the core only
+      # its latest tag. fromcubes-db stands alone (no tie to the core). Add-ons go first: they peer-depend on the core only
       # loosely (>=0.1.0 <1.0.0), so the order rarely matters, but a core
       # release that relies on a new add-on version must find it published.
       - name: Publish changed packages
@@ -44,7 +44,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           : > released.txt
-          for DIR in fromcubes-auth-headers fromcubes-tailwind fromcubes-assets fromcubes-react; do
+          for DIR in fromcubes-db fromcubes-auth-headers fromcubes-tailwind fromcubes-assets fromcubes-react; do
             PKG="packages/$DIR/package.json"
             NAME=$(jq -r .name "$PKG")
             VERSION=$(jq -r .version "$PKG")

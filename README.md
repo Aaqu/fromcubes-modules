@@ -15,6 +15,7 @@ page talks to your flow over WebSocket. No build step, no browser compiler.
 | [`@aaqu/fromcubes-tailwind`](packages/fromcubes-tailwind) | Tailwind CSS 4 for portals, with editor class completion |
 | [`@aaqu/fromcubes-auth-headers`](packages/fromcubes-auth-headers) | Portal users from `x-portal-user-*` headers set by a reverse proxy |
 | [`@aaqu/fromcubes-assets`](packages/fromcubes-assets) | Static files for portals, managed from a sidebar tab |
+| [`@aaqu/fromcubes-db`](packages/fromcubes-db) | Standalone SQL nodes — PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server, Oracle, SQLite, Firebird, ClickHouse — with injection-safe `:name` parameters. [User guide](https://aaqu.github.io/fromcubes-modules/db/) |
 
 ```bash
 cd ~/.node-red
@@ -30,8 +31,10 @@ own identity provider or CSS engine can be one too — see
 ## Development
 
 ```bash
-npm install   # workspaces: links the packages to each other
-npm test      # every package, plus the cross-package tests in tests/
+npm install                # workspaces: links the packages to each other
+npm test                   # every package, plus the cross-package tests in tests/
+npm run test:integration   # fromcubes-db against real databases in Docker
+npm run lint               # ESLint + Prettier cover fromcubes-db
 ```
 
 Internals and the plugin API: [README-DEV.md](packages/fromcubes-react/README-DEV.md).

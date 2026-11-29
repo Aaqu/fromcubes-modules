@@ -1,0 +1,278 @@
+[
+  {
+    "id": "fcdb-qs-clickhouse",
+    "type": "tab",
+    "label": "ClickHouse quick start",
+    "disabled": false,
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on ClickHouse.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-clickhouse -p 8123:8123 -e CLICKHOUSE_USER=test -e CLICKHOUSE_PASSWORD=test -e CLICKHOUSE_DB=test -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.11\n\nOpen the **ClickHouse quick start** connection and enter user `test`, password `test` — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\nClickHouse has no auto-increment (`generateSnowflakeID()` makes the id), its `DELETE` needs a `WHERE`, and it does not count the rows a `DELETE` removed — the node shows `done`.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
+  },
+  {
+    "id": "fcdb-qs-clickhouse-note",
+    "type": "comment",
+    "z": "fcdb-qs-clickhouse",
+    "name": "ClickHouse: create → insert → select → clear (see the tab's info)",
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on ClickHouse.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-clickhouse -p 8123:8123 -e CLICKHOUSE_USER=test -e CLICKHOUSE_PASSWORD=test -e CLICKHOUSE_DB=test -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.11\n\nOpen the **ClickHouse quick start** connection and enter user `test`, password `test` — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\nClickHouse has no auto-increment (`generateSnowflakeID()` makes the id), its `DELETE` needs a `WHERE`, and it does not count the rows a `DELETE` removed — the node shows `done`.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
+    "x": 260,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-clickhouse-on-deploy",
+    "type": "inject",
+    "z": "fcdb-qs-clickhouse",
+    "name": "on deploy",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-create"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-clickhouse",
+    "name": "create table",
+    "connection": "fcdb-qs-clickhouse-conn",
+    "sql": "CREATE TABLE IF NOT EXISTS fromcubes_demo (\n  id         UInt64 DEFAULT generateSnowflakeID(),\n  note       String,\n  reading    Nullable(Float64),\n  created_at DateTime64(3) DEFAULT now64(3)\n) ENGINE = MergeTree\nORDER BY id",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-go",
+    "type": "inject",
+    "z": "fcdb-qs-clickhouse",
+    "name": "insert a row",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "{\"note\":\"hello\",\"reading\":21.5}",
+    "payloadType": "json",
+    "x": 150,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-insert"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-insert",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-clickhouse",
+    "name": "insert",
+    "connection": "fcdb-qs-clickhouse-conn",
+    "sql": "INSERT INTO fromcubes_demo (note, reading)\nVALUES (:note, :reading)",
+    "params": [
+      {
+        "name": "note",
+        "type": "msg",
+        "value": "payload.note",
+        "as": "String"
+      },
+      {
+        "name": "reading",
+        "type": "msg",
+        "value": "payload.reading",
+        "as": "Nullable",
+        "asArgs": "Float64"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-read",
+    "type": "inject",
+    "z": "fcdb-qs-clickhouse",
+    "name": "read",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 220,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-select",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-clickhouse",
+    "name": "latest 10",
+    "connection": "fcdb-qs-clickhouse-conn",
+    "sql": "SELECT id, note, reading, created_at\nFROM fromcubes_demo\nORDER BY id DESC\nLIMIT 10",
+    "params": [],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 540,
+    "y": 190,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-wipe",
+    "type": "inject",
+    "z": "fcdb-qs-clickhouse",
+    "name": "clear",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-clear"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-clear",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-clickhouse",
+    "name": "clear table",
+    "connection": "fcdb-qs-clickhouse-conn",
+    "sql": "DELETE FROM fromcubes_demo WHERE 1 = 1",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-debug",
+    "type": "debug",
+    "z": "fcdb-qs-clickhouse",
+    "name": "ClickHouse",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 760,
+    "y": 190,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-clickhouse-catch",
+    "type": "catch",
+    "z": "fcdb-qs-clickhouse",
+    "name": "database errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 140,
+    "y": 340,
+    "wires": [
+      [
+        "fcdb-qs-clickhouse-error"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-clickhouse-error",
+    "type": "debug",
+    "z": "fcdb-qs-clickhouse",
+    "name": "error",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 340,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-clickhouse-conn",
+    "type": "fromcubes-db-connection",
+    "name": "ClickHouse quick start",
+    "dialect": "clickhouse",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "host": "localhost",
+    "port": 8123,
+    "database": "test",
+    "chTls": false
+  }
+]

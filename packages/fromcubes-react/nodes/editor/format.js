@@ -15,12 +15,7 @@
   const PREFIX = "[FC-Format]";
   const BASE = (window.__fcAssetBase || "fromcubes-react/") + "prettier/";
   // UMD builds: each sets window.prettier / window.prettierPlugins.
-  const SCRIPTS = [
-    "standalone.js",
-    "plugins/babel.js",
-    "plugins/estree.js",
-    "plugins/html.js",
-  ];
+  const SCRIPTS = ["standalone.js", "plugins/babel.js", "plugins/estree.js", "plugins/html.js"];
 
   /** @type {Promise<boolean>|null} in-flight or settled load */
   let loading = null;
@@ -100,11 +95,7 @@
       return window.prettier
         .format(text, {
           parser: parser,
-          plugins: [
-            window.prettierPlugins.babel,
-            window.prettierPlugins.estree,
-            window.prettierPlugins.html,
-          ],
+          plugins: [window.prettierPlugins.babel, window.prettierPlugins.estree, window.prettierPlugins.html],
           // Follow the editor rather than impose a second opinion on indent.
           tabWidth: model.getOptions().tabSize || 2,
         })
@@ -131,9 +122,7 @@
     const first = String((err && err.message) || err).split("\n")[0];
     // Prettier usually puts "(line:column)" in the message already; only add
     // one when it did not, so the notification says it once.
-    const where = loc && !/\(\d+:\d+\)/.test(first)
-        ? " (line " + loc.line + ", column " + loc.column + ")"
-        : "";
+    const where = loc && !/\(\d+:\d+\)/.test(first) ? " (line " + loc.line + ", column " + loc.column + ")" : "";
     console.warn(PREFIX, "not formatted:", err);
     if (typeof RED !== "undefined" && RED.notify) {
       RED.notify("Cannot format — " + first + where, { type: "warning", timeout: 6000 });

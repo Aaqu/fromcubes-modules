@@ -1,0 +1,195 @@
+"use strict";
+
+const { STATES } = require("../lib/pool");
+const { bindParam } = require("../lib/params");
+const { registerEditorApi, offerMessage, forgetNode, ASSET_BASE } = require("../lib/editor-api");
+
+module.exports = function (RED) {
+  // The SQL Editor (nodes/editor/): its files, Monaco, the preview and capture.
+  registerEditorApi(RED);
+
+  /**
+   * Runs the SQL typed into the edit dialog. Values only ever arrive through
+   * the parameter list and are bound by the driver, so no message content can
+   * change the shape of the statement.
+   */
+  function FromcubesDbQueryNode(config) {
+    RED.nodes.createNode(this, config);
+    const node = this;
+
+    node.sql = config.sql || "";
+    node.params = Array.isArray(config.params) ? config.params : [];
+    node.output = config.output || "rows";
+    node.target = config.target || "payload";
+    node.timeoutMs = config.timeoutMs;
+
+    const connection = RED.nodes.getNode(config.connection);
+    if (!connection || typeof connection.acquire !== "function") {
+      node.status({ fill: "red", shape: "ring", text: "no connection configured" });
+      node.error("No database connection configured");
+      return;
+    }
+
+    const pool = connection.acquire();
+    let busy = 0;
+
+    // A ring for the shared connection, a dot for what this node did. Several
+    // query nodes share one pool, so the pool reaching READY paints every one
+    // of them at once — and with a filled dot that reads as "I just ran a
+    // query" on nodes that ran nothing. Node-RED's own convention separates the
+    // two: hollow is idle, filled is activity.
+    const showIdleStatus = (state, detail) => {
+      if (busy > 0) return;
+      if (state === STATES.READY) node.status({ fill: "green", shape: "ring", text: "connected" });
+      else if (state === STATES.FAILED) {
+        node.status({ fill: "red", shape: "ring", text: detail ? detail.message : "disconnected" });
+      } else if (state === STATES.CLOSED) node.status({});
+      else node.status({ fill: "grey", shape: "ring", text: state });
+    };
+    // Keeping the unsubscribe handle is what stops listeners from piling up on
+    // the shared pool across redeploys.
+    const unsubscribe = pool.onStatus(showIdleStatus);
+
+    if (node.sql.trim() === "") {
+      node.status({ fill: "red", shape: "ring", text: "no SQL configured" });
+    }
+
+    node.on("input", function (msg, send, done) {
+      send =
+        send ||
+        function (...args) {
+          node.send(...args);
+        };
+      const fail = done || ((err) => node.error(err, msg));
+
+      // Before anything sets the result on it: the SQL Editor wants the input.
+      offerMessage(node.id, msg, RED.util.cloneMessage);
+
+      busy++;
+      node.status({ fill: "blue", shape: "dot", text: "querying" });
+
+      resolveParams(node.params, msg)
+        .then((values) => pool.query(node.sql, values, { timeoutMs: toNumber(node.timeoutMs) }))
+        .then((result) => {
+          deliver(result, msg, send);
+          node.status({
+            fill: "green",
+            shape: "dot",
+            // null: the database does not say how many rows a statement
+            // changed (ClickHouse UPDATE/DELETE) — "done", not a made-up number.
+            text:
+              result.rowCount === null || result.rowCount === undefined
+                ? "done"
+                : `${result.rowCount} row${result.rowCount === 1 ? "" : "s"}`,
+          });
+          if (done) done();
+        })
+        .catch((err) => {
+          node.status({ fill: "red", shape: "ring", text: err.message });
+          fail(err);
+        })
+        .finally(() => {
+          busy = Math.max(0, busy - 1);
+        });
+    });
+
+    node.on("close", function (removed, done) {
+      const finish = typeof done === "function" ? done : removed;
+      unsubscribe();
+      forgetNode(node.id);
+      node.status({});
+      // Releasing drops the pool's reference count; the last node out closes it.
+      pool
+        .release()
+        .catch((err) => node.error(`Error releasing connection: ${err.message}`))
+        .then(() => finish());
+    });
+
+    function deliver(result, msg, send) {
+      if (node.output === "msgPerRow") {
+        // One message per row, each a clone, so downstream mutation of one row
+        // cannot corrupt the others.
+        for (const row of result.rows) {
+          const out = RED.util.cloneMessage(msg);
+          RED.util.setMessageProperty(out, node.target, row, true);
+          out.rowCount = result.rowCount;
+          if (result.insertId !== undefined) out.insertId = result.insertId;
+          send(out);
+        }
+        return;
+      }
+
+      let value;
+      if (node.output === "single") value = result.rows.length > 0 ? result.rows[0] : null;
+      else if (node.output === "count") value = result.rowCount;
+      else value = result.rows;
+
+      RED.util.setMessageProperty(msg, node.target, value, true);
+      msg.rowCount = result.rowCount;
+      // MySQL and SQLite report the generated key in the same result as the
+      // INSERT, so it is the row this statement created. Reading it with a
+      // second query node would not be — that may take another pooled
+      // connection and hand back someone else's id.
+      if (result.insertId !== undefined) msg.insertId = result.insertId;
+      send(msg);
+    }
+
+    /**
+     * Turns the parameter rows from the dialog into a plain value bag. Each row
+     * is a standard typedInput, so msg./flow./global./env./JSONata all work.
+     */
+    function resolveParams(params, msg) {
+      return Promise.all(
+        params.map(
+          (param) =>
+            new Promise((resolve, reject) => {
+              const name = String(param.name || "").trim();
+              if (name === "") {
+                reject(new Error("A parameter is missing its name"));
+                return;
+              }
+              RED.util.evaluateNodeProperty(param.value, param.type || "str", node, msg, (err, value) => {
+                if (err) {
+                  reject(new Error(`Parameter :${name} — ${err.message}`));
+                  return;
+                }
+                // param.as is the declared SQL-side type, if the user set one.
+                // The product comes from the connection, so `varchar(50)`
+                // means 50 characters on PostgreSQL and 50 bytes on SQL
+                // Server, as each of them defines it.
+                try {
+                  resolve([name, bindParam(name, value, declaredType(param), connection.dialect)]);
+                } catch (coerceErr) {
+                  reject(coerceErr);
+                }
+              });
+            }),
+        ),
+      ).then((entries) => Object.fromEntries(entries));
+    }
+  }
+
+  /**
+   * The dialog keeps the type name and its arguments in two fields, so that the
+   * picker can stay a picker. `varchar` + `50` is the type `varchar(50)`.
+   */
+  function declaredType(param) {
+    const as = param.as;
+    if (!as || as === "auto") return as;
+    const args = param.asArgs === undefined ? "" : String(param.asArgs).trim();
+    return args === "" ? as : `${as}(${args})`;
+  }
+
+  function toNumber(value) {
+    if (value === undefined || value === null || value === "") return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+  }
+
+  RED.nodes.registerType("fromcubes-db-query", FromcubesDbQueryNode, {
+    settings: {
+      // Where the editor loads the SQL Editor and Monaco from (versioned path).
+      fromcubesDbQueryAssetBase: { value: ASSET_BASE, exportable: true },
+    },
+  });
+};
