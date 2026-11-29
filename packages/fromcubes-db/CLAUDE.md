@@ -311,7 +311,8 @@ CI is the repo root's `.github/workflows/`, all on GitHub's own runners (free:
 the repository is public): `ci.yml` (lint, format, every package's tests) and
 `db-integration.yml` (one job per database line, plus `load` and `flow`) on every
 push to develop and pull request that touches this package, and weekly for the
-moving image tags. **On main neither runs by itself**: `publish.yml` calls both
+moving image tags. **On main neither runs by itself**: `publish.yml` (triggered by a change to a
+`packages/*/package.json`, i.e. a version bump) calls both
 (`workflow_call`) and its publish job `needs: [ci, db]`, so nothing reaches npm
 unless every test passed on that exact commit. A suite nobody runs before merging is not a claim.
 
@@ -375,8 +376,8 @@ limit collected from it. Change a number in the catalogue and change the row it
 came from, or the next person has no way to tell which one is stale.
 
 The user guide is `website/db/index.html` at the repo root, deployed by
-`pages.yml` — called from `publish.yml` after a successful publish (never on its
-own push), or by hand via workflow_dispatch — at
+`pages.yml` — on its own for a website-only push to main, from `publish.yml`
+after a successful publish when the push carries a release, or by hand — at
 https://aaqu.github.io/fromcubes-modules/db/. It wears the main site's dark
 palette and header — keep it looking like `website/index.html` (the module index) and
 `website/react/index.html`. Screenshots live in `website/db/img/` (1600x950 @2x,

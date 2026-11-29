@@ -1,9 +1,16 @@
 name: Publish NPM packages
 
+# Runs only when a package manifest changes on main — a version bump is always
+# one. Code without a bump has nothing to release (its tests ran on develop
+# and in the pull request), and a website-only change is pages.yml's alone.
+# By hand: workflow_dispatch.
 on:
   push:
     branches:
       - main
+    paths:
+      - "packages/*/package.json"
+  workflow_dispatch:
 
 permissions:
   id-token: write
