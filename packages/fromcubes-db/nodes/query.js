@@ -2,8 +2,12 @@
 
 const { STATES } = require("../lib/pool");
 const { bindParam } = require("../lib/params");
+const { registerEditorApi, offerMessage, forgetNode, ASSET_BASE } = require("../lib/editor-api");
 
 module.exports = function (RED) {
+  // The SQL Editor (nodes/editor/): its files, Monaco, the preview and capture.
+  registerEditorApi(RED);
+
   /**
    * Runs the SQL typed into the edit dialog. Values only ever arrive through
    * the parameter list and are bound by the driver, so no message content can
@@ -58,6 +62,9 @@ module.exports = function (RED) {
         };
       const fail = done || ((err) => node.error(err, msg));
 
+      // Before anything sets the result on it: the SQL Editor wants the input.
+      offerMessage(node.id, msg, RED.util.cloneMessage);
+
       busy++;
       node.status({ fill: "blue", shape: "dot", text: "querying" });
 
@@ -89,6 +96,7 @@ module.exports = function (RED) {
     node.on("close", function (removed, done) {
       const finish = typeof done === "function" ? done : removed;
       unsubscribe();
+      forgetNode(node.id);
       node.status({});
       // Releasing drops the pool's reference count; the last node out closes it.
       pool
@@ -178,5 +186,10 @@ module.exports = function (RED) {
     return Number.isFinite(n) ? n : undefined;
   }
 
-  RED.nodes.registerType("fromcubes-db-query", FromcubesDbQueryNode);
+  RED.nodes.registerType("fromcubes-db-query", FromcubesDbQueryNode, {
+    settings: {
+      // Where the editor loads the SQL Editor and Monaco from (versioned path).
+      fromcubesDbQueryAssetBase: { value: ASSET_BASE, exportable: true },
+    },
+  });
 };

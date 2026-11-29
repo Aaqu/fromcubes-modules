@@ -1,0 +1,565 @@
+/* SQL Editor overlay — vs-dark palette, the same as the React Editor's. */
+#fcdb-sql-overlay {
+  --fcdb-bg: #1e1e1e;
+  --fcdb-panel: #252526;
+  --fcdb-bar: #333333;
+  --fcdb-border: #3c3c3c;
+  --fcdb-fg: #cccccc;
+  --fcdb-muted: #8b8b8b;
+  --fcdb-accent: #0e639c;
+  --fcdb-hover: #2a2d2e;
+  --fcdb-selected: #04395e;
+  --fcdb-dirty: #e2c08d;
+  --fcdb-error: #f14c4c;
+  --fcdb-ok: #89d185;
+  --fcdb-info: #75beff;
+  --fcdb-teal: #5eead4;
+
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  background: var(--fcdb-bg);
+  color: var(--fcdb-fg);
+  font-family: var(--red-ui-primary-font, "Helvetica Neue", Arial, Helvetica, sans-serif);
+  font-size: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: #4f4f4f transparent;
+}
+#fcdb-sql-overlay[hidden] {
+  display: none;
+}
+#fcdb-sql-overlay ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+#fcdb-sql-overlay ::-webkit-scrollbar-thumb {
+  background: #4f4f4f;
+}
+#fcdb-sql-overlay ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Node-RED's toasts and typedInput menus live below z-index 2000; lifted only
+   while this overlay is open, so other plugins' overlays are left alone. */
+body.fcdb-sql-open #red-ui-notifications {
+  z-index: 2001;
+}
+body.fcdb-sql-open .red-ui-typedInput-options,
+body.fcdb-sql-open .red-ui-menu.red-ui-menu-dropdown {
+  z-index: 2002;
+}
+
+/* ── Header ── */
+.fcdb-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  background: var(--fcdb-bar);
+  border-bottom: 1px solid var(--fcdb-border);
+  flex: none;
+}
+.fcdb-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* img.<class>: Node-RED's `.red-ui-editor img { height: auto }` outranks a bare class. */
+img.fcdb-mark-logo {
+  width: 22px;
+  height: 30px;
+  padding: 2px 4px;
+  background: #fff;
+  border-radius: 4px;
+}
+.fcdb-brand-text {
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.fcdb-brand-accent {
+  color: var(--fcdb-teal);
+}
+.fcdb-status {
+  color: var(--fcdb-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fcdb-spacer {
+  flex: 1;
+}
+/* Node-RED sets `.red-ui-button { color: … !important }` for its light chrome. */
+#fcdb-sql-overlay .red-ui-button {
+  background: #3a3d41;
+  border-color: #4a4d51;
+  color: var(--fcdb-fg) !important;
+}
+#fcdb-sql-overlay .red-ui-button:hover {
+  background: #45494e;
+}
+/* Node-RED's deploy red, as its own Deploy button wears it. */
+#fcdb-sql-overlay .red-ui-button.fcdb-deploy {
+  background: var(--red-ui-deploy-button-background, #8c101c);
+  border-color: transparent;
+  color: #fff !important;
+}
+#fcdb-sql-overlay .red-ui-button.fcdb-deploy.disabled {
+  background: #444;
+  color: var(--fcdb-muted) !important;
+}
+#fcdb-sql-overlay .red-ui-button.fcdb-deploy .fcdb-kbd {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: inherit;
+}
+.fcdb-kbd {
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid #555;
+  border-radius: 3px;
+  font-size: 10px;
+  color: var(--fcdb-muted);
+}
+
+/* ── Body: tree | main ── */
+.fcdb-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.fcdb-tree-pane {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--fcdb-panel);
+  border-right: 1px solid var(--fcdb-border);
+  min-width: 150px;
+}
+.fcdb-filter-row {
+  padding: 8px;
+  border-bottom: 1px solid var(--fcdb-border);
+}
+#fcdb-sql-overlay input.fcdb-filter {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  height: 26px;
+  background: #3c3c3c;
+  border: 1px solid #3c3c3c;
+  color: var(--fcdb-fg);
+}
+.fcdb-tree {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 0;
+}
+.fcdb-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fcdb-row--flow {
+  cursor: default;
+  color: var(--fcdb-muted);
+  text-transform: uppercase;
+  font-size: 11px;
+  margin-top: 6px;
+}
+.fcdb-row--query {
+  padding-left: 24px;
+}
+.fcdb-row--query:hover {
+  background: var(--fcdb-hover);
+}
+.fcdb-row.fcdb-active {
+  background: var(--fcdb-selected);
+}
+.fcdb-row.fcdb-off {
+  opacity: 0.5;
+}
+.fcdb-icon {
+  width: 14px;
+  text-align: center;
+}
+.fcdb-row--query .fcdb-icon {
+  color: var(--fcdb-teal);
+}
+.fcdb-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fcdb-conn {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--fcdb-muted);
+}
+.fcdb-mark--dirty {
+  color: var(--fcdb-dirty);
+}
+.fcdb-mark--error {
+  color: var(--fcdb-error);
+}
+.fcdb-empty {
+  padding: 10px;
+  color: var(--fcdb-muted);
+  font-style: italic;
+}
+.fcdb-vsplit {
+  width: 4px;
+  cursor: col-resize;
+  flex: none;
+  margin-left: -2px;
+  margin-right: -2px;
+  z-index: 1;
+}
+.fcdb-vsplit:hover,
+.fcdb-hsplit:hover {
+  background: var(--fcdb-accent);
+}
+
+.fcdb-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.fcdb-tabs {
+  display: flex;
+  flex: none;
+  height: 32px;
+  background: var(--fcdb-panel);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.fcdb-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-right: 1px solid var(--fcdb-border);
+  cursor: pointer;
+  white-space: nowrap;
+  background: #2d2d2d;
+  color: var(--fcdb-muted);
+}
+.fcdb-tab .fa {
+  color: var(--fcdb-teal);
+}
+.fcdb-tab.fcdb-active {
+  background: var(--fcdb-bg);
+  color: #fff;
+}
+.fcdb-tab-close {
+  margin-left: 4px;
+  opacity: 0.6;
+}
+.fcdb-tab-close:hover {
+  opacity: 1;
+}
+.fcdb-placeholder {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--fcdb-muted);
+  line-height: 2;
+}
+.fcdb-placeholder kbd {
+  padding: 0 4px;
+  border: 1px solid #555;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.fcdb-monaco {
+  flex: 1;
+  min-height: 80px;
+}
+#fcdb-sql-overlay textarea.fcdb-fallback,
+#fcdb-sql-overlay textarea.fcdb-sample-fallback {
+  flex: 1;
+  margin: 0;
+  border: 0;
+  resize: none;
+  background: var(--fcdb-bg);
+  color: var(--fcdb-fg);
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+  font-size: 13px;
+  padding: 8px;
+}
+.fcdb-hsplit {
+  height: 4px;
+  cursor: row-resize;
+  flex: none;
+  border-top: 1px solid var(--fcdb-border);
+}
+
+/* ── Bottom panel ── */
+.fcdb-panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--fcdb-panel);
+  min-height: 120px;
+}
+.fcdb-panel-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--fcdb-border);
+}
+.fcdb-panel-tab {
+  padding: 6px 10px;
+  cursor: pointer;
+  color: var(--fcdb-muted);
+  border-bottom: 2px solid transparent;
+  text-transform: uppercase;
+  font-size: 11px;
+}
+.fcdb-panel-tab.fcdb-active {
+  color: #fff;
+  border-bottom-color: var(--fcdb-teal);
+}
+.fcdb-panel-input {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.fcdb-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--fcdb-border);
+}
+.fcdb-col--msg {
+  flex: 0 0 30%;
+}
+.fcdb-col--fields {
+  flex: 0 0 20%;
+}
+.fcdb-col--params {
+  flex: 1;
+  border-right: 0;
+}
+.fcdb-col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 4px 8px;
+  min-height: 28px;
+  color: var(--fcdb-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  flex: none;
+}
+.fcdb-col-head .red-ui-button {
+  text-transform: none;
+}
+.fcdb-col-head .fcdb-waiting {
+  color: var(--fcdb-info) !important;
+}
+#fcdb-sql-overlay select.fcdb-conn-select {
+  flex: 1;
+  max-width: 340px;
+  height: 24px;
+  margin: 0;
+  padding: 0 4px;
+  background: #3c3c3c;
+  color: var(--fcdb-fg);
+  border: 1px solid #4a4d51;
+  text-transform: none;
+}
+.fcdb-sample {
+  flex: 1;
+  min-height: 0;
+}
+.fcdb-sample-status {
+  flex: none;
+  padding: 3px 8px;
+  min-height: 18px;
+  font-size: 11px;
+  color: var(--fcdb-muted);
+}
+.fcdb-sample-status.error {
+  color: var(--fcdb-error);
+}
+.fcdb-fields {
+  flex: 1;
+  overflow: auto;
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+  font-size: 12px;
+}
+.fcdb-field {
+  display: flex;
+  gap: 8px;
+  padding: 2px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fcdb-field:hover {
+  background: var(--fcdb-hover);
+}
+.fcdb-field--branch {
+  cursor: default;
+  color: var(--fcdb-muted);
+}
+.fcdb-field--branch:hover {
+  background: none;
+}
+.fcdb-field-key {
+  color: #9cdcfe;
+}
+.fcdb-field-preview {
+  color: var(--fcdb-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Parameters ── */
+.fcdb-params-wrap {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 8px 8px;
+}
+.fcdb-param {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border-bottom: 1px solid #2f2f2f;
+}
+.fcdb-param-colon,
+.fcdb-param-name {
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+  color: #9cdcfe;
+}
+#fcdb-sql-overlay .fcdb-param input[type="text"],
+#fcdb-sql-overlay .fcdb-param select {
+  height: 24px;
+  margin: 0;
+  background: #3c3c3c;
+  color: var(--fcdb-fg);
+  border: 1px solid #4a4d51;
+}
+#fcdb-sql-overlay input.fcdb-param-name-input {
+  width: 110px;
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+}
+.fcdb-param-value {
+  flex: 0 1 230px;
+  min-width: 150px;
+}
+.fcdb-param-value .red-ui-typedInput-container {
+  width: 100% !important;
+  height: 24px;
+  background: #3c3c3c;
+  border-color: #4a4d51;
+}
+#fcdb-sql-overlay select.fcdb-param-as {
+  width: 130px;
+}
+#fcdb-sql-overlay input.fcdb-param-args {
+  width: 56px;
+}
+.fcdb-param-result {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.fcdb-param-result.ok {
+  color: var(--fcdb-ok);
+}
+.fcdb-param-result.error {
+  color: var(--fcdb-error);
+}
+.fcdb-param-result.warn {
+  color: var(--fcdb-dirty);
+}
+.fcdb-param-result.runtime {
+  color: var(--fcdb-info);
+}
+.fcdb-param--unused .fcdb-param-name-input {
+  text-decoration: line-through;
+}
+.fcdb-param--missing {
+  color: var(--fcdb-dirty);
+}
+.fcdb-param-hint {
+  flex: 1;
+  font-style: italic;
+}
+.fcdb-param-add {
+  margin-top: 8px;
+}
+
+/* ── What the database receives ── */
+.fcdb-panel-receives {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 12px;
+}
+.fcdb-cap {
+  color: var(--fcdb-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  margin: 6px 0 4px;
+}
+#fcdb-sql-overlay pre.fcdb-sql {
+  margin: 0;
+  padding: 8px;
+  background: var(--fcdb-bg);
+  border: 1px solid var(--fcdb-border);
+  color: #d4d4d4;
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.fcdb-values {
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+  font-size: 12px;
+}
+.fcdb-value {
+  display: flex;
+  gap: 12px;
+  padding: 2px 0;
+}
+.fcdb-value-key {
+  min-width: 60px;
+  color: #9cdcfe;
+}
+.fcdb-problem {
+  color: var(--fcdb-error);
+  padding: 6px 0;
+}
+
+/* ── Status bar button ── */
+img.fcdb-statusbar-icon {
+  width: 11px;
+  height: 15px;
+  margin-right: 4px;
+  vertical-align: middle;
+  background: #fff;
+  border-radius: 2px;
+}
+
+/* typedInput's type button keeps Node-RED's light background otherwise. */
+#fcdb-sql-overlay .fcdb-param-value .red-ui-typedInput-container button {
+  background: #45494e;
+  color: var(--fcdb-fg);
+}
+#fcdb-sql-overlay .fcdb-param-value .red-ui-typedInput-container input.red-ui-typedInput-input {
+  background: #3c3c3c;
+  color: var(--fcdb-fg);
+}

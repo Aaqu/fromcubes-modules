@@ -584,6 +584,7 @@
       <a href="#quickstart">Your first query</a>
       <a href="#queries">Writing queries</a>
       <a href="#types">Parameter types</a>
+      <a href="#sql-editor">SQL Editor</a>
       <a href="#recipes">Recipes</a>
       <a href="#connection">Connection settings</a>
       <a href="#errors">Errors</a>
@@ -1109,6 +1110,34 @@ WHERE id = <span class="bind">:id</span></code></pre>
         older server has not got with the version that brought it: <code>vector(n) — 9.0+</code> on MySQL,
         <code>json — 2025+</code> on SQL Server. MariaDB's <code>TIMESTAMP</code> reaches 2106 only from 11.5; before
         that it ends in 2038.
+      </p>
+    </section>
+
+    <section id="sql-editor">
+      <p class="eyebrow">Editor</p>
+      <h2>SQL Editor</h2>
+
+      <p>
+        <strong>SQL Editor</strong> in Node-RED's status bar opens every query node of the flow in one full-screen
+        editor — or use the button above the SQL in a query node's dialog. The tree on the left lists the query nodes
+        by flow tab; the SQL opens in Monaco, served by this package.
+      </p>
+      <p>
+        Below the SQL sits <strong>Input</strong>: a sample message (typed, or captured from the next message the
+        deployed node receives), its fields, and the parameters. Click a field to write <code>:name</code> at the cursor
+        bound to that field; type <code>:</code> for the node's parameters and the sample's fields. Each parameter shows
+        what it resolves to against the sample and whether its declared type accepts it — the same check the node runs
+        on deploy. A placeholder without a parameter is underlined in the SQL.
+      </p>
+      <p>
+        <strong>What the database receives</strong> shows the compiled statement and the values sent apart from it.
+        Nothing runs against a database. Values from <code>flow</code>, <code>global</code>, <code>env</code> and
+        JSONata are read only when the flow runs; environment variables never reach the browser. Samples stay in your
+        browser, never in <code>flows.json</code>.
+      </p>
+      <p>
+        Edits land on the node with an undo entry (<kbd>Ctrl/Cmd+Z</kbd>), exactly as a dialog save would. Deploy is
+        still yours: the header button or <kbd>Ctrl/Cmd+S</kbd>. <kbd>Esc</kbd> closes and keeps everything.
       </p>
     </section>
 

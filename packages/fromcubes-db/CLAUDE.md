@@ -201,6 +201,36 @@ normalisation option back without asking.
 Thin mode, and SQLite uses `node:sqlite` rather than better-sqlite3 precisely so
 the package installs from the palette manager on a Raspberry Pi.
 
+## SQL Editor
+
+`nodes/editor/` is a full-screen editor over every query node, built like the
+React Editor in `@aaqu/fromcubes-react` but without depending on it (the
+boundary test forbids it). `lib/editor-api.js` serves the editor files, the
+node icon and Monaco (this package's own `monaco-editor`) twice — at
+`/fromcubes-db/<name>` and `/fromcubes-db/<version>/<name>` — and the query
+node exports that path as the setting `fromcubesDbQueryAssetBase`; the loader
+at the top of `query.html` reads it. Never hardcode `fromcubes-db/editor|vs|icons`
+in editor code (a test greps for it). Static mounts answer GET/HEAD only, so the
+API lives under `/fromcubes-db/sql/…`, not under `editor/`.
+
+- `POST /fromcubes-db/sql/preview` → `lib/editor-preview.js`: parse, `bindParam`,
+  `compile` — the deployed node's own functions, never a database. Only
+  `msg str num bool json bin date` are evaluated; `flow`/`global`/`env`/`jsonata`
+  answer "runtime" so env never reaches the browser.
+- Capture: `POST /fromcubes-db/sql/capture/:id` (write permission) arms one
+  deployed node for 5 min; its next input is cloned (`offerMessage`, first line
+  of the input handler, a Map lookup when unarmed), ≤ 256 KB or refused whole,
+  read by `GET`. `forgetNode` on close.
+- `nodes/editor/sql-model.js` is the pure part (UMD, unit-tested);
+  `sql-editor.js` the overlay. Writes go to the node (`sql`, `params`,
+  `connection` with `users` moved), `RED.history` edit entry, `nodes:change`,
+  400 ms debounce; external changes resync unless the user has unflushed edits.
+  Samples live in `localStorage` (`fcdbSqlEditorSamples`), never in the flow.
+- Monaco: reuse `window.monaco` if the page has one (Node-RED's or the React
+  Editor's), wait if another `vs/loader.js` is loading — one AMD loader per page.
+- No "Run" button yet — undecided (it would execute outside the flow, and a
+  write needs a rollback story first). Ask before adding one.
+
 ## Deliberate non-features
 
 Say so plainly when asked; none of these are oversights.

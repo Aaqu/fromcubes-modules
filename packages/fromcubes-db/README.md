@@ -242,6 +242,30 @@ Query nodes carry the database they run against in small type above the node —
 `SQLite` — so a node can show both its own name and where it goes. The checkbox under the
 database picker on the connection turns that off for every node using it.
 
+### SQL Editor
+
+A full-screen editor for every query node in the flow: **SQL Editor** in Node-RED's status bar,
+or the button above the SQL in a query node's dialog. Every query node sits in a tree by flow
+tab; the SQL opens in Monaco (served from this package, no CDN).
+
+Under the SQL is the **Input** panel:
+
+- **Sample message** — type one, or **Capture next message** to copy the next message the
+  deployed node receives. Samples stay in this browser (localStorage), never in `flows.json`.
+- **Fields** — the sample's fields as `msg` paths. Click one to write `:name` at the cursor,
+  bound to that field. Typing `:` offers the node's parameters and the sample's fields.
+- **Parameters** — source, declared type and what each resolves to against the sample, with
+  the same check a deployed node runs. A placeholder with no parameter is underlined in the
+  SQL and gets a **bind** button.
+
+**What the database receives** shows the compiled statement and its values apart from it.
+Nothing runs: the preview uses the functions the node uses (parse, type check, compile), never
+a database. `flow`, `global`, `env` and JSONata are read only when the flow runs — env never
+reaches the browser.
+
+Edits go onto the node with an undo entry (Ctrl/Cmd+Z), like a dialog save. Deploy stays
+manual: the header button or Ctrl/Cmd+S. Esc closes without losing anything.
+
 ### Examples
 
 Import → Examples → `@aaqu/fromcubes-db`:

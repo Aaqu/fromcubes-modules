@@ -17,6 +17,25 @@
 </style>
 
 <script type="text/javascript">
+  // The SQL Editor (nodes/editor/) loads from this package's versioned asset
+  // path, which the runtime exports as a node setting: a cache in front of
+  // Node-RED can then never hand this template an older editor script.
+  (function () {
+    const base = (RED.settings && RED.settings.fromcubesDbQueryAssetBase) || "fromcubes-db/";
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = base + "editor/sql-editor.css";
+    document.head.appendChild(link);
+    ["sql-model.js", "sql-editor.js"].forEach(function (file) {
+      const s = document.createElement("script");
+      s.src = base + "editor/" + file;
+      s.async = false;
+      document.head.appendChild(s);
+    });
+  })();
+</script>
+
+<script type="text/javascript">
   (function () {
     // Kept in step with lib/params.js. These are the plain JS checks, and they
     // stay in the picker for good: every deployed flow has one of these eight
@@ -203,6 +222,14 @@
           label: "Connection",
         });
         tabs.activateTab("fromcubes-db-query-tab-sql");
+
+        // Saves and closes this dialog (its oneditsave owns the same fields),
+        // then opens the SQL Editor on this node.
+        $("#fcdb-btn-sql-editor").on("click", function (ev) {
+          ev.preventDefault();
+          if (window.__fcdbSqlEditor) window.__fcdbSqlEditor.openNode(node.id);
+          else RED.notify("The SQL Editor did not load — reload the editor page.", "warning");
+        });
 
         node.editor = RED.editor.createEditor({
           id: "node-input-sql-editor",
@@ -450,6 +477,15 @@
     <div id="fromcubes-db-query-tab-sql" style="display: none">
       <div class="form-row" style="margin-bottom: 0">
         <label for="node-input-sql-editor"><i class="fa fa-file-code-o"></i> SQL</label>
+        <button
+          type="button"
+          id="fcdb-btn-sql-editor"
+          class="red-ui-button red-ui-button-small"
+          style="float: right"
+          title="Edit the SQL and its parameters against a sample message"
+        >
+          <i class="fa fa-expand"></i> SQL Editor
+        </button>
       </div>
       <div class="form-row node-text-editor-row">
         <div style="height: 200px; min-height: 120px" class="node-text-editor" id="node-input-sql-editor"></div>
