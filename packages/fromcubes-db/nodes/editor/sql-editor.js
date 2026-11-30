@@ -338,6 +338,16 @@
     previewTimer = setTimeout(runPreview, PREVIEW_DEBOUNCE_MS);
   }
 
+  function outputOf(entry) {
+    const node = RED.nodes.node(entry.id);
+    return node && node.output ? node.output : "rows";
+  }
+
+  function setNamesOf(entry) {
+    const node = RED.nodes.node(entry.id);
+    return node && typeof node.setNames === "string" ? node.setNames : "";
+  }
+
   function runPreview() {
     const entry = entries[activeId];
     if (!entry) return;
@@ -357,6 +367,10 @@
         sql: entry.sql,
         params: entry.params,
         msg: entry.sampleMsg,
+        // Not edited here — set in the node's dialog — but shown beside the
+        // statement, so they come from the node as it stands.
+        output: outputOf(entry),
+        setNames: setNamesOf(entry),
       }),
     })
       .done(function (answer) {
@@ -941,6 +955,7 @@
 
   function previewHasProblem(p) {
     if (p.error) return p.error.kind === "sql";
+    if (p.resultSets && (!p.resultSets.supported || p.resultSets.problems.length)) return true;
     return (
       (p.missing && p.missing.length > 0) ||
       (p.params || []).some(function (r) {
@@ -1056,6 +1071,48 @@
         .appendTo(row);
       $('<span class="fcdb-value-text"></span>').text(describeValue(vals[k])).appendTo(row);
     });
+    renderResultSets(p.resultSets);
+  }
+
+  /**
+   * The node's "result sets" names. The preview runs nothing, so how many sets
+   * the procedure returns is unknown here — only what the names say.
+   */
+  function renderResultSets(rs) {
+    if (!rs) return;
+    $('<div class="fcdb-cap"></div>').text("Result sets — set in the node's dialog").appendTo(receivesEl);
+    if (!rs.supported) {
+      $('<div class="fcdb-problem"></div>').text(rs.reason).appendTo(receivesEl);
+      return;
+    }
+    rs.problems.forEach(function (problem) {
+      $('<div class="fcdb-problem"></div>').text(problem).appendTo(receivesEl);
+    });
+    const list = $('<div class="fcdb-values"></div>').appendTo(receivesEl);
+    if (!rs.names.length) {
+      $('<div class="fcdb-empty"></div>')
+        .text("No names: msg.payload[0], [1], … — one array of rows per set, as many as the statement returns.")
+        .appendTo(list);
+      return;
+    }
+    rs.names.forEach(function (name, i) {
+      const row = $('<div class="fcdb-value"></div>').appendTo(list);
+      $('<span class="fcdb-value-key"></span>')
+        .text("#" + (i + 1))
+        .appendTo(row);
+      $('<span class="fcdb-value-text"></span>')
+        .text(name === "" ? "(empty name)" : "msg.payload." + name)
+        .appendTo(row);
+    });
+    $('<div class="fcdb-empty"></div>')
+      .text(
+        "The statement must return exactly " +
+          rs.names.length +
+          " set" +
+          (rs.names.length === 1 ? "" : "s") +
+          " — checked when it runs, not here.",
+      )
+      .appendTo(list);
   }
 
   function renderPreview() {

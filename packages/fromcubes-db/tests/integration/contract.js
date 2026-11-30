@@ -35,6 +35,7 @@ const VERSION_SQL = {
 };
 const { bindParam } = require("../../lib/params.js");
 import { SAMPLES } from "./type-samples.js";
+import { describeResultSets } from "./result-sets.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 const { PRODUCTS } = require("../../lib/sql/dialect.js");
@@ -940,6 +941,8 @@ export function runContract(spec) {
       expect(throwaway.state).toBe("closed");
       await expect(throwaway.query("SELECT name FROM users", {})).rejects.toBeInstanceOf(PoolClosedError);
     });
+
+    describeResultSets(spec);
 
     // The example a user imports first (Import → Examples → Quick Start),
     // deployed as real nodes against this server. SQLite's runs in

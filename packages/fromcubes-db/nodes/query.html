@@ -62,6 +62,43 @@
         });
     }
 
+    // Products with whether they return several result sets, from the same
+    // endpoint the connection dialog builds its picker from — so which
+    // databases support the shape is decided in lib/result-sets.js only.
+    let productsPromise = null;
+    function loadProducts() {
+      if (!productsPromise) {
+        productsPromise = $.getJSON("fromcubes-db/products").catch(function () {
+          productsPromise = null;
+          return [];
+        });
+      }
+      return productsPromise;
+    }
+
+    // Kept equal to SET_NAME / RESERVED in lib/result-sets.js (a test compares
+    // them). The node checks again at start; this is for the dialog's hint.
+    const SET_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+    const RESERVED_SET_NAMES = ["__proto__", "constructor", "prototype"];
+
+    /** Problems in the comma-separated set names, as the runtime reports them. */
+    function setNameProblems(text) {
+      const raw = String(text || "");
+      if (raw.trim() === "") return [];
+      const problems = [];
+      const seen = [];
+      raw.split(",").forEach(function (part, index) {
+        const name = part.trim();
+        if (name === "") problems.push("name " + (index + 1) + " is empty");
+        else if (name.length > 64) problems.push('"' + name.slice(0, 20) + '…" is too long');
+        else if (!SET_NAME.test(name)) problems.push('"' + name + '" is not a valid name');
+        else if (RESERVED_SET_NAMES.indexOf(name) !== -1) problems.push('"' + name + '" is reserved');
+        if (name !== "" && seen.indexOf(name) !== -1) problems.push('"' + name + '" is named twice');
+        seen.push(name);
+      });
+      return problems;
+    }
+
     // ---------------------------------------------------------------------
     // The database a query runs against is written above the node, so a node
     // can carry both its own name and its connection type. The badge is drawn
@@ -187,6 +224,14 @@
         sql: { value: "", required: true },
         params: { value: [] },
         output: { value: "rows" },
+        // Comma-separated names for the "result sets" shape; empty = an array of arrays.
+        setNames: {
+          value: "",
+          validate: function (v) {
+            const output = $("#node-input-output").length ? $("#node-input-output").val() : this.output;
+            return output !== "resultSets" || setNameProblems(v).length === 0;
+          },
+        },
         target: { value: "payload", required: true },
         timeoutMs: { value: "", validate: RED.validators.number(true) },
       },
@@ -300,7 +345,69 @@
           });
         }
 
+        // --- result sets ------------------------------------------------
+        // The option exists only for databases that return several sets. A
+        // node already set to it keeps it visible, with a warning, so moving
+        // it to such a connection does not silently change what it does.
+        const outputSelect = $("#node-input-output");
+        const setsOption = outputSelect.find('option[value="resultSets"]');
+        let setsSupported = true;
+
+        function refreshSets() {
+          const isSets = outputSelect.val() === "resultSets";
+          setsOption.toggle(setsSupported || isSets);
+          $("#fcdb-sets-row").toggle(isSets);
+          const hint = $("#fcdb-sets-hint");
+          if (!isSets) return;
+          if (!setsSupported) {
+            hint.text("This database does not return several result sets — the node will refuse to start.");
+            hint.css("color", "#a94442");
+            return;
+          }
+          const text = $("#node-input-setNames").val();
+          const problems = setNameProblems(text);
+          if (problems.length) {
+            hint.text(problems.join("; ")).css("color", "#a94442");
+          } else if (String(text || "").trim() === "") {
+            hint.text("No names: msg.payload is an array with one array of rows per result set.").css("color", "#888");
+          } else {
+            const names = String(text)
+              .split(",")
+              .map(function (n) {
+                return n.trim();
+              });
+            hint
+              .text(
+                "msg.payload = { " +
+                  names.join(", ") +
+                  " } — exactly " +
+                  names.length +
+                  " result set" +
+                  (names.length === 1 ? "" : "s") +
+                  ", or the message fails.",
+              )
+              .css("color", "#888");
+          }
+        }
+
+        function refreshSetsSupport() {
+          const product = selectedProduct();
+          loadProducts().then(function (products) {
+            const entry = (products || []).filter(function (p) {
+              return p.id === product;
+            })[0];
+            // Unknown until a connection is picked: offer it, the node checks.
+            setsSupported = !entry || entry.resultSets !== false;
+            refreshSets();
+          });
+        }
+
+        outputSelect.on("change", refreshSets);
+        $("#node-input-setNames").on("change keyup", refreshSets);
+        refreshSetsSupport();
+
         $("#node-input-connection").on("change", function () {
+          refreshSetsSupport();
           $("#node-input-params-container")
             .editableList("items")
             .each(function () {
@@ -515,7 +622,13 @@
           <option value="single">first row only</option>
           <option value="count">affected row count</option>
           <option value="msgPerRow">one message per row</option>
+          <option value="resultSets">result sets (stored procedure)</option>
         </select>
+      </div>
+      <div class="form-row" id="fcdb-sets-row" style="display: none">
+        <label for="node-input-setNames">Set names</label>
+        <input type="text" id="node-input-setNames" placeholder="cabinets, items, ports" style="width: 70%" />
+        <div id="fcdb-sets-hint" style="font-size: 0.85em; color: #888; margin: 4px 0 0 104px"></div>
       </div>
       <div class="form-row">
         <label for="node-input-target">to</label>
@@ -631,10 +744,42 @@
   <h3>Outputs</h3>
   <dl class="message-properties">
     <dt>payload <span class="property-type">array | object | number</span></dt>
-    <dd>Rows, the first row, or the affected row count, depending on Result.</dd>
+    <dd>Rows, the first row, the affected row count, or the result sets, depending on Result.</dd>
     <dt>rowCount <span class="property-type">number</span></dt>
-    <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE.</dd>
+    <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE. With result sets, the rows of all sets together.</dd>
+    <dt class="optional">rowCounts <span class="property-type">array</span></dt>
+    <dd>With result sets only: rows per set, in order.</dd>
   </dl>
+
+  <h3>Result sets</h3>
+  <p>
+    For a stored procedure that returns several SELECTs. Without names, <code>msg.payload</code> is an array with one
+    array of rows per set (<code>payload[0]</code>, <code>payload[1]</code>, …) — what
+    <code>payload.recordsets</code> was in node-red-contrib-mssql-plus. With names, say
+    <code>cabinets, items, ports</code>, it is an object: <code>payload.cabinets</code>, <code>payload.items</code>, …
+    and the procedure must then return exactly that many sets; otherwise the message fails with
+    <code>ResultSetCountError</code> (<code>expected 3 result sets (cabinets…ports), got 2</code>). Empty sets keep
+    their place. Names are JavaScript identifiers, each used once.
+  </p>
+  <dl class="message-properties">
+    <dt>SQL Server</dt>
+    <dd><code>EXEC dbo.load @id = :id</code> — every SELECT the procedure (or the batch) runs.</dd>
+    <dt>MySQL, MariaDB</dt>
+    <dd><code>CALL load(:id)</code> — every SELECT inside the procedure.</dd>
+    <dt>Oracle</dt>
+    <dd>
+      <code>BEGIN load(:id); END;</code> — the cursors the procedure hands to <code>DBMS_SQL.RETURN_RESULT</code>.
+    </dd>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB</dt>
+    <dd>
+      <code>SELECT * FROM load(:id)</code> for a function <code>RETURNS SETOF refcursor</code>, or
+      <code>CALL load(:id, NULL, NULL)</code> for a procedure with <code>INOUT … refcursor</code> parameters — each
+      cursor is read in the same transaction that opened it.
+    </dd>
+    <dt>TiDB, SQLite, Firebird, ClickHouse</dt>
+    <dd>Not supported — none of them returns more than one set; the node shows a red status and refuses messages.</dd>
+  </dl>
+  <p>A plain SELECT under this shape is one set; a statement that returns no rows, none.</p>
   <p>
     Exact numbers are JS numbers only when that is exactly the value — a <code>BIGINT</code> past 2<sup>53</sup> arrives
     as text, never rounded. Vectors are arrays, binary is a Buffer. SQL Server's <code>decimal</code> and

@@ -21,6 +21,10 @@ const state = {
     { id: 1, first_name: "ann" },
     { id: 2, first_name: "bob" },
   ],
+  // What the driver returns for the "result sets" shape.
+  sets: [[{ id: 1 }], [], [{ id: 2 }, { id: 3 }]],
+  // The options each execute() was called with.
+  options: [],
 };
 
 function reset() {
@@ -32,6 +36,8 @@ function reset() {
     { id: 1, first_name: "ann" },
     { id: 2, first_name: "bob" },
   ];
+  state.sets = [[{ id: 1 }], [], [{ id: 2 }, { id: 3 }]];
+  state.options = [];
 }
 
 function makeAdapter() {
@@ -42,13 +48,15 @@ function makeAdapter() {
       if (state.behavior === "connectFail") throw new ConnectionError("connection refused");
       return {};
     },
-    async execute(pool, compiled) {
+    async execute(pool, compiled, options = {}) {
       state.executed.push(compiled);
+      state.options.push(options);
       if (state.behavior === "queryFail") throw new QueryError("syntax error");
       if (state.behavior === "duplicate") throw new UniqueViolationError("duplicate key");
       if (state.behavior === "hang") return new Promise(() => {});
       if (state.behavior === "slow") await new Promise((r) => setTimeout(r, 25));
       if (state.behavior === "insert") return { rows: [], rowCount: 1, insertId: 42 };
+      if (options.resultSets) return { sets: state.sets.map((set) => set.slice()) };
       return { rows: state.rows.slice(), rowCount: state.rows.length };
     },
     async closePool() {
@@ -65,8 +73,13 @@ module.exports = function (RED) {
     RED.nodes.createNode(this, config);
     const node = this;
 
+    // The product decides what the query node may do (result sets), as on the
+    // real connection node, which carries it as `dialect`. Left unset unless a
+    // test names one: with a product, bindParam returns Bound values, and the
+    // older tests here read the plain ones.
+    if (config.dialect) node.dialect = config.dialect;
     node.pool = new ManagedPool({
-      dialect: "postgres",
+      dialect: config.dialect || "postgres",
       adapter: makeAdapter(),
       queryTimeoutMs: config.queryTimeoutMs === undefined ? 30000 : config.queryTimeoutMs,
     });

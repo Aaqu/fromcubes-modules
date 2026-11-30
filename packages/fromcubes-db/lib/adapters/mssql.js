@@ -117,7 +117,24 @@ function mssqlInput(sql, value) {
   return [v];
 }
 
-async function execute(pool, compiled) {
+/**
+ * One result set as every product reads it back. tedious hands every BIGINT
+ * over as text, even 42; here it is a number when that is exactly the value,
+ * else text. Each recordset carries its own column list, so a procedure's
+ * third SELECT is read by its own columns, not the first one's.
+ */
+function readSet(sql, recordset) {
+  const rows = recordset || [];
+  const bigints = Object.values((recordset && recordset.columns) || {})
+    .filter((column) => column.type === sql.BigInt)
+    .map((column) => column.name);
+  if (bigints.length) {
+    for (const row of rows) for (const name of bigints) row[name] = exactNumber(row[name]);
+  }
+  return rows;
+}
+
+async function execute(pool, compiled, options = {}) {
   const sql = require("mssql");
   const request = pool.request();
   // Every value goes through request.input(), never into the statement text.
@@ -126,15 +143,14 @@ async function execute(pool, compiled) {
   }
 
   const result = await request.query(compiled.text);
-  const rows = result.recordset || [];
-  // tedious hands every BIGINT over as text, even 42. Read it the way every
-  // other product does: a number when that is exactly the value, else text.
-  const bigints = Object.values((result.recordset && result.recordset.columns) || {})
-    .filter((column) => column.type === sql.BigInt)
-    .map((column) => column.name);
-  if (bigints.length) {
-    for (const row of rows) for (const name of bigints) row[name] = exactNumber(row[name]);
+
+  // Every SELECT the batch or procedure ran, empty ones included — an empty
+  // set keeps its place, so names still line up with what the server sent.
+  if (options.resultSets) {
+    return { sets: (result.recordsets || []).map((recordset) => readSet(sql, recordset)) };
   }
+
+  const rows = readSet(sql, result.recordset);
   const affected = Array.isArray(result.rowsAffected) ? result.rowsAffected.reduce((a, b) => a + b, 0) : 0;
 
   return { rows, rowCount: rows.length > 0 ? rows.length : affected };
@@ -175,4 +191,4 @@ function stripOptions(extra) {
   return copy;
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, mssqlInput };
+module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, mssqlInput, readSet };

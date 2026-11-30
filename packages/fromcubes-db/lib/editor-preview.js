@@ -5,6 +5,7 @@ const { compile } = require("./sql/compile");
 const { isProduct } = require("./sql/dialect");
 const { bindParam } = require("./params");
 const { Bound } = require("./bound");
+const { parseSetNames, resultSetSupport } = require("./result-sets");
 
 /**
  * What the SQL Editor shows beside a query: where its placeholders are, what
@@ -110,7 +111,24 @@ function declaredType(param) {
 }
 
 /**
- * @param {{ product: string, sql: string, params?: object[], msg?: object }} input
+ * The node's "result sets" setting as the editor shows it. Nothing runs here,
+ * so the number of sets the statement returns stays unknown — only the names
+ * and whether this database can return sets at all.
+ */
+function resultSetsOf(product, input) {
+  if (input.output !== "resultSets") return undefined;
+  const support = resultSetSupport(product);
+  const { names, problems } = parseSetNames(input.setNames);
+  return {
+    supported: support.supported,
+    reason: support.supported ? undefined : support.reason,
+    names,
+    problems,
+  };
+}
+
+/**
+ * @param {{ product: string, sql: string, params?: object[], msg?: object, output?: string, setNames?: string }} input
  */
 function preview(input) {
   const product = String(input.product || "");
@@ -178,6 +196,7 @@ function preview(input) {
 
   return {
     product,
+    resultSets: resultSetsOf(product, input),
     placeholders,
     names,
     spread: [...parsed.spreadNames],
@@ -188,4 +207,4 @@ function preview(input) {
   };
 }
 
-module.exports = { preview, placeholdersOf, getPath, LOCAL_SOURCES };
+module.exports = { preview, placeholdersOf, getPath, resultSetsOf, LOCAL_SOURCES };

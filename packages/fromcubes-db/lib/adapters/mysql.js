@@ -136,8 +136,28 @@ function bitBytes(bits) {
   return bytes;
 }
 
-async function execute(pool, compiled) {
+/**
+ * What mysql2 hands back for a CALL: one array of rows per SELECT the
+ * procedure ran, then the CALL's own ResultSetHeader. A plain SELECT is a
+ * single array of row objects; DML is a lone ResultSetHeader.
+ */
+const isHeader = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value) && value.constructor.name === "ResultSetHeader";
+
+function setsOf(result) {
+  if (!Array.isArray(result)) return [];
+  if (result.length > 0 && isHeader(result[result.length - 1])) {
+    return result.filter((element) => Array.isArray(element));
+  }
+  return [result];
+}
+
+async function execute(pool, compiled, options = {}) {
   const [result] = await pool.execute(compiled.text, compiled.values.map(toMysql));
+
+  // Values are read by the pool's own settings (supportBigNumbers, UTC), the
+  // same for every set as for a single result.
+  if (options.resultSets) return { sets: setsOf(result) };
 
   // SELECT gives an array of rows; DML gives a ResultSetHeader.
   if (Array.isArray(result)) {
@@ -168,4 +188,4 @@ function translateError(err) {
   return new QueryError(err.message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toMysql, sessionTimeZone };
+module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toMysql, sessionTimeZone, setsOf };

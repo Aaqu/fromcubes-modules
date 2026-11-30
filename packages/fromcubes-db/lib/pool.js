@@ -3,6 +3,7 @@
 const { adapterFor } = require("./adapters");
 const { compile } = require("./sql/compile");
 const { parseSql } = require("./sql/parse");
+const { assertResultSetsSupported } = require("./result-sets");
 const {
   DbError,
   ConnectionError,
@@ -119,6 +120,11 @@ class ManagedPool {
       throw new PoolClosedError("Connection is shutting down", { dialect: this.config.dialect });
     }
 
+    // Refused before parsing or connecting: a product that cannot return
+    // several result sets must not run the statement and then fail.
+    const resultSets = options.resultSets === true;
+    if (resultSets) assertResultSetsSupported(this.config.dialect);
+
     const parsed = this._parse(sql);
     const compiled = compile(parsed, values || {}, this.config.dialect, {
       undefinedAsNull: options.undefinedAsNull ?? this.config.undefinedAsNull,
@@ -128,7 +134,7 @@ class ManagedPool {
 
     // The timeout covers connecting and waiting for a free slot, not just the
     // statement — from the caller's side that whole span is "the query".
-    const run = this._withTimeout(this._run(compiled), timeoutMs);
+    const run = this._withTimeout(this._run(compiled, { resultSets }), timeoutMs);
 
     this._inflight.add(run);
     try {
@@ -149,11 +155,12 @@ class ManagedPool {
     }
   }
 
-  async _run(compiled) {
+  async _run(compiled, executeOptions) {
     const pool = await this._ensureReady();
     await this._acquireSlot();
     try {
-      return await this.adapter.execute(pool, compiled);
+      const result = await this.adapter.execute(pool, compiled, executeOptions);
+      return executeOptions.resultSets ? withSetCounts(result) : result;
     } finally {
       this._releaseSlot();
     }
@@ -386,6 +393,17 @@ function toPositiveInt(value, fallback, key) {
     throw new ParameterError(`${key} must be a non-negative number, got ${JSON.stringify(value)}`);
   }
   return n;
+}
+
+/**
+ * Rows per set, and their sum as rowCount — computed once here from the sets
+ * every adapter returns, so no driver's own idea of "affected rows" (SQL
+ * Server counts each statement inside the procedure) leaks into it.
+ */
+function withSetCounts(result) {
+  const sets = Array.isArray(result.sets) ? result.sets : [];
+  const rowCounts = sets.map((set) => set.length);
+  return { sets, rowCounts, rowCount: rowCounts.reduce((a, b) => a + b, 0) };
 }
 
 module.exports = { ManagedPool, STATES, DEFAULTS };
