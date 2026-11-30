@@ -281,6 +281,8 @@ msg.output = { rc: 0, total: 42 }
 
 - A value is read back exactly as a column of that type is: `BIGINT` past 2⁵³ as text, dates in
   UTC, binary as a `Buffer`. One the statement left unset is `null`.
+- On Oracle text and binary outputs stop at 32767 bytes, PL/SQL's own limit for a variable;
+  a longer `CLOB` or `BLOB` belongs in a `SELECT`.
 - On SQL Server an argument without the word `OUTPUT` after it comes back `NULL` — the server
   runs the procedure and says nothing. The SQL Editor marks such a placeholder.
 - node-red-contrib-mssql-plus put the values in `msg.queryParams[i].value` and the return code
@@ -380,6 +382,9 @@ server.
 - **SQL Server Result Sets** — a procedure returning three sets read as `msg.payload.site`,
   `.cabinets`, `.ports`; the procedure is created on deploy. The SQL Server suite deploys this file
   against a real server.
+- **SQL Server Output Parameters** — a procedure handing back two `OUTPUT` parameters and its
+  `RETURN` code in `msg.output`, next to its rows; the procedure is created on deploy. The SQL Server
+  suite deploys this file against a real server.
 - **Select With Parameters** — a typed `SELECT`, then an audit `INSERT` (PostgreSQL; edit the connection first).
 - **SQLite Sensor Log With Portal** — no server needed. A simulated sensor writes into the SQLite database
   `sensor-log` every 3 s; a [`@aaqu/fromcubes-react`](https://www.npmjs.com/package/@aaqu/fromcubes-react) page at

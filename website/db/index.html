@@ -1433,6 +1433,10 @@ msg.rowCount  = 6</code></pre>
           UTC, binary as a <code>Buffer</code>. One the statement left unset is <code>null</code>.
         </li>
         <li>
+          On Oracle text and binary outputs stop at 32767 bytes, PL/SQL's own limit for a variable; a longer
+          <code>CLOB</code> or <code>BLOB</code> belongs in a <code>SELECT</code>.
+        </li>
+        <li>
           SQL Server returns an argument only when <code>OUTPUT</code> follows it — without the word the value comes
           back <code>NULL</code>, silently. The SQL Editor marks such a placeholder.
         </li>
@@ -1479,6 +1483,10 @@ msg.rowCount  = 6</code></pre>
           </tbody>
         </table>
       </div>
+      <p>
+        Import → Examples → <strong>SQL Server Output Parameters</strong> creates such a procedure on deploy and reads
+        its outputs and RETURN code.
+      </p>
 
       <h3>Handle failures</h3>
       <p>

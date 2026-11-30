@@ -859,7 +859,8 @@
     <dt>Oracle</dt>
     <dd>
       <code>BEGIN load(:id, :total); END;</code> for an <code>OUT</code> parameter,
-      <code>BEGIN :rc := f(:id); END;</code> for a function.
+      <code>BEGIN :rc := f(:id); END;</code> for a function. Text and binary outputs stop at 32767 bytes — return a
+      longer CLOB with a SELECT.
     </dd>
     <dt>PostgreSQL, CockroachDB, YugabyteDB, Firebird</dt>
     <dd>Not needed — <code>CALL</code> and <code>EXECUTE PROCEDURE</code> return the output parameters as a row.</dd>

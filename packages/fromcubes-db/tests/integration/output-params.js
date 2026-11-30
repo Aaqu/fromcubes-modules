@@ -234,6 +234,63 @@ export function describeOutputParams(spec) {
         expect(msg.output.big).toBe("9007199254740993");
         expect(msg.output.nothing).toBeNull();
       });
+
+      it.runIf(ENGINE(product) === "mssql")("the SQL Server Output Parameters example runs as shipped", async () => {
+        const example = JSON.parse(
+          readFileSync(join(import.meta.dirname, "../../examples/SQL Server Output Parameters.json"), "utf8"),
+        );
+        const exConn = example.find((n) => n.type === "fromcubes-db-connection");
+        const pick = (name) => {
+          const node = { ...example.find((n) => n.name === name) };
+          node.wires = [["out"]];
+          // Without a tab to sit on, a node keeping x/y is not started by the helper.
+          delete node.z;
+          delete node.x;
+          delete node.y;
+          return node;
+        };
+        const create = pick("create procedure");
+        const ports = pick("ports");
+        await helper.unload();
+        await helper.load(
+          [connectionNode, queryNode],
+          [
+            { ...exConn, host: config.host, port: config.port, database: config.database },
+            create,
+            ports,
+            { id: "out", type: "helper" },
+          ],
+          { [exConn.id]: { user: config.user, password: config.password || "" } },
+        );
+        const run = (id, msg) =>
+          new Promise((resolve, reject) => {
+            const out = helper.getNode("out");
+            out.once("input", resolve);
+            const node = helper.getNode(id);
+            node.error = (err, m) => {
+              if (m) reject(err);
+            };
+            node.receive(msg);
+          });
+        try {
+          await run(create.id, {});
+          const one = await run(ports.id, { payload: { siteId: 1 } });
+          expect(JSON.parse(JSON.stringify(one.payload))).toEqual([
+            { cabinet_id: 1, port: 1, in_use: true },
+            { cabinet_id: 1, port: 2, in_use: false },
+            { cabinet_id: 2, port: 1, in_use: false },
+          ]);
+          expect(one.output).toEqual({ status: 0, total: 3, inUse: 1 });
+          const two = await run(ports.id, { payload: { siteId: 2 } });
+          expect(two.payload).toEqual([]);
+          expect(two.output).toEqual({ status: 1, total: 0, inUse: 0 });
+        } finally {
+          await pool.query(
+            "IF OBJECT_ID('dbo.fromcubes_ports', 'P') IS NOT NULL DROP PROCEDURE dbo.fromcubes_ports",
+            {},
+          );
+        }
+      });
     });
   });
 
