@@ -25,6 +25,8 @@ const state = {
   sets: [[{ id: 1 }], [], [{ id: 2 }, { id: 3 }]],
   // The options each execute() was called with.
   options: [],
+  // What the statement writes to its output parameters, by name.
+  outputs: { total: 42, rc: 0 },
 };
 
 function reset() {
@@ -38,6 +40,17 @@ function reset() {
   ];
   state.sets = [[{ id: 1 }], [], [{ id: 2 }, { id: 3 }]];
   state.options = [];
+  state.outputs = { total: 42, rc: 0 };
+}
+
+/** The driver's answer for output placeholders: by bind key, as mssql and oracledb give it. */
+function outputOf(compiled) {
+  if (!compiled.outputs) return {};
+  return {
+    output: Object.fromEntries(
+      Object.entries(compiled.outputs).map(([name, key]) => [key, name in state.outputs ? state.outputs[name] : null]),
+    ),
+  };
 }
 
 function makeAdapter() {
@@ -56,8 +69,8 @@ function makeAdapter() {
       if (state.behavior === "hang") return new Promise(() => {});
       if (state.behavior === "slow") await new Promise((r) => setTimeout(r, 25));
       if (state.behavior === "insert") return { rows: [], rowCount: 1, insertId: 42 };
-      if (options.resultSets) return { sets: state.sets.map((set) => set.slice()) };
-      return { rows: state.rows.slice(), rowCount: state.rows.length };
+      if (options.resultSets) return { sets: state.sets.map((set) => set.slice()), ...outputOf(compiled) };
+      return { rows: state.rows.slice(), rowCount: state.rows.length, ...outputOf(compiled) };
     },
     async closePool() {
       state.closed++;

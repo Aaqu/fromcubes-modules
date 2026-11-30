@@ -3,6 +3,7 @@
 const { STATES } = require("../lib/pool");
 const { bindParam } = require("../lib/params");
 const { parseSetNames, setsConfigProblem, shapeResultSets } = require("../lib/result-sets");
+const { isOutParam, outParam, outputsConfigProblem } = require("../lib/output-params");
 const { ParameterError } = require("../lib/errors");
 const { registerEditorApi, offerMessage, forgetNode, ASSET_BASE } = require("../lib/editor-api");
 
@@ -35,11 +36,14 @@ module.exports = function (RED) {
       return;
     }
 
-    // Bad set names, or a database that never returns several sets, are
-    // configuration — said once at start, on the node, and again for every
-    // message (through done(), so a Catch node sees it) instead of running a
-    // statement whose result could not be delivered.
-    const setsProblem = node.output === "resultSets" ? setsConfigProblem(connection.dialect, node.setNames) : null;
+    // Bad set names, a database that never returns several sets, an output
+    // parameter it cannot return or one without a type are configuration —
+    // said once at start, on the node, and again for every message (through
+    // done(), so a Catch node sees it) instead of running a statement whose
+    // result could not be delivered.
+    const setsProblem =
+      (node.output === "resultSets" ? setsConfigProblem(connection.dialect, node.setNames) : null) ||
+      outputsConfigProblem(connection.dialect, node.params, declaredType);
     if (setsProblem) {
       node.status({ fill: "red", shape: "ring", text: setsProblem.status });
       node.error(setsProblem.message);
@@ -133,12 +137,16 @@ module.exports = function (RED) {
         // Throws ResultSetCountError when names are given and the count is
         // off — before anything is set on the message or sent.
         const value = shapeResultSets(result.sets, setNames, connection.dialect);
+        if (result.output) msg.output = result.output;
         RED.util.setMessageProperty(msg, node.target, value, true);
         msg.rowCounts = result.rowCounts;
         msg.rowCount = result.rowCount;
         send(msg);
         return;
       }
+
+      // Output parameters ride along with every shape, under their own names.
+      if (result.output) msg.output = result.output;
 
       if (node.output === "msgPerRow") {
         // One message per row, each a clone, so downstream mutation of one row
@@ -180,6 +188,15 @@ module.exports = function (RED) {
               const name = String(param.name || "").trim();
               if (name === "") {
                 reject(new Error("A parameter is missing its name"));
+                return;
+              }
+              // Written by the statement, so nothing is read from the message.
+              if (isOutParam(param)) {
+                try {
+                  resolve([name, outParam(name, declaredType(param), connection.dialect)]);
+                } catch (err) {
+                  reject(err);
+                }
                 return;
               }
               RED.util.evaluateNodeProperty(param.value, param.type || "str", node, msg, (err, value) => {

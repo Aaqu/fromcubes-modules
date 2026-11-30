@@ -220,6 +220,24 @@ mirrored in `nodes/query.html` (a test compares them). `node-red-node-test-helpe
 0.3.6 does not start Catch nodes under Node-RED 5, so node tests check the
 hand-off (`node.error(err, msg)`) instead.
 
+**Output parameters, in `lib/output-params.js` (`SUPPORT`), SQL Server and
+Oracle only.** A parameter row with source `out` is not evaluated: the node
+binds an `Out` (`lib/bound.js`, the declared type and nothing else — a type is
+required, refused at start without one). `compile()` records `outputs`
+(name → bind key; named binding only, never a `:...` list), the adapter declares
+it (`request.output` with the declared mssql type sized as declared —
+`mssqlOutputType`; an oracledb `BIND_OUT` by category — `outBind`) and answers
+`output` by bind key; the pool maps it back to names (`byParamName`, unset ⇒
+`null`) and the node sets `msg.output` on every shape (after the set count
+check, so a failed message is untouched). Values read as a row of that type:
+BIGINT via `exactNumber`, Oracle NUMBER as text then `exactNumber`, DATE and
+TIMESTAMP through `localFieldsAsUtc`. Refused like result sets: the pool before
+compiling (any `Out` value on an unsupported product), the node at start. Why
+not elsewhere: PostgreSQL/Firebird return them as the CALL's row (pinned on
+PostgreSQL), MySQL keeps them in session variables a pool cannot promise.
+Measured: SQL Server leaves an `@arg = @p` without `OUTPUT` NULL silently —
+`withoutOutputKeyword` in `lib/editor-preview.js` flags it.
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.
@@ -281,7 +299,7 @@ Say so plainly when asked; none of these are oversights.
 - No transactions across nodes. Each query node commits on its own.
 - One statement per node; multi-statement is off at the MySQL driver. A stored
   procedure returning several SELECTs is one statement (the "result sets"
-  shape). OUTPUT parameters and a procedure's RETURN value are not delivered.
+  shape); its OUTPUT parameters and RETURN value are output parameters.
 - No streaming — a result set is fully materialised before the message is sent.
 - SQLite is synchronous and blocks the event loop while it runs.
 

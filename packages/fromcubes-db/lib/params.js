@@ -963,4 +963,4 @@ function coerceScalar(name, value, spec, native, database) {
   return coerceOne(name, value, spec);
 }
 
-module.exports = { coerceParam, bindParam, parseTypeSpec, parseUtc, PARAM_TYPES };
+module.exports = { coerceParam, bindParam, findNative, parseTypeSpec, parseUtc, PARAM_TYPES };

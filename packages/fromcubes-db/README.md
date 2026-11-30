@@ -244,8 +244,8 @@ msg.rowCount  = 6
   identifiers, each used once; the dialog and the node at start refuse anything else.
 - **Empty sets keep their place.** A set's values are read exactly like a single result's:
   `BIGINT` past 2⁵³ as text, binary as a `Buffer`, dates in UTC, CLOB as text.
-- A procedure's `OUTPUT` parameters and `RETURN` value are not delivered — return them as a last
-  `SELECT` if the flow needs them.
+- A procedure's `OUTPUT` parameters and `RETURN` value come in `msg.output` — see
+  [Output parameters](#output-parameters).
 
 | Database                             | How to return several sets                                                                                          |
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
@@ -260,6 +260,44 @@ call and a `FETCH ALL` per cursor between one `BEGIN` and `COMMIT` on one connec
 that also writes keeps what it wrote, a failure rolls all of it back. Several statements with a
 bound value are refused there by the protocol itself, and on MySQL the driver keeps
 multi-statement off — only `CALL` returns sets.
+
+### Output parameters
+
+A parameter whose source is **output** reads nothing from the message: the statement writes it,
+and the node puts it in `msg.output` under the parameter's name — next to whatever **Result**
+delivers, result sets included. It needs a declared type, because that is what the driver
+receives the value as. The SQL says where each value goes, as any other SQL does:
+
+```sql
+EXEC :rc = dbo.load_site @siteId = :siteId, @total = :total OUTPUT
+```
+
+With `:siteId` from `msg.payload.siteId`, `:total` an output of type `int` and `:rc` an output
+of type `int`:
+
+```js
+msg.output = { rc: 0, total: 42 }
+```
+
+- A value is read back exactly as a column of that type is: `BIGINT` past 2⁵³ as text, dates in
+  UTC, binary as a `Buffer`. One the statement left unset is `null`.
+- On Oracle text and binary outputs stop at 32767 bytes, PL/SQL's own limit for a variable;
+  a longer `CLOB` or `BLOB` belongs in a `SELECT`.
+- On SQL Server an argument without the word `OUTPUT` after it comes back `NULL` — the server
+  runs the procedure and says nothing. The SQL Editor marks such a placeholder.
+- node-red-contrib-mssql-plus put the values in `msg.queryParams[i].value` and the return code
+  in `payload.returnValue` (with *Driver output*); here both are `msg.output.<name>`.
+
+| Database                                       | Output parameters                                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| SQL Server                                     | `EXEC :rc = dbo.proc @id = :id, @total = :total OUTPUT`, or `SET :n = (SELECT COUNT(*) FROM t)`       |
+| Oracle                                         | `BEGIN proc(:id, :total); END;` for `OUT` parameters, `BEGIN :rc := fn(:id); END;` for a function     |
+| PostgreSQL, CockroachDB, YugabyteDB, Firebird  | not needed — `CALL` and `EXECUTE PROCEDURE` return a procedure's output parameters as a row           |
+| MySQL, MariaDB                                 | not supported — OUT parameters land in session variables a pooled connection cannot promise to keep; `SELECT` them inside the procedure |
+| TiDB, SQLite, ClickHouse                       | not supported — no stored procedures                                                                 |
+
+Where they are not supported the node shows a red status and refuses every message, as it does for
+an output without a type.
 
 ### Values read back
 
@@ -344,6 +382,9 @@ server.
 - **SQL Server Result Sets** — a procedure returning three sets read as `msg.payload.site`,
   `.cabinets`, `.ports`; the procedure is created on deploy. The SQL Server suite deploys this file
   against a real server.
+- **SQL Server Output Parameters** — a procedure handing back two `OUTPUT` parameters and its
+  `RETURN` code in `msg.output`, next to its rows; the procedure is created on deploy. The SQL Server
+  suite deploys this file against a real server.
 - **Select With Parameters** — a typed `SELECT`, then an audit `INSERT` (PostgreSQL; edit the connection first).
 - **SQLite Sensor Log With Portal** — no server needed. A simulated sensor writes into the SQLite database
   `sensor-log` every 3 s; a [`@aaqu/fromcubes-react`](https://www.npmjs.com/package/@aaqu/fromcubes-react) page at

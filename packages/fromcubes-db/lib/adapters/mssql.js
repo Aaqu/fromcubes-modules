@@ -10,7 +10,7 @@ const {
   CheckViolationError,
 } = require("../errors");
 
-const { Bound } = require("../bound");
+const { Bound, Out } = require("../bound");
 const { utcWallClock, hasOffset } = require("./time");
 const { exactNumber } = require("./read");
 
@@ -134,26 +134,92 @@ function readSet(sql, recordset) {
   return rows;
 }
 
+// Types whose size is a length (or MAX), and the ones whose size is a scale.
+const LENGTH_TYPES = new Set(["varchar", "nvarchar", "char", "nchar", "binary", "varbinary"]);
+const VARIABLE_LENGTH = new Set(["varchar", "nvarchar", "varbinary"]);
+const SCALE_TYPES = new Set(["time", "datetime2", "datetimeoffset"]);
+// SQL Server has no OUTPUT of these: the closest type that holds the value.
+const OUTPUT_STANDS_IN = {
+  text: ["VarChar", "max"],
+  ntext: ["NVarChar", "max"],
+  xml: ["NVarChar", "max"],
+  image: ["VarBinary", "max"],
+  json: ["NVarChar", "max"],
+  vector: ["NVarChar", "max"],
+  sysname: ["NVarChar", 128],
+  rowversion: ["Binary", 8],
+  sql_variant: ["Variant"],
+};
+
+/**
+ * The driver type an OUTPUT parameter is received as: the declared type
+ * itself, sized as declared. Unlike input there is no sending it as text — the
+ * server would hand an int back as '42' and a datetime2 as text in its own
+ * format (both measured).
+ */
+function mssqlOutputType(sql, out) {
+  const d = out.declared || {};
+  const byName = (name) => Object.keys(sql.TYPES).find((key) => key.toLowerCase() === name);
+  const standIn = OUTPUT_STANDS_IN[out.type];
+  if (standIn) {
+    const [name, size] = standIn;
+    if (size === undefined) return sql[name];
+    return sql[name](size === "max" ? sql.MAX : size);
+  }
+  const key = byName(out.type);
+  if (!key) {
+    throw new QueryError(`SQL Server cannot return a ${out.type} as an output parameter`, { dialect: DIALECT });
+  }
+  const type = sql[key];
+  if (LENGTH_TYPES.has(out.type)) {
+    if (d.isMax || (d.length === undefined && VARIABLE_LENGTH.has(out.type))) return type(sql.MAX);
+    return type(d.length ?? 1);
+  }
+  if (out.type === "decimal" || out.type === "numeric") return type(d.precision ?? 18, d.scale ?? 0);
+  if (SCALE_TYPES.has(out.type)) return type(d.precision ?? 7);
+  return type;
+}
+
+/** One OUTPUT value read back the way a row's column of that type is. */
+function readOutput(out, value) {
+  if (value === undefined || value === null) return null;
+  if (out.type === "bigint") return exactNumber(value);
+  return value;
+}
+
 async function execute(pool, compiled, options = {}) {
   const sql = require("mssql");
   const request = pool.request();
+  const outs = {};
   // Every value goes through request.input(), never into the statement text.
   for (const [key, value] of Object.entries(compiled.values)) {
-    request.input(key, ...mssqlInput(sql, value));
+    if (value instanceof Out) {
+      outs[key] = value;
+      request.output(key, mssqlOutputType(sql, value));
+    } else {
+      request.input(key, ...mssqlInput(sql, value));
+    }
   }
 
   const result = await request.query(compiled.text);
+  // Only a statement with output placeholders answers with `output`.
+  const extra = {};
+  if (Object.keys(outs).length > 0) {
+    extra.output = Object.fromEntries(
+      Object.entries(outs).map(([key, out]) => [key, readOutput(out, result.output && result.output[key])]),
+    );
+  }
 
   // Every SELECT the batch or procedure ran, empty ones included — an empty
   // set keeps its place, so names still line up with what the server sent.
   if (options.resultSets) {
-    return { sets: (result.recordsets || []).map((recordset) => readSet(sql, recordset)) };
+    return { sets: (result.recordsets || []).map((recordset) => readSet(sql, recordset)), ...extra };
   }
 
   const rows = readSet(sql, result.recordset);
   const affected = Array.isArray(result.rowsAffected) ? result.rowsAffected.reduce((a, b) => a + b, 0) : 0;
 
-  return { rows, rowCount: rows.length > 0 ? rows.length : affected };
+  return { rows, rowCount: rows.length > 0 ? rows.length : affected, ...extra };
 }
 
 async function closePool(pool) {
@@ -191,4 +257,13 @@ function stripOptions(extra) {
   return copy;
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, mssqlInput, readSet };
+module.exports = {
+  dialect: DIALECT,
+  createPool,
+  execute,
+  closePool,
+  translateError,
+  mssqlInput,
+  mssqlOutputType,
+  readSet,
+};

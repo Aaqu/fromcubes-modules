@@ -562,6 +562,19 @@ img.fcdb-mark-logo {
   font-size: 12px;
   user-select: none;
 }
+/* An output row reads nothing: where its value lands instead of an input. */
+.fcdb-value-out {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 7px;
+  color: var(--fcdb-teal);
+  font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 #fcdb-sql-overlay .fcdb-value-field input[type="text"] {
   flex: 1;
   min-width: 0;

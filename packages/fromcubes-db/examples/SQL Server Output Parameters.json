@@ -1,0 +1,212 @@
+[
+  {
+    "id": "fcdb-out-mssql",
+    "type": "tab",
+    "label": "SQL Server output parameters",
+    "disabled": false,
+    "info": "**What:** a stored procedure that hands back two `OUTPUT` parameters and a `RETURN` code next to its rows — read by one query node as `msg.payload` (the rows) and `msg.output.total`, `msg.output.inUse`, `msg.output.status`.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n\nOpen the **SQL Server output parameters** connection and enter user `sa`, password `Str0ng!Passw0rd` — an example cannot carry credentials. **Trust server certificate** is on for the self-signed certificate of a local container. Turn it off for a real server.\n\nDeploy: **create procedure** runs once and (re)creates `dbo.fromcubes_ports`. Then press **site 1** or **site 2**.\n\nIn the **ports** node `:total`, `:inUse` and `:status` have the source *output* and the type `int`; the SQL says where each goes: `EXEC :status = dbo.fromcubes_ports @siteId = :siteId, @total = :total OUTPUT, @inUse = :inUse OUTPUT`. Delete one `OUTPUT` and that value comes back `null` — SQL Server says nothing, the SQL Editor marks the placeholder.\n\n**Expected:** site 1 — `msg.payload` 3 ports, `msg.output` = `{ status: 0, total: 3, inUse: 1 }`. Site 2 — no rows, `msg.output` = `{ status: 1, total: 0, inUse: 0 }` (1: no such site)."
+  },
+  {
+    "id": "fcdb-out-mssql-note",
+    "type": "comment",
+    "z": "fcdb-out-mssql",
+    "name": "SQL Server: OUTPUT parameters and the RETURN code in msg.output (see the tab's info)",
+    "info": "**What:** a stored procedure that hands back two `OUTPUT` parameters and a `RETURN` code next to its rows — read by one query node as `msg.payload` (the rows) and `msg.output.total`, `msg.output.inUse`, `msg.output.status`.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n\nOpen the **SQL Server output parameters** connection and enter user `sa`, password `Str0ng!Passw0rd` — an example cannot carry credentials. **Trust server certificate** is on for the self-signed certificate of a local container. Turn it off for a real server.\n\nDeploy: **create procedure** runs once and (re)creates `dbo.fromcubes_ports`. Then press **site 1** or **site 2**.\n\nIn the **ports** node `:total`, `:inUse` and `:status` have the source *output* and the type `int`; the SQL says where each goes: `EXEC :status = dbo.fromcubes_ports @siteId = :siteId, @total = :total OUTPUT, @inUse = :inUse OUTPUT`. Delete one `OUTPUT` and that value comes back `null` — SQL Server says nothing, the SQL Editor marks the placeholder.\n\n**Expected:** site 1 — `msg.payload` 3 ports, `msg.output` = `{ status: 0, total: 3, inUse: 1 }`. Site 2 — no rows, `msg.output` = `{ status: 1, total: 0, inUse: 0 }` (1: no such site).",
+    "x": 340,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fcdb-out-mssql-on-deploy",
+    "type": "inject",
+    "z": "fcdb-out-mssql",
+    "name": "on deploy",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 100,
+    "wires": [["fcdb-out-mssql-create"]]
+  },
+  {
+    "id": "fcdb-out-mssql-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-out-mssql",
+    "name": "create procedure",
+    "connection": "fcdb-out-mssql-conn",
+    "sql": "CREATE OR ALTER PROCEDURE dbo.fromcubes_ports @siteId INT, @total INT OUTPUT, @inUse INT OUTPUT AS\nBEGIN\n  SET NOCOUNT ON;\n\n  SELECT p.cabinet_id, p.port, p.in_use\n  FROM (VALUES (1, 1, 1, CAST(1 AS bit)), (1, 1, 2, CAST(0 AS bit)), (1, 2, 1, CAST(0 AS bit)))\n    AS p(site_id, cabinet_id, port, in_use)\n  WHERE p.site_id = @siteId;\n\n  SET @total = @@ROWCOUNT;\n  SET @inUse = (SELECT COUNT(*)\n    FROM (VALUES (1, CAST(1 AS bit)), (1, CAST(0 AS bit)), (1, CAST(0 AS bit))) AS p(site_id, in_use)\n    WHERE p.site_id = @siteId AND p.in_use = 1);\n\n  -- The RETURN code: 0 when the site exists, 1 when it does not.\n  RETURN CASE WHEN @total = 0 THEN 1 ELSE 0 END;\nEND",
+    "params": [],
+    "output": "count",
+    "setNames": "",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 350,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "fcdb-out-mssql-site1",
+    "type": "inject",
+    "z": "fcdb-out-mssql",
+    "name": "site 1",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"siteId\":1}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 160,
+    "wires": [["fcdb-out-mssql-ports"]]
+  },
+  {
+    "id": "fcdb-out-mssql-site2",
+    "type": "inject",
+    "z": "fcdb-out-mssql",
+    "name": "site 2",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"siteId\":2}",
+    "payloadType": "json",
+    "x": 140,
+    "y": 200,
+    "wires": [["fcdb-out-mssql-ports"]]
+  },
+  {
+    "id": "fcdb-out-mssql-ports",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-out-mssql",
+    "name": "ports",
+    "connection": "fcdb-out-mssql-conn",
+    "sql": "EXEC :status = dbo.fromcubes_ports @siteId = :siteId, @total = :total OUTPUT, @inUse = :inUse OUTPUT",
+    "params": [
+      {
+        "name": "siteId",
+        "type": "msg",
+        "value": "payload.siteId",
+        "as": "int",
+        "asArgs": ""
+      },
+      {
+        "name": "total",
+        "type": "out",
+        "value": "",
+        "as": "int",
+        "asArgs": ""
+      },
+      {
+        "name": "inUse",
+        "type": "out",
+        "value": "",
+        "as": "int",
+        "asArgs": ""
+      },
+      {
+        "name": "status",
+        "type": "out",
+        "value": "",
+        "as": "int",
+        "asArgs": ""
+      }
+    ],
+    "output": "rows",
+    "setNames": "",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 330,
+    "y": 180,
+    "wires": [["fcdb-out-mssql-debug"]]
+  },
+  {
+    "id": "fcdb-out-mssql-debug",
+    "type": "debug",
+    "z": "fcdb-out-mssql",
+    "name": "rows + msg.output",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 540,
+    "y": 180,
+    "wires": []
+  },
+  {
+    "id": "fcdb-out-mssql-catch",
+    "type": "catch",
+    "z": "fcdb-out-mssql",
+    "name": "database errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 140,
+    "y": 260,
+    "wires": [["fcdb-out-mssql-error"]]
+  },
+  {
+    "id": "fcdb-out-mssql-error",
+    "type": "debug",
+    "z": "fcdb-out-mssql",
+    "name": "error",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 340,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "fcdb-out-mssql-conn",
+    "type": "fromcubes-db-connection",
+    "name": "SQL Server output parameters",
+    "dialect": "mssql",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "host": "localhost",
+    "port": 1433,
+    "database": "master",
+    "msEncrypt": true,
+    "msTrustCert": true,
+    "msInstance": "",
+    "msDomain": "",
+    "appName": ""
+  }
+]

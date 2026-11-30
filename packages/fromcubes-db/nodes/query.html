@@ -312,6 +312,15 @@
         }
 
         function fillTypePicker(as, asArgs, selected) {
+          // The column types arrive later. Until they do, the select holds
+          // only the generic ones, so its value is not the row's type: keep
+          // the wanted one aside, and let only the latest fill apply it — the
+          // connection select fires "change" while the dialog opens, and an
+          // older fill finishing last used to turn every declared type back
+          // into 'auto'.
+          const fill = {};
+          as.data("fill", fill);
+          as.data("want", selected);
           as.empty();
           const generic = $("<optgroup/>", { label: "generic" }).appendTo(as);
           PARAM_TYPES.forEach(function (t) {
@@ -320,6 +329,8 @@
 
           const product = selectedProduct();
           return loadColumnTypes(product).then(function (types) {
+            if (as.data("fill") !== fill) return;
+            as.removeData("want");
             const groups = {};
             types.forEach(function (t) {
               if (!groups[t.category]) {
@@ -342,6 +353,8 @@
               as.val(selected);
             }
             showArgsFor(as, asArgs);
+            // The row's hint reads the type: tell it the type is now there.
+            as.trigger("fcdb:filled");
           });
         }
 
@@ -352,6 +365,8 @@
         const outputSelect = $("#node-input-output");
         const setsOption = outputSelect.find('option[value="resultSets"]');
         let setsSupported = true;
+        // Why this database has no output parameters, or "" when it has them.
+        let outputsProblem = "";
 
         function refreshSets() {
           const isSets = outputSelect.val() === "resultSets";
@@ -398,7 +413,9 @@
             })[0];
             // Unknown until a connection is picked: offer it, the node checks.
             setsSupported = !entry || entry.resultSets !== false;
+            outputsProblem = entry && entry.outputs === false ? entry.outputsReason : "";
             refreshSets();
+            updateHint();
           });
         }
 
@@ -413,7 +430,7 @@
             .each(function () {
               const row = $(this);
               const as = row.find(".node-input-param-as");
-              fillTypePicker(as, row.find(".node-input-param-as-args"), as.val() || "auto");
+              fillTypePicker(as, row.find(".node-input-param-as-args"), as.data("want") || as.val() || "auto");
             });
         });
 
@@ -439,7 +456,22 @@
               .appendTo(row)
               .typedInput({
                 default: data.type || "msg",
-                types: ["msg", "flow", "global", "str", "num", "bool", "json", "bin", "date", "env", "jsonata"],
+                types: [
+                  "msg",
+                  "flow",
+                  "global",
+                  "str",
+                  "num",
+                  "bool",
+                  "json",
+                  "bin",
+                  "date",
+                  "env",
+                  "jsonata",
+                  // Read from nowhere: the statement writes it, the node puts
+                  // it in msg.output. Needs a declared type.
+                  { value: "out", label: "output", icon: "fa fa-sign-out", hasValue: false },
+                ],
               });
             value.typedInput("type", data.type || "msg");
             value.typedInput("value", data.value === undefined ? "" : data.value);
@@ -471,6 +503,8 @@
             });
 
             name.on("change keyup", updateHint);
+            value.on("change", updateHint);
+            as.on("change fcdb:filled", updateHint);
           },
           removeItem: updateHint,
         });
@@ -501,13 +535,32 @@
               return used.indexOf(n) === -1;
             });
 
+            // Output rows: the node refuses them on a database without output
+            // parameters, and without a declared type the driver cannot
+            // receive the value.
+            const outs = list.editableList("items").filter(function () {
+              return $(this).find(".node-input-param-value").typedInput("type") === "out";
+            });
+            const untyped = outs
+              .filter(function () {
+                const picker = $(this).find(".node-input-param-as");
+                return (picker.data("want") || picker.val() || "auto") === "auto";
+              })
+              .map(function () {
+                return $(this).find(".node-input-param-name").val();
+              })
+              .get();
+
             const parts = [];
             if (missing.length) parts.push("no value for :" + missing.join(", :"));
+            if (outs.length && outputsProblem) parts.push(outputsProblem);
+            if (untyped.length) parts.push("an output needs a type: :" + untyped.join(", :"));
             if (unused.length) parts.push("never used: :" + unused.join(", :"));
+            const bad = missing.length || (outs.length && outputsProblem) || untyped.length;
 
             $("#node-input-params-hint")
               .text(parts.join(" — "))
-              .css("color", missing.length ? "#a94442" : "#888");
+              .css("color", bad ? "#a94442" : "#888");
           }, 0);
         }
       },
@@ -529,7 +582,9 @@
               name: name.trim(),
               type: value.typedInput("type"),
               value: value.typedInput("value"),
-              as: row.find(".node-input-param-as").val() || "auto",
+              // Still loading: the type the row was opened with, not the
+              // generic placeholder the picker shows meanwhile.
+              as: row.find(".node-input-param-as").data("want") || row.find(".node-input-param-as").val() || "auto",
               asArgs: (row.find(".node-input-param-as-args").val() || "").trim(),
             });
           });
@@ -749,6 +804,8 @@
     <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE. With result sets, the rows of all sets together.</dd>
     <dt class="optional">rowCounts <span class="property-type">array</span></dt>
     <dd>With result sets only: rows per set, in order.</dd>
+    <dt class="optional">output <span class="property-type">object</span></dt>
+    <dd>Output parameters, by name: <code>msg.output.total</code>. Only when the node has an output parameter.</dd>
   </dl>
 
   <h3>Result sets</h3>
@@ -785,6 +842,34 @@
     as text, never rounded. Vectors are arrays, binary is a Buffer. SQL Server's <code>decimal</code> and
     <code>money</code> arrive as doubles: cast them to <code>varchar</code> in the SQL when every digit counts.
   </p>
+
+  <h3>Output parameters</h3>
+  <p>
+    A parameter whose source is <b>output</b> reads nothing from the message: the statement writes it, and the node puts
+    it in <code>msg.output</code> under the parameter's name, next to whatever Result delivers. It needs a declared type
+    — that is what the driver receives the value as. The SQL says where the value goes, as any other SQL does:
+  </p>
+  <dl class="message-properties">
+    <dt>SQL Server</dt>
+    <dd>
+      <code>EXEC :rc = dbo.load @id = :id, @total = :total OUTPUT</code> — the return code and an
+      <code>OUTPUT</code> argument. Without the word <code>OUTPUT</code> SQL Server leaves the value NULL; the SQL
+      Editor points it out.
+    </dd>
+    <dt>Oracle</dt>
+    <dd>
+      <code>BEGIN load(:id, :total); END;</code> for an <code>OUT</code> parameter,
+      <code>BEGIN :rc := f(:id); END;</code> for a function. Text and binary outputs stop at 32767 bytes — return a
+      longer CLOB with a SELECT.
+    </dd>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB, Firebird</dt>
+    <dd>Not needed — <code>CALL</code> and <code>EXECUTE PROCEDURE</code> return the output parameters as a row.</dd>
+    <dt>MySQL, MariaDB, TiDB, SQLite, ClickHouse</dt>
+    <dd>
+      Not supported — MySQL keeps OUT parameters in session variables a pooled connection cannot promise; SELECT them
+      inside the procedure instead.
+    </dd>
+  </dl>
 
   <h3>On the canvas</h3>
   <p>

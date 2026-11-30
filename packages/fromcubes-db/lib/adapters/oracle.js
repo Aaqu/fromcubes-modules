@@ -10,7 +10,7 @@ const {
   CheckViolationError,
 } = require("../errors");
 
-const { Bound } = require("../bound");
+const { Bound, Out } = require("../bound");
 const { utcWallClock, hasOffset } = require("./time");
 const { exactNumber, vectorArray } = require("./read");
 
@@ -208,9 +208,56 @@ function localFieldsAsUtc(d) {
   return utc;
 }
 
+// PL/SQL's own ceiling for a VARCHAR2 or RAW variable.
+const PLSQL_MAX = 32767;
+
+/**
+ * An OUT bind: what the driver receives, and how that becomes the value a row
+ * of the same type would have held. Numbers arrive as text and become numbers
+ * only when that is exact; DATE and TIMESTAMP carry UTC wall-clock fields,
+ * exactly as utcFetch reads them in a row.
+ */
+function outBind(oracledb, out) {
+  const d = out.declared || {};
+  const size = d.length !== undefined ? d.length : PLSQL_MAX;
+  switch (out.spec.category) {
+    case "integer":
+    case "number":
+      if (out.type === "binary_float" || out.type === "binary_double") {
+        return { bind: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER }, read: (v) => v };
+      }
+      return { bind: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 200 }, read: exactNumber };
+    case "date":
+      if (out.type === "timestamp with time zone") {
+        return { bind: { dir: oracledb.BIND_OUT, type: oracledb.DB_TYPE_TIMESTAMP_TZ }, read: (v) => v };
+      }
+      return { bind: { dir: oracledb.BIND_OUT, type: oracledb.DB_TYPE_TIMESTAMP }, read: localFieldsAsUtc };
+    case "binary":
+      return { bind: { dir: oracledb.BIND_OUT, type: oracledb.BUFFER, maxSize: size }, read: (v) => v };
+    case "boolean":
+      return { bind: { dir: oracledb.BIND_OUT, type: oracledb.DB_TYPE_BOOLEAN }, read: (v) => v };
+    case "json":
+      return { bind: { dir: oracledb.BIND_OUT, type: oracledb.DB_TYPE_JSON }, read: (v) => v };
+    default:
+      // Text, and everything Oracle spells as text: intervals, rowids. Sized in
+      // bytes, so a varchar2(10 CHAR) of four-byte characters still fits.
+      return {
+        bind: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: Math.min(size * 4, PLSQL_MAX) },
+        read: (v) => v,
+      };
+  }
+}
+
 async function execute(pool, compiled, options = {}) {
   const oracledb = require("oracledb");
-  const values = Object.fromEntries(Object.entries(compiled.values).map(([k, v]) => [k, toOracle(oracledb, v)]));
+  const outs = {};
+  const values = Object.fromEntries(
+    Object.entries(compiled.values).map(([k, v]) => {
+      if (!(v instanceof Out)) return [k, toOracle(oracledb, v)];
+      outs[k] = outBind(oracledb, v);
+      return [k, outs[k].bind];
+    }),
+  );
   const connection = await pool.getConnection();
 
   // callTimeout aborts the round trip driver-side, so a hung statement releases
@@ -227,13 +274,25 @@ async function execute(pool, compiled, options = {}) {
     // implicitResults, read through the same fetchTypeHandler as plain rows.
     // A plain SELECT is the one set it produced; a block that returned no
     // cursor produced none.
+    // Only a statement with OUT binds answers with `output`.
+    const extra = {};
+    if (Object.keys(outs).length > 0) {
+      const binds = result.outBinds || {};
+      extra.output = Object.fromEntries(
+        Object.entries(outs).map(([key, out]) => {
+          const value = binds[key];
+          return [key, value === null || value === undefined ? null : out.read(value)];
+        }),
+      );
+    }
     if (options.resultSets) {
-      if (Array.isArray(result.implicitResults)) return { sets: result.implicitResults };
-      return { sets: Array.isArray(result.rows) ? [result.rows] : [] };
+      if (Array.isArray(result.implicitResults)) return { sets: result.implicitResults, ...extra };
+      return { sets: Array.isArray(result.rows) ? [result.rows] : [], ...extra };
     }
     return {
       rows: result.rows || [],
       rowCount: typeof result.rowsAffected === "number" ? result.rowsAffected : (result.rows || []).length,
+      ...extra,
     };
   } finally {
     // Always returns the session to the pool, including on error and timeout.
@@ -277,4 +336,4 @@ function translateError(err) {
   return new QueryError(message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toOracle, SESSION_SETUP };
+module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toOracle, outBind, SESSION_SETUP };

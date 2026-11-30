@@ -35,6 +35,8 @@
     { id: "bin", label: "buffer", value: "code", initial: "[]", placeholder: "[1, 2, 3]" },
     { id: "date", label: "timestamp", value: "date", initial: "" },
     { id: "jsonata", label: "JSONata", value: "code", initial: "", placeholder: "payload.value * 2" },
+    // Not read from anywhere: the statement writes it, the node puts it in msg.output.
+    { id: "out", label: "output", value: "none", initial: "" },
   ];
   const DATE_FORMATS = [
     { id: "", label: "now — milliseconds" },
@@ -699,6 +701,13 @@
   function renderValueInput(entry, p, wrap) {
     const src = sourceOf(p.type) || { value: "text", placeholder: "" };
     wrap.empty().attr("data-kind", src.value);
+    if (src.value === "none") {
+      $('<span class="fcdb-value-out fcdb-mono"></span>')
+        .text("→ msg.output." + (String(p.name || "").trim() || "name"))
+        .attr("title", "Written by the statement; needs a declared type")
+        .appendTo(wrap);
+      return;
+    }
     const write = function (v) {
       p.value = v;
       paramsChanged(entry, false);
@@ -776,6 +785,7 @@
         .val(p.name)
         .on("input", function () {
           p.name = this.value.trim();
+          el.find(".fcdb-value-out").text("→ msg.output." + (p.name || "name"));
           paramsChanged(entry, false);
         })
         .appendTo(el);
@@ -897,6 +907,7 @@
     if (!v) return "";
     if (v.kind === "null") return "NULL";
     if (v.kind === "undefined") return "undefined";
+    if (v.kind === "out") return v.text + (v.as ? "  · " + v.as : "");
     const text = v.kind === "string" ? JSON.stringify(v.text) : v.text;
     return (text.length > 60 ? text.slice(0, 60) + "…" : text) + (v.as ? "  · " + v.as : "");
   }
