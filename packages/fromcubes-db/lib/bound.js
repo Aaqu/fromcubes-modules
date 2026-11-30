@@ -21,9 +21,29 @@ class Bound {
   }
 }
 
+/**
+ * A placeholder the statement writes to rather than reads: an OUTPUT parameter
+ * on SQL Server, an OUT bind on Oracle (`lib/output-params.js`). It carries no
+ * value from the message, only the declared type — the driver needs that to
+ * receive what the server sends back. Like Bound, it never reaches SQL text.
+ */
+class Out {
+  /**
+   * @param {string} type       canonical type name in lib/sql/types.js
+   * @param {import('./sql/types').ColumnType} spec
+   * @param {object} declared   parseTypeSpec() of what the user wrote
+   */
+  constructor(type, spec, declared) {
+    this.type = type;
+    this.spec = spec;
+    this.declared = declared;
+  }
+}
+
 /** The plain value behind a parameter, whether or not it was declared. */
 function plain(value) {
+  if (value instanceof Out) return null;
   return value instanceof Bound ? value.value : value;
 }
 
-module.exports = { Bound, plain };
+module.exports = { Bound, Out, plain };

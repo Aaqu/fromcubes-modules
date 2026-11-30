@@ -3,6 +3,7 @@
 const { ManagedPool } = require("../lib/pool");
 const { isProduct, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { resultSetSupport } = require("../lib/result-sets");
+const { outputSupport } = require("../lib/output-params");
 const { typesFor } = require("../lib/sql/types");
 const { driverConfigFor } = require("../lib/settings");
 const { listDatabases } = require("../lib/sqlite-files");
@@ -21,6 +22,8 @@ module.exports = function (RED) {
         defaultPort: PRODUCTS[id].defaultPort,
         // The query dialog offers the "result sets" shape only where it works.
         resultSets: resultSetSupport(id).supported,
+        outputs: outputSupport(id).supported,
+        outputsReason: outputSupport(id).reason,
       })),
     );
   });

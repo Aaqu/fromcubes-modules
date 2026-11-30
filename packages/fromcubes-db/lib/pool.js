@@ -4,6 +4,8 @@ const { adapterFor } = require("./adapters");
 const { compile } = require("./sql/compile");
 const { parseSql } = require("./sql/parse");
 const { assertResultSetsSupported } = require("./result-sets");
+const { assertOutputsSupported, byParamName } = require("./output-params");
+const { Out } = require("./bound");
 const {
   DbError,
   ConnectionError,
@@ -124,6 +126,9 @@ class ManagedPool {
     // several result sets must not run the statement and then fail.
     const resultSets = options.resultSets === true;
     if (resultSets) assertResultSetsSupported(this.config.dialect);
+    // The same for output parameters — and before compile, whose own refusal
+    // (no bind key on a positional dialect) would not say why.
+    if (Object.values(values || {}).some((v) => v instanceof Out)) assertOutputsSupported(this.config.dialect);
 
     const parsed = this._parse(sql);
     const compiled = compile(parsed, values || {}, this.config.dialect, {
@@ -160,7 +165,11 @@ class ManagedPool {
     await this._acquireSlot();
     try {
       const result = await this.adapter.execute(pool, compiled, executeOptions);
-      return executeOptions.resultSets ? withSetCounts(result) : result;
+      const shaped = executeOptions.resultSets ? withSetCounts(result) : { ...result };
+      delete shaped.output;
+      // The driver answers by bind key (p3); the flow asked by name (:total).
+      if (compiled.outputs) shaped.output = byParamName(compiled.outputs, result.output);
+      return shaped;
     } finally {
       this._releaseSlot();
     }

@@ -4,8 +4,10 @@ const { parseSql } = require("./sql/parse");
 const { compile } = require("./sql/compile");
 const { isProduct } = require("./sql/dialect");
 const { bindParam } = require("./params");
-const { Bound } = require("./bound");
+const { Bound, Out } = require("./bound");
 const { parseSetNames, resultSetSupport } = require("./result-sets");
+const { isOutParam, outParam, outputSupport } = require("./output-params");
+const { engineFor } = require("./sql/dialect");
 
 /**
  * What the SQL Editor shows beside a query: where its placeholders are, what
@@ -79,6 +81,7 @@ function resolveLocal(type, value, msg) {
 
 /** One value as the browser shows it: JSON-safe, with what it was. */
 function shown(value) {
+  if (value instanceof Out) return { kind: "out", text: "written by the statement", as: value.type };
   if (value instanceof Bound) return { ...shown(value.value), as: value.type };
   if (value === undefined) return { kind: "undefined" };
   if (value === null) return { kind: "null" };
@@ -92,6 +95,7 @@ function shown(value) {
 }
 
 function plain(value) {
+  if (value instanceof Out) return null;
   if (value instanceof Bound) return plain(value.value);
   if (value instanceof Date) return value.toISOString();
   if (Buffer.isBuffer(value)) return `<${value.length} bytes>`;
@@ -108,6 +112,26 @@ function declaredType(param) {
   if (!as || as === "auto") return as;
   const args = param.asArgs === undefined ? "" : String(param.asArgs).trim();
   return args === "" ? as : `${as}(${args})`;
+}
+
+/**
+ * SQL Server hands an argument back only when OUTPUT follows it; without the
+ * keyword the procedure still runs and the value comes back NULL, silently
+ * (measured). `EXEC :rc = proc` and `SET :x = …` need no keyword: only a
+ * placeholder passed as `@arg = :x` does.
+ */
+function withoutOutputKeyword(product, parsed, placeholders, name) {
+  if (engineFor(product) !== "mssql") return undefined;
+  const sql = parsed.tokens.map((t) => (t.kind === "text" ? t.text : `${t.spread ? ":..." : ":"}${t.name}`)).join("");
+  for (const p of placeholders) {
+    if (p.name !== name) continue;
+    const before = sql.slice(0, p.start);
+    const after = sql.slice(p.end);
+    if (/@[A-Za-z0-9_@$#]+\s*=\s*$/.test(before) && !/^\s*OUT(?:PUT)?\b/i.test(after)) {
+      return `SQL Server leaves it NULL — write OUTPUT after :${name}`;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -152,6 +176,20 @@ function preview(input) {
     const name = declared[index];
     const base = { index, name, used: names.includes(name) };
     if (!name) return { ...base, status: "error", message: "A parameter is missing its name" };
+    if (isOutParam(param)) {
+      values[name] = null;
+      const support = outputSupport(product);
+      if (!support.supported) return { ...base, status: "error", message: support.reason };
+      try {
+        const out = outParam(name, declaredType(param), product);
+        const forgotten = withoutOutputKeyword(product, parsed, placeholders, name);
+        if (forgotten) return { ...base, status: "error", message: forgotten };
+        values[name] = out;
+        return { ...base, status: "ok", value: { kind: "out", text: "written by the statement", as: out.type } };
+      } catch (err) {
+        return { ...base, status: "error", message: err.message };
+      }
+    }
     if (!LOCAL_SOURCES.has(param.type || "str")) {
       values[name] = null;
       return { ...base, status: "runtime", message: `${param.type} is read when the flow runs` };

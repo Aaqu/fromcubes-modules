@@ -1366,8 +1366,8 @@ msg.rowCount  = 6</code></pre>
           <code>BIGINT</code> past 2<sup>53</sup> as text, binary as a <code>Buffer</code>, dates in UTC.
         </li>
         <li>
-          <code>OUTPUT</code> parameters and the procedure's <code>RETURN</code> value are not delivered — return them
-          as a last <code>SELECT</code> when the flow needs them.
+          <code>OUTPUT</code> parameters and the procedure's <code>RETURN</code> value arrive in
+          <code>msg.output</code> — see <a href="#output-parameters">output parameters</a>.
         </li>
       </ul>
       <div class="tablewrap">
@@ -1415,6 +1415,70 @@ msg.rowCount  = 6</code></pre>
       <p>
         Import → Examples → <strong>SQL Server Result Sets</strong> creates such a procedure on deploy and reads it.
       </p>
+
+      <h3 id="output-parameters">Read a procedure's output parameters</h3>
+      <p>
+        Give a parameter the source <strong>output</strong>: it reads nothing from the message, the statement writes it,
+        and the node puts it in <code>msg.output</code> under the parameter's name — next to whatever Result delivers.
+        It needs a declared type, which is what the driver receives the value as.
+      </p>
+      <pre><code>EXEC :rc = dbo.load_site @siteId = :siteId, @total = :total OUTPUT</code></pre>
+      <p>
+        With <code>:total</code> and <code>:rc</code> both outputs of type <code>int</code>, the message leaves with
+        <code>msg.output = { rc: 0, total: 42 }</code>.
+      </p>
+      <ul>
+        <li>
+          Values are read like a column of the same type: a <code>BIGINT</code> past 2<sup>53</sup> as text, dates in
+          UTC, binary as a <code>Buffer</code>. One the statement left unset is <code>null</code>.
+        </li>
+        <li>
+          SQL Server returns an argument only when <code>OUTPUT</code> follows it — without the word the value comes
+          back <code>NULL</code>, silently. The SQL Editor marks such a placeholder.
+        </li>
+        <li>
+          Coming from node-red-contrib-mssql-plus: <code>msg.queryParams[i].value</code> and
+          <code>payload.returnValue</code> are both <code>msg.output.&lt;name&gt;</code> here.
+        </li>
+      </ul>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Database</th>
+              <th>Output parameters</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>SQL Server</td>
+              <td>
+                <code>EXEC :rc = dbo.proc @id = :id, @total = :total OUTPUT</code>, or
+                <code>SET :n = (SELECT COUNT(*) FROM t)</code>.
+              </td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td>
+                <code>BEGIN proc(:id, :total); END;</code> for <code>OUT</code> parameters,
+                <code>BEGIN :rc := fn(:id); END;</code> for a function.
+              </td>
+            </tr>
+            <tr>
+              <td>PostgreSQL, CockroachDB, YugabyteDB, Firebird</td>
+              <td>Not needed — <code>CALL</code> and <code>EXECUTE PROCEDURE</code> return them as a row.</td>
+            </tr>
+            <tr>
+              <td>MySQL, MariaDB, TiDB, SQLite, ClickHouse</td>
+              <td>
+                Not supported — MySQL keeps OUT parameters in session variables a pooled connection cannot promise to
+                keep (<code>SELECT</code> them inside the procedure instead); the others have no procedures. The node
+                shows a red status.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <h3>Handle failures</h3>
       <p>

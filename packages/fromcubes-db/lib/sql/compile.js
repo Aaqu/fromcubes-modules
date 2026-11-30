@@ -3,6 +3,7 @@
 const { ParameterError } = require("../errors");
 const { parseSql } = require("./parse");
 const { byDatabase } = require("./dialect");
+const { Out } = require("../bound");
 
 // All three tables are keyed by engine, and looked up through byDatabase, so a
 // product that ever needs its own binding rule can be added by id without
@@ -71,6 +72,8 @@ function compile(sql, values, dialect, options = {}) {
   const named = {};
   /** name -> placeholder text already emitted, for dialects that allow reuse */
   const emitted = new Map();
+  /** name -> bind key of an output placeholder, read back after the statement */
+  const outputs = {};
 
   let text = "";
 
@@ -100,7 +103,20 @@ function compile(sql, values, dialect, options = {}) {
     const value = raw === undefined ? null : raw;
 
     let placeholder;
-    if (token.spread) {
+    if (value instanceof Out) {
+      // A value the statement writes back is found again by its bind key, so
+      // it needs one: positional binding has no key, and a list has many.
+      if (token.spread || binding !== "named") {
+        throw new ParameterError(
+          `Parameter :${token.name} is an output, which ${token.spread ? "a :... list" : dialect} cannot be`,
+          { dialect },
+        );
+      }
+      placeholder = bind(value);
+      // Both dialects that take outputs reuse a name's placeholder, so this
+      // runs once per name.
+      outputs[token.name] = Object.keys(named).at(-1);
+    } else if (token.spread) {
       const list = Array.isArray(value) ? value : [];
       // `IN ()` is a syntax error everywhere, and an empty list should match
       // nothing. NULL is a constant, so this stays injection-free.
@@ -113,9 +129,10 @@ function compile(sql, values, dialect, options = {}) {
     text += placeholder;
   }
 
-  return binding === "positional"
-    ? { dialect, binding, text, values: positional }
-    : { dialect, binding, text, values: named };
+  if (binding === "positional") return { dialect, binding, text, values: positional };
+  const compiled = { dialect, binding, text, values: named };
+  if (Object.keys(outputs).length > 0) compiled.outputs = outputs;
+  return compiled;
 }
 
 function assertAllPresent(parsed, values, dialect, options) {
