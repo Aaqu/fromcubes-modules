@@ -1,0 +1,169 @@
+[
+  {
+    "id": "fcdb-rs-mssql",
+    "type": "tab",
+    "label": "SQL Server result sets",
+    "disabled": false,
+    "info": "**What:** a stored procedure that returns three result sets — a site, its cabinets, their ports — read by one query node as `msg.payload.site`, `msg.payload.cabinets`, `msg.payload.ports`.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n\nOpen the **SQL Server result sets** connection and enter user `sa`, password `Str0ng!Passw0rd` — an example cannot carry credentials. **Trust server certificate** is on for the self-signed certificate of a local container. Turn it off for a real server.\n\nDeploy: **create procedure** runs once and (re)creates `dbo.fromcubes_load`. Then press **load site 1**.\n\nThe **load** node's Result is *result sets* with the names `site, cabinets, ports`. Clear the names and `msg.payload` becomes `[[…], […], […]]` — what `payload.recordsets` was in node-red-contrib-mssql-plus. Add a fourth name and the message fails with `expected 4 result sets (site…extra), got 3`, caught under **error**.\n\n**Expected:** `{ site: [ {id: 1, name: \"Site 1\"} ], cabinets: [2 rows], ports: [3 rows] }`, `msg.rowCounts` = `[1, 2, 3]`, `msg.rowCount` = 6."
+  },
+  {
+    "id": "fcdb-rs-mssql-note",
+    "type": "comment",
+    "z": "fcdb-rs-mssql",
+    "name": "SQL Server: one procedure, three named result sets (see the tab's info)",
+    "info": "**What:** a stored procedure that returns three result sets — a site, its cabinets, their ports — read by one query node as `msg.payload.site`, `msg.payload.cabinets`, `msg.payload.ports`.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n\nOpen the **SQL Server result sets** connection and enter user `sa`, password `Str0ng!Passw0rd` — an example cannot carry credentials. **Trust server certificate** is on for the self-signed certificate of a local container. Turn it off for a real server.\n\nDeploy: **create procedure** runs once and (re)creates `dbo.fromcubes_load`. Then press **load site 1**.\n\nThe **load** node's Result is *result sets* with the names `site, cabinets, ports`. Clear the names and `msg.payload` becomes `[[…], […], […]]` — what `payload.recordsets` was in node-red-contrib-mssql-plus. Add a fourth name and the message fails with `expected 4 result sets (site…extra), got 3`, caught under **error**.\n\n**Expected:** `{ site: [ {id: 1, name: \"Site 1\"} ], cabinets: [2 rows], ports: [3 rows] }`, `msg.rowCounts` = `[1, 2, 3]`, `msg.rowCount` = 6.",
+    "x": 300,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fcdb-rs-mssql-on-deploy",
+    "type": "inject",
+    "z": "fcdb-rs-mssql",
+    "name": "on deploy",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 100,
+    "wires": [["fcdb-rs-mssql-create"]]
+  },
+  {
+    "id": "fcdb-rs-mssql-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-rs-mssql",
+    "name": "create procedure",
+    "connection": "fcdb-rs-mssql-conn",
+    "sql": "CREATE OR ALTER PROCEDURE dbo.fromcubes_load @siteId INT AS\nBEGIN\n  SET NOCOUNT ON;\n\n  SELECT @siteId AS id, N'Site ' + CAST(@siteId AS nvarchar(10)) AS name;\n\n  SELECT c.id, c.label\n  FROM (VALUES (1, N'A-01'), (2, N'A-02')) AS c(id, label);\n\n  SELECT p.cabinet_id, p.port, p.in_use\n  FROM (VALUES (1, 1, CAST(1 AS bit)), (1, 2, CAST(0 AS bit)), (2, 1, CAST(0 AS bit)))\n    AS p(cabinet_id, port, in_use);\nEND",
+    "params": [],
+    "output": "count",
+    "setNames": "",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 350,
+    "y": 100,
+    "wires": [[]]
+  },
+  {
+    "id": "fcdb-rs-mssql-go",
+    "type": "inject",
+    "z": "fcdb-rs-mssql",
+    "name": "load site 1",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "{\"siteId\":1}",
+    "payloadType": "json",
+    "x": 150,
+    "y": 170,
+    "wires": [["fcdb-rs-mssql-load"]]
+  },
+  {
+    "id": "fcdb-rs-mssql-load",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-rs-mssql",
+    "name": "load",
+    "connection": "fcdb-rs-mssql-conn",
+    "sql": "EXEC dbo.fromcubes_load @siteId = :siteId",
+    "params": [
+      {
+        "name": "siteId",
+        "type": "msg",
+        "value": "payload.siteId",
+        "as": "integer"
+      }
+    ],
+    "output": "resultSets",
+    "setNames": "site, cabinets, ports",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 330,
+    "y": 170,
+    "wires": [["fcdb-rs-mssql-debug"]]
+  },
+  {
+    "id": "fcdb-rs-mssql-debug",
+    "type": "debug",
+    "z": "fcdb-rs-mssql",
+    "name": "site, cabinets, ports",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 560,
+    "y": 170,
+    "wires": []
+  },
+  {
+    "id": "fcdb-rs-mssql-catch",
+    "type": "catch",
+    "z": "fcdb-rs-mssql",
+    "name": "database errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 140,
+    "y": 240,
+    "wires": [["fcdb-rs-mssql-error"]]
+  },
+  {
+    "id": "fcdb-rs-mssql-error",
+    "type": "debug",
+    "z": "fcdb-rs-mssql",
+    "name": "error",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 340,
+    "y": 240,
+    "wires": []
+  },
+  {
+    "id": "fcdb-rs-mssql-conn",
+    "type": "fromcubes-db-connection",
+    "name": "SQL Server result sets",
+    "dialect": "mssql",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "host": "localhost",
+    "port": 1433,
+    "database": "master",
+    "msEncrypt": true,
+    "msTrustCert": true,
+    "msInstance": "",
+    "msDomain": "",
+    "appName": ""
+  }
+]

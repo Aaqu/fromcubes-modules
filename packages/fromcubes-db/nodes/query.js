@@ -2,6 +2,8 @@
 
 const { STATES } = require("../lib/pool");
 const { bindParam } = require("../lib/params");
+const { parseSetNames, setsConfigProblem, shapeResultSets } = require("../lib/result-sets");
+const { ParameterError } = require("../lib/errors");
 const { registerEditorApi, offerMessage, forgetNode, ASSET_BASE } = require("../lib/editor-api");
 
 module.exports = function (RED) {
@@ -22,12 +24,25 @@ module.exports = function (RED) {
     node.output = config.output || "rows";
     node.target = config.target || "payload";
     node.timeoutMs = config.timeoutMs;
+    // Only read for the "resultSets" shape: comma-separated names, or empty.
+    node.setNames = typeof config.setNames === "string" ? config.setNames : "";
+    const setNames = parseSetNames(node.setNames).names;
 
     const connection = RED.nodes.getNode(config.connection);
     if (!connection || typeof connection.acquire !== "function") {
       node.status({ fill: "red", shape: "ring", text: "no connection configured" });
       node.error("No database connection configured");
       return;
+    }
+
+    // Bad set names, or a database that never returns several sets, are
+    // configuration — said once at start, on the node, and again for every
+    // message (through done(), so a Catch node sees it) instead of running a
+    // statement whose result could not be delivered.
+    const setsProblem = node.output === "resultSets" ? setsConfigProblem(connection.dialect, node.setNames) : null;
+    if (setsProblem) {
+      node.status({ fill: "red", shape: "ring", text: setsProblem.status });
+      node.error(setsProblem.message);
     }
 
     const pool = connection.acquire();
@@ -40,6 +55,9 @@ module.exports = function (RED) {
     // two: hollow is idle, filled is activity.
     const showIdleStatus = (state, detail) => {
       if (busy > 0) return;
+      // A configuration error outranks the connection's news: "connected"
+      // painted over it would read as a working node.
+      if (setsProblem) return;
       if (state === STATES.READY) node.status({ fill: "green", shape: "ring", text: "connected" });
       else if (state === STATES.FAILED) {
         node.status({ fill: "red", shape: "ring", text: detail ? detail.message : "disconnected" });
@@ -65,22 +83,27 @@ module.exports = function (RED) {
       // Before anything sets the result on it: the SQL Editor wants the input.
       offerMessage(node.id, msg, RED.util.cloneMessage);
 
+      if (setsProblem) {
+        fail(new ParameterError(setsProblem.message, { dialect: connection.dialect }));
+        return;
+      }
+
       busy++;
       node.status({ fill: "blue", shape: "dot", text: "querying" });
 
       resolveParams(node.params, msg)
-        .then((values) => pool.query(node.sql, values, { timeoutMs: toNumber(node.timeoutMs) }))
+        .then((values) =>
+          pool.query(node.sql, values, {
+            timeoutMs: toNumber(node.timeoutMs),
+            resultSets: node.output === "resultSets",
+          }),
+        )
         .then((result) => {
           deliver(result, msg, send);
           node.status({
             fill: "green",
             shape: "dot",
-            // null: the database does not say how many rows a statement
-            // changed (ClickHouse UPDATE/DELETE) — "done", not a made-up number.
-            text:
-              result.rowCount === null || result.rowCount === undefined
-                ? "done"
-                : `${result.rowCount} row${result.rowCount === 1 ? "" : "s"}`,
+            text: statusText(result),
           });
           if (done) done();
         })
@@ -106,6 +129,17 @@ module.exports = function (RED) {
     });
 
     function deliver(result, msg, send) {
+      if (node.output === "resultSets") {
+        // Throws ResultSetCountError when names are given and the count is
+        // off — before anything is set on the message or sent.
+        const value = shapeResultSets(result.sets, setNames, connection.dialect);
+        RED.util.setMessageProperty(msg, node.target, value, true);
+        msg.rowCounts = result.rowCounts;
+        msg.rowCount = result.rowCount;
+        send(msg);
+        return;
+      }
+
       if (node.output === "msgPerRow") {
         // One message per row, each a clone, so downstream mutation of one row
         // cannot corrupt the others.
@@ -178,6 +212,16 @@ module.exports = function (RED) {
     if (!as || as === "auto") return as;
     const args = param.asArgs === undefined ? "" : String(param.asArgs).trim();
     return args === "" ? as : `${as}(${args})`;
+  }
+
+  function statusText(result) {
+    // null: the database does not say how many rows a statement changed
+    // (ClickHouse UPDATE/DELETE) — "done", not a made-up number.
+    if (result.rowCount === null || result.rowCount === undefined) return "done";
+    const rows = `${result.rowCount} row${result.rowCount === 1 ? "" : "s"}`;
+    if (!Array.isArray(result.rowCounts)) return rows;
+    const n = result.rowCounts.length;
+    return `${n} set${n === 1 ? "" : "s"}, ${rows}`;
   }
 
   function toNumber(value) {

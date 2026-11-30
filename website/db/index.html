@@ -877,8 +877,9 @@ WHERE id = <span class="bind">:id</span></code></pre>
         <p>
           <strong>Pick the result shape.</strong> On the <strong>Connection</strong> tab, the
           <strong>Result</strong> select decides what lands on <code>msg.payload</code>: all rows as an array, the first
-          row only, the affected row count, or one message per row. The box beside it names the message property, with
-          the <code>msg.</code> already spelled out in front of it.
+          row only, the affected row count, one message per row, or every <a href="#result-sets">result set</a> of a
+          stored procedure. The box beside it names the message property, with the <code>msg.</code> already spelled out
+          in front of it.
         </p>
       </div>
 
@@ -1324,6 +1325,97 @@ LIMIT :limit OFFSET :offset</code></pre>
         changing one row cannot corrupt the others.
       </p>
 
+      <h3 id="result-sets">Read several result sets from one procedure</h3>
+      <p>
+        A stored procedure that returns several SELECTs — ordinary on SQL Server — is read by one node. Set
+        <strong>Result</strong> to <em>result sets</em> and, optionally, name the sets in <strong>Set names</strong>:
+      </p>
+      <pre><code>CREATE PROCEDURE dbo.load_site @siteId INT AS
+BEGIN
+  SET NOCOUNT ON;
+  SELECT id, name FROM sites WHERE id = @siteId;
+  SELECT id, label FROM cabinets WHERE site_id = @siteId;
+  SELECT cabinet_id, port, in_use FROM ports WHERE site_id = @siteId;
+END</code></pre>
+      <p>
+        SQL in the node: <code>EXEC dbo.load_site @siteId = :siteId</code>, Set names:
+        <code>site, cabinets, ports</code>. The message that comes out:
+      </p>
+      <pre><code>msg.payload = {
+  site:     [ { id: 1, name: "North" } ],
+  cabinets: [ { id: 1, label: "A-01" }, { id: 2, label: "A-02" } ],
+  ports:    [ { cabinet_id: 1, port: 1, in_use: true }, … ]
+}
+msg.rowCounts = [1, 2, 3]
+msg.rowCount  = 6</code></pre>
+      <ul>
+        <li>
+          <strong>Without names</strong> <code>msg.payload</code> is an array with one array of rows per set —
+          <code>payload[0]</code>, <code>payload[1]</code>, … That is what <code>msg.payload.recordsets</code> was in
+          node-red-contrib-mssql-plus with <em>Driver output</em>, so a migrated function node changes
+          <code>msg.payload.recordsets[3]</code> to <code>msg.payload[3]</code>.
+        </li>
+        <li>
+          <strong>With names</strong> the procedure must return exactly that many sets, or the message fails with
+          <code>ResultSetCountError</code> — <code>expected 13 result sets (cabinets…controlCabinets), got 12</code>
+          — rather than putting each later set under its neighbour's name. Names are JavaScript identifiers, each used
+          once.
+        </li>
+        <li>
+          <strong>Empty sets keep their place</strong>, and every set is read like a single result: a
+          <code>BIGINT</code> past 2<sup>53</sup> as text, binary as a <code>Buffer</code>, dates in UTC.
+        </li>
+        <li>
+          <code>OUTPUT</code> parameters and the procedure's <code>RETURN</code> value are not delivered — return them
+          as a last <code>SELECT</code> when the flow needs them.
+        </li>
+      </ul>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Database</th>
+              <th>How a statement returns several sets</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>SQL Server</td>
+              <td><code>EXEC dbo.proc @id = :id</code> — every SELECT in the procedure, or in a batch of SELECTs.</td>
+            </tr>
+            <tr>
+              <td>MySQL, MariaDB</td>
+              <td><code>CALL proc(:id)</code> — every SELECT in the procedure.</td>
+            </tr>
+            <tr>
+              <td>Oracle</td>
+              <td>
+                <code>BEGIN proc(:id); END;</code> — the cursors the procedure passes to
+                <code>DBMS_SQL.RETURN_RESULT</code>.
+              </td>
+            </tr>
+            <tr>
+              <td>PostgreSQL, CockroachDB, YugabyteDB</td>
+              <td>
+                <code>SELECT * FROM fn(:id)</code> for a function <code>RETURNS SETOF refcursor</code>, or
+                <code>CALL proc(:id)</code> with <code>INOUT … refcursor</code> parameters. The node reads every cursor
+                inside the one transaction that opened it.
+              </td>
+            </tr>
+            <tr>
+              <td>TiDB, SQLite, Firebird, ClickHouse</td>
+              <td>
+                Not supported — none returns more than one set (TiDB has no stored procedures). The option is hidden for
+                these connections, and a node set to it shows a red status.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Import → Examples → <strong>SQL Server Result Sets</strong> creates such a procedure on deploy and reads it.
+      </p>
+
       <h3>Handle failures</h3>
       <p>
         Add a <strong>Catch</strong> node scoped to your query nodes. Failures arrive as <code>msg.error</code> with a
@@ -1496,6 +1588,13 @@ LIMIT :limit OFFSET :offset</code></pre>
               <td>A message arrived while the flow was being redeployed.</td>
             </tr>
             <tr>
+              <td><code>ResultSetCountError</code></td>
+              <td>
+                The procedure returned a different number of result sets than the node names. A kind of
+                <code>QueryError</code>; <code>msg.error.expected</code> and <code>.actual</code> hold the two counts.
+              </td>
+            </tr>
+            <tr>
               <td><code>QueryError</code></td>
               <td>Anything else the server rejected.</td>
             </tr>
@@ -1618,7 +1717,8 @@ LIMIT :limit OFFSET :offset</code></pre>
       <h3>One statement per node</h3>
       <p>
         A query node runs a single statement. Multi-statement batches are not supported, and on MySQL they are disabled
-        at the driver.
+        at the driver. A stored procedure that returns several SELECTs is one statement — read it with
+        <a href="#result-sets">result sets</a>.
       </p>
 
       <h3>No streaming of huge results</h3>

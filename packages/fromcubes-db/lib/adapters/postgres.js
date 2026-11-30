@@ -131,13 +131,87 @@ function toPg(value) {
   return value;
 }
 
-async function execute(pool, compiled) {
+async function execute(pool, compiled, options = {}) {
+  if (options.resultSets) return executeSets(pool, compiled);
   const result = await pool.query({ text: compiled.text, values: compiled.values.map(toPg) });
   return {
     rows: Array.isArray(result.rows) ? result.rows : [],
     rowCount: typeof result.rowCount === "number" ? result.rowCount : 0,
     command: result.command,
   };
+}
+
+const REFCURSOR_OID = 1790;
+
+/**
+ * PostgreSQL returns several result sets only as cursors: a function declared
+ * `RETURNS SETOF refcursor`, or a procedure with `INOUT … refcursor`
+ * parameters. Extended protocol — the one that binds values — refuses a
+ * second statement outright ("cannot insert multiple commands into a prepared
+ * statement"), so a list of SELECTs is not an option.
+ *
+ * A cursor lives only inside the transaction that opened it, so the call and
+ * every FETCH run on one connection between BEGIN and COMMIT. The call
+ * commits as it would on its own: a function that also writes keeps what it
+ * wrote; any failure rolls all of it back.
+ *
+ * The one place a name that is not the user's SQL text meets a statement:
+ * FETCH takes no bind parameter for its cursor, so the name the server just
+ * returned is quoted as an identifier (escapeIdentifier doubles every `"`).
+ * It comes from the database's own reply, never from msg — the only values
+ * from the message are the call's, bound as usual.
+ *
+ * Which columns are cursors is read from the result's column types, never from
+ * the values. A query with no refcursor column is the one set it produced.
+ */
+async function executeSets(pool, compiled) {
+  const client = await pool.connect();
+  let broken;
+  try {
+    await client.query("BEGIN");
+    try {
+      const result = await client.query({ text: compiled.text, values: compiled.values.map(toPg) });
+      const fields = Array.isArray(result.fields) ? result.fields : [];
+      const cursorFields = fields.filter((field) => field.dataTypeID === REFCURSOR_OID);
+      let sets;
+      if (fields.length === 0) sets = [];
+      else if (cursorFields.length === 0) sets = [Array.isArray(result.rows) ? result.rows : []];
+      else if (cursorFields.length !== fields.length) {
+        throw new QueryError(
+          "Result sets: the statement returned refcursor columns next to ordinary ones — return only refcursors, " +
+            "or only rows",
+          { dialect: DIALECT },
+        );
+      } else {
+        sets = [];
+        // Row by row, column by column: a SETOF refcursor function is one
+        // column over many rows, a procedure's INOUT cursors one row over many
+        // columns. A NULL cursor (a branch that opened none) is an empty set,
+        // so the sets after it keep their place.
+        for (const row of result.rows || []) {
+          for (const field of cursorFields) {
+            const name = row[field.name];
+            if (name === null || name === undefined) {
+              sets.push([]);
+              continue;
+            }
+            const fetched = await client.query(`FETCH ALL FROM ${client.escapeIdentifier(String(name))}`);
+            sets.push(Array.isArray(fetched.rows) ? fetched.rows : []);
+          }
+        }
+      }
+      await client.query("COMMIT");
+      return { sets };
+    } catch (err) {
+      await client.query("ROLLBACK").catch((rollbackErr) => {
+        // A connection that cannot roll back must not go back to the pool.
+        broken = rollbackErr;
+      });
+      throw err;
+    }
+  } finally {
+    client.release(broken);
+  }
 }
 
 async function closePool(pool) {
@@ -158,4 +232,4 @@ function translateError(err) {
   return new QueryError(err.message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toPg };
+module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toPg, REFCURSOR_OID };

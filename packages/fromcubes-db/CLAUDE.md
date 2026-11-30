@@ -29,6 +29,13 @@ tests in `tests/unit/injection.test.js` compare the emitted SQL byte for byte
 against a benign baseline for every dialect. Any change that could break that
 belongs in those tests first.
 
+One statement text is not the user's: on PostgreSQL the "result sets" shape
+reads each refcursor with `FETCH ALL FROM <name>`, and FETCH takes no bind
+parameter. The name is the one the **server** just returned for a column whose
+type is refcursor (decided from the column type, never a value), quoted with
+`client.escapeIdentifier`. Nothing from `msg` ever reaches it; a unit test
+feeds it a cursor name full of quotes and SQL.
+
 Where a decision needs SQL-versus-values judgement, decide from the **SQL text**:
 "does this statement return rows", "is this an INSERT". Those are properties of
 what the user typed. Never branch on a value.
@@ -193,6 +200,26 @@ pinned in the contract's "read back without loss" (`LOSSY`): SQL Server decimal
 (tedious computes a double) and json/vector (arrive as varchar), MariaDB vector
 (plain binary on the wire). Values only — column names stay untouched.
 
+**Result sets are decided per product, in `lib/result-sets.js` (`SUPPORT`).**
+Measured on real servers: SQL Server `recordsets`; MySQL/MariaDB `CALL` (an
+array per SELECT plus a trailing `ResultSetHeader`, dropped — `setsOf`);
+Oracle `implicitResults` from `DBMS_SQL.RETURN_RESULT`; PostgreSQL, CockroachDB
+and YugabyteDB refcursors (`SETOF refcursor` function or `INOUT` procedure),
+read by `executeSets` between `BEGIN` and `COMMIT` on one client — a cursor dies
+with its transaction. Not supported: TiDB (no stored procedures, measured),
+SQLite, Firebird, ClickHouse. The pool refuses the option with a
+`ParameterError` before parsing or connecting; the node refuses at start (red
+status, short text) and refuses every message through `done()`. Every set goes
+through the single result's reading (`readSet` on SQL Server, each recordset by
+its own columns; the driver settings elsewhere) — the contract compares the
+third set with the same SELECT run on its own. `rowCount`/`rowCounts` are
+counted in the pool from the sets, never taken from a driver. With names, a
+different number of sets is a `ResultSetCountError` (a `QueryError`, with
+`expected`/`actual`). Names: `SET_NAME` + `RESERVED` in `lib/result-sets.js`,
+mirrored in `nodes/query.html` (a test compares them). `node-red-node-test-helper`
+0.3.6 does not start Catch nodes under Node-RED 5, so node tests check the
+hand-off (`node.error(err, msg)`) instead.
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.
@@ -252,7 +279,9 @@ Say so plainly when asked; none of these are oversights.
 
 - No SQL from `msg` — see The one rule.
 - No transactions across nodes. Each query node commits on its own.
-- One statement per node; multi-statement is off at the MySQL driver.
+- One statement per node; multi-statement is off at the MySQL driver. A stored
+  procedure returning several SELECTs is one statement (the "result sets"
+  shape). OUTPUT parameters and a procedure's RETURN value are not delivered.
 - No streaming — a result set is fully materialised before the message is sent.
 - SQLite is synchronous and blocks the event loop while it runs.
 

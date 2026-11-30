@@ -45,6 +45,23 @@ class QueueOverflowError extends DbError {}
 /** The server rejected the statement. */
 class QueryError extends DbError {}
 
+/**
+ * The statement ran, but returned a different number of result sets than the
+ * node names. Raised after the database answered, so `actual` is what the
+ * server really produced.
+ */
+class ResultSetCountError extends QueryError {
+  /**
+   * @param {string} message
+   * @param {{ dialect?: string, expected?: number, actual?: number }} [options]
+   */
+  constructor(message, options = {}) {
+    super(message, options);
+    this.expected = options.expected;
+    this.actual = options.actual;
+  }
+}
+
 class UniqueViolationError extends QueryError {}
 class ForeignKeyViolationError extends QueryError {}
 class NotNullViolationError extends QueryError {}
@@ -59,6 +76,7 @@ module.exports = {
   QueueOverflowError,
   TimeoutError,
   QueryError,
+  ResultSetCountError,
   UniqueViolationError,
   ForeignKeyViolationError,
   NotNullViolationError,

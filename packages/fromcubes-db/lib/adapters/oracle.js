@@ -208,7 +208,7 @@ function localFieldsAsUtc(d) {
   return utc;
 }
 
-async function execute(pool, compiled) {
+async function execute(pool, compiled, options = {}) {
   const oracledb = require("oracledb");
   const values = Object.fromEntries(Object.entries(compiled.values).map(([k, v]) => [k, toOracle(oracledb, v)]));
   const connection = await pool.getConnection();
@@ -223,6 +223,14 @@ async function execute(pool, compiled) {
       fetchTypeHandler: utcFetch(oracledb),
       autoCommit: true,
     });
+    // A PL/SQL block hands its DBMS_SQL.RETURN_RESULT cursors back as
+    // implicitResults, read through the same fetchTypeHandler as plain rows.
+    // A plain SELECT is the one set it produced; a block that returned no
+    // cursor produced none.
+    if (options.resultSets) {
+      if (Array.isArray(result.implicitResults)) return { sets: result.implicitResults };
+      return { sets: Array.isArray(result.rows) ? [result.rows] : [] };
+    }
     return {
       rows: result.rows || [],
       rowCount: typeof result.rowsAffected === "number" ? result.rowsAffected : (result.rows || []).length,
