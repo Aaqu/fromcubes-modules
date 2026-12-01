@@ -507,6 +507,30 @@
             value.typedInput("type", data.type || "msg");
             value.typedInput("value", data.value === undefined ? "" : data.value);
 
+            // INOUT: the value goes in from its source AND comes back in
+            // msg.output. A flag beside the source, not a source of its own —
+            // where the value comes from and whether it returns are separate
+            // questions. Saved only when ticked, so older rows stay as they were.
+            const inoutLabel = $("<label/>", {
+              class: "node-input-param-inout-label",
+              title: "INOUT: also return the value the statement leaves here, in msg.output",
+              style: "flex:none; margin:0; white-space:nowrap; width:auto;",
+            }).appendTo(row);
+            const inout = $("<input/>", {
+              class: "node-input-param-inout",
+              type: "checkbox",
+              style: "width:auto; margin:0 3px 0 0; vertical-align:middle;",
+            })
+              .prop("checked", data.inout === true)
+              .appendTo(inoutLabel);
+            $("<span/>").text("out").appendTo(inoutLabel);
+            function showInout() {
+              inoutLabel.toggle(value.typedInput("type") !== "out");
+            }
+            showInout();
+            value.on("change", showInout);
+            inout.on("change", updateHint);
+
             // Declared type. "auto" binds whatever arrives; anything else is
             // checked before the value reaches the driver.
             const as = $("<select/>", {
@@ -570,7 +594,11 @@
             // parameters, and without a declared type the driver cannot
             // receive the value.
             const outs = list.editableList("items").filter(function () {
-              return $(this).find(".node-input-param-value").typedInput("type") === "out";
+              const row = $(this);
+              return (
+                row.find(".node-input-param-value").typedInput("type") === "out" ||
+                row.find(".node-input-param-inout").prop("checked")
+              );
             });
             const untyped = outs
               .filter(function () {
@@ -609,7 +637,7 @@
             const name = row.find(".node-input-param-name").val();
             if (!name) return;
             const value = row.find(".node-input-param-value");
-            params.push({
+            const param = {
               name: name.trim(),
               type: value.typedInput("type"),
               value: value.typedInput("value"),
@@ -617,7 +645,9 @@
               // generic placeholder the picker shows meanwhile.
               as: row.find(".node-input-param-as").data("want") || row.find(".node-input-param-as").val() || "auto",
               asArgs: (row.find(".node-input-param-as-args").val() || "").trim(),
-            });
+            };
+            if (param.type !== "out" && row.find(".node-input-param-inout").prop("checked")) param.inout = true;
+            params.push(param);
           });
         // Rows keep the keys they were saved with, so opening an older node
         // and pressing Done changes nothing (sql-model.js, paramsForSave).
@@ -910,6 +940,15 @@
       inside the procedure instead.
     </dd>
   </dl>
+  <p>
+    <b>INOUT:</b> tick <b>out</b> beside an input parameter and its value goes both ways — read from its source and
+    checked like any input, then what the statement leaves in it is in <code>msg.output</code> too (<code
+      >EXEC dbo.bump @counter = :counter OUTPUT</code
+    >, <code>BEGIN bump(:counter); END;</code>). It needs a declared type, which governs both directions. On SQL Server
+    a <code>decimal</code>/<code>money</code> INOUT value past 15 significant digits is refused (the driver sends it as
+    a double); on Oracle one past 32767 bytes. PostgreSQL needs no flag: bind the value as a plain input and
+    <code>CALL</code> returns the changed one as its row.
+  </p>
 
   <h3>On the canvas</h3>
   <p>

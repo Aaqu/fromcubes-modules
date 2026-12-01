@@ -3,7 +3,7 @@
 const { STATES } = require("../lib/pool");
 const { bindParam } = require("../lib/params");
 const { parseSetNames, setsConfigProblem, shapeResultSets } = require("../lib/result-sets");
-const { isOutParam, outParam, outputsConfigProblem } = require("../lib/output-params");
+const { isOutParam, isInOutParam, outParam, inOutParam, outputsConfigProblem } = require("../lib/output-params");
 const { ParameterError } = require("../lib/errors");
 const { registerEditorApi, offerMessage, forgetNode, ASSET_BASE } = require("../lib/editor-api");
 
@@ -208,8 +208,11 @@ module.exports = function (RED) {
                 // The product comes from the connection, so `varchar(50)`
                 // means 50 characters on PostgreSQL and 50 bytes on SQL
                 // Server, as each of them defines it.
+                // An INOUT row is that same input, also read back into
+                // msg.output — checked by the same bindParam inside.
+                const bind = isInOutParam(param) ? inOutParam : bindParam;
                 try {
-                  resolve([name, bindParam(name, value, declaredType(param), connection.dialect)]);
+                  resolve([name, bind(name, value, declaredType(param), connection.dialect)]);
                 } catch (coerceErr) {
                   reject(coerceErr);
                 }

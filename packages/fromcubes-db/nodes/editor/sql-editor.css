@@ -542,7 +542,7 @@ img.fcdb-mark-logo {
    whatever a row holds (a hidden length field no longer shifts the rest). */
 .fcdb-param {
   display: grid;
-  grid-template-columns: minmax(80px, 120px) minmax(84px, 110px) minmax(110px, 1fr) minmax(120px, 170px) 26px;
+  grid-template-columns: minmax(80px, 120px) minmax(110px, 140px) minmax(110px, 1fr) minmax(120px, 170px) 26px;
   align-items: center;
   column-gap: 6px;
   padding: 4px 0;
@@ -621,8 +621,39 @@ img.fcdb-mark-logo {
   font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
   color: #9cdcfe;
 }
+.fcdb-param-source {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
 .fcdb-param-source select {
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
+}
+.fcdb-inout-wrap:empty {
+  display: none;
+}
+/* INOUT toggle beside the source: dim when the value only goes in, teal when
+   it also comes back in msg.output. */
+#fcdb-sql-overlay .fcdb-inout {
+  flex: none;
+  width: 24px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #4a4d51;
+  border-radius: 2px;
+  background: #3c3c3c;
+  color: #6f6f6f;
+  cursor: pointer;
+}
+#fcdb-sql-overlay .fcdb-inout:hover {
+  color: var(--fcdb-fg);
+}
+#fcdb-sql-overlay .fcdb-inout.fcdb-inout--on {
+  color: var(--fcdb-teal);
+  border-color: var(--fcdb-teal);
 }
 .fcdb-param-value {
   min-width: 0;

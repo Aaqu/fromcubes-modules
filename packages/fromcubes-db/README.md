@@ -288,6 +288,33 @@ msg.output = { rc: 0, total: 42 }
 - node-red-contrib-mssql-plus put the values in `msg.queryParams[i].value` and the return code
   in `payload.returnValue` (with *Driver output*); here both are `msg.output.<name>`.
 
+**INOUT parameters.** Tick **out** beside an input parameter (the SQL Editor: the ⇄ button
+beside the source) and it goes both ways: the value comes from its source — `msg`, flow, global,
+env, JSONata, a literal — is checked against the declared type like any input, and what the
+statement leaves in it arrives in `msg.output.<name>`. A declared type is required and governs
+both directions.
+
+```sql
+EXEC dbo.bump @counter = :counter OUTPUT      -- SQL Server
+BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER
+```
+
+With `:counter` from `msg.payload.counter` (`7`), out ticked, type `int`: `msg.output = { counter: 8 }`.
+
+- Every digit and the offset go in: a `datetime2(7)` or `TIMESTAMP(9)`, a `datetimeoffset` or
+  `TIMESTAMP WITH TIME ZONE` keeps what it was written with.
+- SQL Server's driver sends `decimal`, `numeric` and `money` as a double both ways, so an INOUT
+  value with more than 15 significant digits is refused rather than rounded — send it as a plain
+  input and return the result through an output.
+- On Oracle an IN OUT value is bound as text or `RAW` up to 32767 bytes; a longer one is refused
+  before the call. A PL/SQL `TIMESTAMP` parameter holds 6 fractional digits — declare it
+  `TIMESTAMP_UNCONSTRAINED` for 9.
+- Without `OUTPUT` after it, SQL Server never writes an INOUT argument back: what returns is what
+  was sent. The SQL Editor marks it.
+- PostgreSQL needs no flag: bind the value as a plain input and `CALL proc(:counter)` returns the
+  procedure's `INOUT` (and `OUT`) parameters as its row, under the procedure's own parameter names.
+  Mapping that row onto placeholder names would be a guess, so the node refuses **out** there.
+
 | Database                                       | Output parameters                                                                                   |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | SQL Server                                     | `EXEC :rc = dbo.proc @id = :id, @total = :total OUTPUT`, or `SET :n = (SELECT COUNT(*) FROM t)`       |
@@ -401,8 +428,8 @@ server.
 - **SQL Server Result Sets** — a procedure returning three sets read as `msg.payload.site`,
   `.cabinets`, `.ports`; the procedure is created on deploy. The SQL Server suite deploys this file
   against a real server.
-- **SQL Server Output Parameters** — a procedure handing back two `OUTPUT` parameters and its
-  `RETURN` code in `msg.output`, next to its rows; the procedure is created on deploy. The SQL Server
+- **SQL Server Output Parameters** — a procedure handing back two `OUTPUT` parameters, an INOUT
+  page size it clamps, and its `RETURN` code in `msg.output`, next to its rows; the procedure is created on deploy. The SQL Server
   suite deploys this file against a real server.
 - **Select With Parameters** — a typed `SELECT`, then an audit `INSERT` (PostgreSQL; edit the connection first).
 - **SQLite Sensor Log With Portal** — no server needed. A simulated sensor writes into the SQLite database

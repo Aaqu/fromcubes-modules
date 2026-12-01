@@ -2,6 +2,7 @@
 
 const {
   ConnectionError,
+  ParameterError,
   QueryError,
   TimeoutError,
   UniqueViolationError,
@@ -10,8 +11,8 @@ const {
   CheckViolationError,
 } = require("../errors");
 
-const { Bound, Out } = require("../bound");
-const { utcWallClock, hasOffset } = require("./time");
+const { Bound, Out, InOut } = require("../bound");
+const { utcWallClock, hasOffset, fromUtcText } = require("./time");
 const { exactNumber, vectorArray } = require("./read");
 
 const DIALECT = "oracle";
@@ -248,13 +249,89 @@ function outBind(oracledb, out) {
   }
 }
 
+/** Oracle's NLS text for a point in time (SESSION_SETUP's formats) read back as the instant it names. */
+function fromNlsText(text) {
+  const t = String(text).trim();
+  const date = fromUtcText(t);
+  const zone = /([+-])(\d{2}):(\d{2})$/.exec(t);
+  if (!zone || Number.isNaN(date.getTime())) return date;
+  const minutes = (zone[1] === "-" ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3]));
+  return new Date(date.getTime() - minutes * 60000);
+}
+
+/**
+ * An IN OUT bind: the OUT bind of the declared type (outBind), carrying the
+ * message's value in the form that bind type takes. One type serves both
+ * directions, so:
+ *
+ * - numbers travel as text, both ways — exact on the way in (never through a
+ *   double), exactNumber on the way back, as for OUT;
+ * - points in time travel as text in the session's NLS formats, both ways.
+ *   A Date bind is read through the process's local fields by the driver, and
+ *   text keeps the nine fractional digits, the offset and the years outside
+ *   1..9999 that a Date would lose. Back, the text is read as UTC — the same
+ *   instant a row of that type gives;
+ * - text and RAW are capped by PL/SQL at 32767 bytes, so a longer value is
+ *   refused here rather than by the driver mid-call.
+ *
+ * @param {object} oracledb
+ * @param {InOut} inout
+ * @param {string} name   the placeholder's name, for the error
+ */
+function inOutBind(oracledb, inout, name) {
+  const v = inout.value;
+  const isNull = v === null || v === undefined;
+  const { bind, read } = outBind(oracledb, inout);
+  const both = { ...bind, dir: oracledb.BIND_INOUT };
+  const tooLong = (bytes) => {
+    if (bytes > PLSQL_MAX) {
+      throw new ParameterError(
+        `Parameter :${name} — Oracle returns at most ${PLSQL_MAX} bytes through an IN OUT parameter, got ${bytes}`,
+        { dialect: DIALECT },
+      );
+    }
+  };
+  switch (inout.spec.category) {
+    case "integer":
+    case "number":
+      if (both.type === oracledb.NUMBER) return { bind: { ...both, val: isNull ? null : Number(v) }, read };
+      return { bind: { ...both, val: isNull ? null : String(v) }, read };
+    case "date":
+      return {
+        bind: {
+          dir: oracledb.BIND_INOUT,
+          type: oracledb.STRING,
+          maxSize: 64,
+          val: isNull ? null : oracleTimestamp(v, inout.type),
+        },
+        read: fromNlsText,
+      };
+    case "binary":
+      if (!isNull) tooLong(v.length);
+      return {
+        bind: { ...both, maxSize: Math.max(both.maxSize, isNull ? 0 : v.length), val: isNull ? null : v },
+        read,
+      };
+    case "boolean":
+    case "json":
+      return { bind: { ...both, val: isNull ? null : v }, read };
+    default: {
+      const text = isNull ? null : typeof v === "string" ? v : JSON.stringify(v);
+      const bytes = text === null ? 0 : Buffer.byteLength(text);
+      tooLong(bytes);
+      return { bind: { ...both, maxSize: Math.max(both.maxSize, bytes), val: text }, read };
+    }
+  }
+}
+
 async function execute(pool, compiled, options = {}) {
   const oracledb = require("oracledb");
   const outs = {};
+  const nameOf = (key) => (Object.entries(compiled.outputs || {}).find(([, k]) => k === key) || [key])[0];
   const values = Object.fromEntries(
     Object.entries(compiled.values).map(([k, v]) => {
       if (!(v instanceof Out)) return [k, toOracle(oracledb, v)];
-      outs[k] = outBind(oracledb, v);
+      outs[k] = v instanceof InOut ? inOutBind(oracledb, v, nameOf(k)) : outBind(oracledb, v);
       return [k, outs[k].bind];
     }),
   );
@@ -336,4 +413,14 @@ function translateError(err) {
   return new QueryError(message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toOracle, outBind, SESSION_SETUP };
+module.exports = {
+  dialect: DIALECT,
+  createPool,
+  execute,
+  closePool,
+  translateError,
+  toOracle,
+  outBind,
+  inOutBind,
+  SESSION_SETUP,
+};

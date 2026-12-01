@@ -1462,6 +1462,39 @@ msg.rowCount  = 6</code></pre>
           <code>payload.returnValue</code> are both <code>msg.output.&lt;name&gt;</code> here.
         </li>
       </ul>
+      <p id="inout-parameters">
+        <strong>INOUT parameters.</strong> Tick <strong>out</strong> beside an input parameter (in the SQL Editor, the ⇄
+        button beside the source) and it goes both ways: the value comes from its source — <code>msg</code>, flow,
+        global, env, JSONata, a literal — is checked against the declared type like any input, and what the statement
+        leaves in it arrives in <code>msg.output.&lt;name&gt;</code>. The declared type is required and governs both
+        directions.
+      </p>
+      <pre><code>EXEC dbo.bump @counter = :counter OUTPUT      -- SQL Server
+BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER</code></pre>
+      <ul>
+        <li>
+          Every digit and the offset go in: a <code>datetime2(7)</code> or <code>TIMESTAMP(9)</code>, a
+          <code>datetimeoffset</code> or <code>TIMESTAMP WITH TIME ZONE</code> keeps what it was written with.
+        </li>
+        <li>
+          SQL Server's driver sends <code>decimal</code>, <code>numeric</code> and <code>money</code> as a double both
+          ways, so an INOUT value with more than 15 significant digits is refused rather than rounded.
+        </li>
+        <li>
+          On Oracle an IN OUT value is bound as text or <code>RAW</code> up to 32767 bytes; a longer one is refused
+          before the call. A PL/SQL <code>TIMESTAMP</code> parameter holds 6 fractional digits — declare it
+          <code>TIMESTAMP_UNCONSTRAINED</code> for 9.
+        </li>
+        <li>
+          Without <code>OUTPUT</code> after it, SQL Server never writes an INOUT argument back — what returns is what
+          was sent. The SQL Editor marks it.
+        </li>
+        <li>
+          PostgreSQL needs no flag: bind the value as a plain input and <code>CALL proc(:counter)</code> returns the
+          procedure's <code>INOUT</code> and <code>OUT</code> parameters as its row, under the procedure's own parameter
+          names. Mapping that row onto placeholder names would be a guess, so <strong>out</strong> is refused there.
+        </li>
+      </ul>
       <div class="tablewrap">
         <table>
           <thead>
@@ -1502,7 +1535,7 @@ msg.rowCount  = 6</code></pre>
       </div>
       <p>
         Import → Examples → <strong>SQL Server Output Parameters</strong> creates such a procedure on deploy and reads
-        its outputs and RETURN code.
+        its outputs, an INOUT page size it clamps, and its RETURN code.
       </p>
 
       <h3>Handle failures</h3>
