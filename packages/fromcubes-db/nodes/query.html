@@ -588,7 +588,10 @@
               asArgs: (row.find(".node-input-param-as-args").val() || "").trim(),
             });
           });
-        node.params = params;
+        // Rows keep the keys they were saved with, so opening an older node
+        // and pressing Done changes nothing (sql-model.js, paramsForSave).
+        const M = window.__fcdbSqlModel;
+        node.params = M && typeof M.paramsForSave === "function" ? M.paramsForSave(params, node.params) : params;
       },
       oneditcancel: function () {
         if (this.editor) {

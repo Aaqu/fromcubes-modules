@@ -189,6 +189,32 @@
     });
   }
 
+  /**
+   * The parameter list to write onto the node. A row the node already had
+   * keeps the keys it had: `as` and `asArgs` are written only when the saved
+   * row carried them or they now mean something (a declared type, a length).
+   * Node-RED compares the old and new list as JSON, so a flow saved before
+   * `asArgs` existed would otherwise read as changed after an untouched
+   * Done. Rows are paired by name; a new or renamed row gets the full shape.
+   */
+  function paramsForSave(edited, saved) {
+    const before = {};
+    (saved || []).forEach(function (p) {
+      const name = p && String(p.name || "").trim();
+      if (name && !Object.prototype.hasOwnProperty.call(before, name)) before[name] = p;
+    });
+    return normalizeParams(edited).map(function (p) {
+      const old = Object.prototype.hasOwnProperty.call(before, p.name) ? before[p.name] : null;
+      const out = { name: p.name, type: p.type, value: p.value };
+      const had = function (key) {
+        return !old || Object.prototype.hasOwnProperty.call(old, key);
+      };
+      if (had("as") || p.as !== "auto") out.as = p.as;
+      if (had("asArgs") || p.asArgs !== "") out.asArgs = p.asArgs;
+      return out;
+    });
+  }
+
   return {
     collectQueries: collectQueries,
     groupByFlow: groupByFlow,
@@ -199,5 +225,6 @@
     newParam: newParam,
     sameParams: sameParams,
     normalizeParams: normalizeParams,
+    paramsForSave: paramsForSave,
   };
 });

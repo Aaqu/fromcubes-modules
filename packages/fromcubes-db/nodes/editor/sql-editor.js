@@ -280,7 +280,7 @@
     const wasDirty = RED.nodes.dirty();
     const wasChanged = node.changed;
     if ("sql" in changes) node.sql = entry.sql;
-    if ("params" in changes) node.params = M.normalizeParams(entry.params);
+    if ("params" in changes) node.params = M.paramsForSave(entry.params, node.params);
     if ("connection" in changes) moveUser(node, changes.connection, entry.connection);
     node.changed = true;
     node.dirty = true;
