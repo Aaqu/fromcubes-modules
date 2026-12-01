@@ -477,7 +477,8 @@ same type whichever database raised them:
 (a `QueryError`: the statement returned a different number of result sets than the node names;
 `err.expected` and `err.actual` hold both counts).
 
-The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number).
+The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number). In a flow
+it is `msg.error.cause.driverCode`: the Catch node copies only `message`, `code`, `stack` and `cause` into `msg.error`.
 
 A message names parameters the way the SQL does. Drivers speak of the placeholder they were handed —
 `$2` on PostgreSQL, CockroachDB and YugabyteDB, `@p2` on SQL Server, `:p2` on Oracle, `{p2:…}` on

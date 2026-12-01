@@ -1675,8 +1675,10 @@ msg.rowCount  = 6</code></pre>
       </div>
 
       <p>
-        The database's own code stays on <code>msg.error.driverCode</code> — a SQLSTATE, an <code>ORA-</code> number, a
-        SQL Server number — and the original driver error on <code>msg.error.cause</code>, for when you need the detail.
+        The original driver error is on <code>msg.error.cause</code>, for when you need the detail, and the database's
+        own code with it on <code>msg.error.cause.driverCode</code> — a SQLSTATE, an <code>ORA-</code> number, a SQL
+        Server number. (The Catch node copies only <code>message</code>, <code>code</code>, <code>stack</code> and
+        <code>cause</code> into <code>msg.error</code>; <code>err.driverCode</code> is there for use outside Node-RED.)
       </p>
       <p>
         A message names parameters the way your SQL does. Drivers speak of the placeholder they were handed —
