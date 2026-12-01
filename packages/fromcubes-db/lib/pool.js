@@ -1,7 +1,7 @@
 "use strict";
 
 const { adapterFor } = require("./adapters");
-const { compile } = require("./sql/compile");
+const { compile, nameParams } = require("./sql/compile");
 const { parseSql } = require("./sql/parse");
 const { assertResultSetsSupported } = require("./result-sets");
 const { assertOutputsSupported, byParamName } = require("./output-params");
@@ -152,7 +152,7 @@ class ManagedPool {
       // already-translated connect failure — must not go through the driver's
       // translator a second time. It would not recognise the shape and would
       // downgrade every one of them to QueryError.
-      const translated = err instanceof DbError ? err : this.adapter.translateError(err);
+      const translated = err instanceof DbError ? err : withParamNames(this.adapter.translateError(err), compiled);
       if (translated instanceof ConnectionError) this._markBroken(translated);
       throw translated;
     } finally {
@@ -363,6 +363,27 @@ class ManagedPool {
 
     return this._closing;
   }
+}
+
+/**
+ * A driver speaks of the placeholder it was handed (`@p3`, `$2`); the flow
+ * wrote `:total`. Rewrites the translated error's message in place — only
+ * for errors that just came from the driver, which is why it runs on the
+ * translator's result and never on a DbError this layer raised. The driver's
+ * own words stay on `driverMessage`.
+ */
+function withParamNames(err, compiled) {
+  if (!(err instanceof DbError)) return err;
+  const original = err.message;
+  err.driverMessage = original;
+  const named = nameParams(original, compiled);
+  if (named !== original) {
+    err.message = named;
+    // The stack's first line was built from the old message.
+    if (typeof err.stack === "string" && err.stack.includes(original))
+      err.stack = err.stack.replace(original, () => named);
+  }
+  return err;
 }
 
 function sleep(ms) {

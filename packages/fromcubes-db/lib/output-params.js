@@ -72,7 +72,7 @@ function outParam(name, type, product) {
   if (!type || type === "auto") {
     throw new ParameterError(`Parameter :${name} is an output and needs a declared type`, { dialect: product });
   }
-  const native = findNative(type, product);
+  const native = findNative(type, product, name);
   if (!native) {
     throw new ParameterError(`Parameter :${name} — ${PRODUCTS[product].label} has no type "${type}"`, {
       dialect: product,

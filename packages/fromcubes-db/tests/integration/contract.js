@@ -41,6 +41,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 const { PRODUCTS } = require("../../lib/sql/dialect.js");
 
+/** Per product: a statement the driver rejects naming its 2nd placeholder. */
+const UNTYPED_SECOND = { sql: "SELECT CAST(:id AS INT) AS a, :total IS NULL AS b", values: { id: 1, total: null } };
+const PLACEHOLDER_MENTIONS = {
+  postgres: { ...UNTYPED_SECOND, compiled: /\$2(?!\d)/ },
+  cockroachdb: { ...UNTYPED_SECOND, compiled: /\$2(?!\d)/ },
+  yugabytedb: { ...UNTYPED_SECOND, compiled: /\$2(?!\d)/ },
+  mssql: { sql: "SELECT :id AS a, :total AS b", values: { id: 1, total: Infinity }, compiled: /p2(?!\d)/ },
+  // A value node:sqlite cannot bind — no flow sends one; the driver's wording is what is checked.
+  sqlite: { sql: "SELECT :id AS a, :total AS b", values: { id: 1, total: () => 1 }, compiled: /parameter 2\b/ },
+};
+
 /**
  * Reads a column whatever case the server reported it in. A key lookup rather
  * than `row.a ?? row.A`, which would skip over a genuine null.
@@ -154,6 +165,18 @@ export function runContract(spec) {
         name: "x' OR '1'='1",
       });
       expect(read.rows).toHaveLength(0);
+    });
+
+    // A statement whose real driver error mentions the second placeholder.
+    // Products missing here name no parameter in their messages (MySQL,
+    // MariaDB, TiDB, Firebird bind `?` and say nothing about which one).
+    const mentionCase = PLACEHOLDER_MENTIONS[product];
+    it.skipIf(!mentionCase)("names a parameter in a driver error as the SQL does, not as compiled", async () => {
+      const err = await pool.query(mentionCase.sql, mentionCase.values).catch((e) => e);
+      expect(err).toBeInstanceOf(DbError);
+      expect(err.message).toContain(":total");
+      expect(err.message).not.toMatch(mentionCase.compiled);
+      expect(err.driverMessage).toMatch(mentionCase.compiled);
     });
 
     it("expands a spread list", async () => {

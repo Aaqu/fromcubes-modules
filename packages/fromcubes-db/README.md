@@ -479,6 +479,14 @@ same type whichever database raised them:
 
 The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number).
 
+A message names parameters the way the SQL does. Drivers speak of the placeholder they were handed —
+`$2` on PostgreSQL, CockroachDB and YugabyteDB, `@p2` on SQL Server, `:p2` on Oracle, `{p2:…}` on
+ClickHouse, a position on SQLite — so `could not determine data type of parameter $2` reaches the
+flow as `… parameter :total` (an item of a `:...ids` list as `:...ids[1]`). The driver's own words
+stay on `err.driverMessage` (in a flow, `msg.error.cause.message`). MySQL, MariaDB, TiDB and Firebird bind `?` and name no parameter in
+their messages, so theirs arrive unchanged. Errors from the node's own type checks were already
+written as `Parameter :total — …`.
+
 ## Using it outside Node-RED
 
 The core is a plain module:

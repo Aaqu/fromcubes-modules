@@ -1678,6 +1678,15 @@ msg.rowCount  = 6</code></pre>
         The database's own code stays on <code>msg.error.driverCode</code> — a SQLSTATE, an <code>ORA-</code> number, a
         SQL Server number — and the original driver error on <code>msg.error.cause</code>, for when you need the detail.
       </p>
+      <p>
+        A message names parameters the way your SQL does. Drivers speak of the placeholder they were handed —
+        <code>$2</code> on PostgreSQL, CockroachDB and YugabyteDB, <code>@p2</code> on SQL Server, <code>:p2</code> on
+        Oracle, <code>{p2:…}</code> on ClickHouse, a position on SQLite — so
+        <code>could not determine data type of parameter $2</code> arrives as <code>… parameter :total</code> (an item
+        of a <code>:...ids</code> list as <code>:...ids[1]</code>). The driver's own words stay on
+        <code>msg.error.cause.message</code> (<code>err.driverMessage</code> outside Node-RED). MySQL, MariaDB, TiDB and
+        Firebird name no parameter in their messages, so theirs arrive unchanged.
+      </p>
     </section>
 
     <section id="troubleshooting">

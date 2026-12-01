@@ -895,4 +895,8 @@
     recognisable errors (<code>UniqueViolationError</code>, <code>ForeignKeyViolationError</code>, ...) regardless of
     which database raised them.
   </p>
+  <p>
+    A message names parameters as the SQL does: where the driver said <code>$2</code> or <code>@p2</code>, the flow
+    reads <code>:total</code>. The driver's own text stays on <code>msg.error.cause.message</code>.
+  </p>
 </script>

@@ -74,6 +74,18 @@ only for errors that are not already a `DbError`. A driver's translator does not
 recognise our own TimeoutError or QueueOverflowError and downgrades them to
 QueryError, silently losing the type the flow branches on.
 
+**Error messages name parameters as the SQL does.** `compile()` records
+`placeholders` (bind key `p3`, or position `3` → `:total`, a list item as
+`:...ids[1]`); `query()` runs the translator's result — never an error already a
+`DbError`, the rule above — through `nameParams` (`MENTIONS` in
+`lib/sql/compile.js`, per engine), keeping the driver's text on
+`err.driverMessage` (in a flow: `msg.error.cause.message`; Node-RED's Catch
+copies only message/code/stack/cause). Rules match whole placeholders only
+(`@p3` not in `@p30`, `$1` not in `$10`) and a bare `p3` only quoted after
+`parameter`/`bind`/`placeholder`/`substitution` — a column may be called p3.
+MySQL/TiDB/Firebird messages name no `?`, so they pass unchanged. The contract
+pins real messages for PostgreSQL, CockroachDB, YugabyteDB, SQL Server, SQLite.
+
 **The connection's query timeout is a ceiling.** On PostgreSQL and Oracle it is
 applied to the connection (`statement_timeout`, `callTimeout`), so a per-node
 timeout can lower it but never raise it. Do not document it as an override.

@@ -45,6 +45,69 @@ const PLACEHOLDER = {
 };
 
 /**
+ * How a driver's error text refers to a bound value, per engine — so that the
+ * flow reads `:total`, the name in the SQL it wrote, instead of `@p3`. Each
+ * rule matches a whole placeholder only (`@p3` never inside `@p30`, `$1` never
+ * inside `$10`); `label(key)` answers the parameter's name, or undefined for a
+ * key this statement did not bind, which leaves the text as it was.
+ *
+ * Measured or read from the driver sources:
+ *  - PostgreSQL: `could not determine data type of parameter $1`
+ *  - SQL Server: tedious `Validation failed for parameter 'p3'`, the server's
+ *    `expects the parameter '@p3'`
+ *  - Oracle: `placeholder ":P3"`, `bind "p3"` — upper or lower case
+ *  - ClickHouse: `query parameter 'p3'`, ``Substitution `p3` ``, the compiled
+ *    `{p3:Nullable(String)}` echoed back
+ *  - SQLite: `cannot be bound to SQLite parameter 2` (a position)
+ * MySQL and Firebird bind `?`, and their messages name no parameter at all.
+ */
+const QUOTED_KEY = /\b(parameter|placeholder|bind|substitution)(\s+)(['"`])(p\d+)\3/gi;
+const quotedKey = (message, label) =>
+  message.replace(QUOTED_KEY, (whole, word, space, quote, key) => {
+    const name = label(key.toLowerCase());
+    return name === undefined ? whole : `${word}${space}${quote}${name}${quote}`;
+  });
+
+const MENTIONS = {
+  postgres: (message, label) => message.replace(/(?<![\w$])\$(\d+)(?!\d)/g, (whole, index) => label(index) ?? whole),
+  mssql: (message, label) =>
+    quotedKey(message, label).replace(
+      /(?<![\w@#$])@(p\d+)(?![\w@#$])/gi,
+      (whole, key) => label(key.toLowerCase()) ?? whole,
+    ),
+  oracle: (message, label) =>
+    quotedKey(message, label).replace(
+      /(?<![\w:$#]):(p\d+)(?![\w$#])/gi,
+      (whole, key) => label(key.toLowerCase()) ?? whole,
+    ),
+  clickhouse: (message, label) =>
+    quotedKey(message, label).replace(/\{(p\d+):[^{}]*\}/g, (whole, key) => label(key) ?? whole),
+  sqlite: (message, label) =>
+    message.replace(/(\bparameter\s+)(\d+)(?!\d)/gi, (whole, word, index) => {
+      const name = label(index);
+      return name === undefined ? whole : `${word}${name}`;
+    }),
+};
+
+/**
+ * A driver's error message with every bound placeholder it mentions written
+ * back as the parameter's name from the SQL (`$2` → `:total`, `@p3` →
+ * `:...ids[1]` for the second item of a list). Text that is not a placeholder
+ * of this statement is left alone.
+ *
+ * @param {string} message
+ * @param {{ dialect: string, placeholders?: Record<string, string> }} compiled
+ */
+function nameParams(message, compiled) {
+  if (typeof message !== "string" || !compiled || !compiled.placeholders) return message;
+  const rewrite = byDatabase(MENTIONS, compiled.dialect);
+  if (!rewrite) return message;
+  const { placeholders } = compiled;
+  const label = (key) => (Object.prototype.hasOwnProperty.call(placeholders, key) ? placeholders[key] : undefined);
+  return rewrite(message, label);
+}
+
+/**
  * Turns SQL with `:name` placeholders into what the driver expects, binding
  * every value as a parameter. The emitted text depends only on the SQL, never
  * on the values.
@@ -74,16 +137,20 @@ function compile(sql, values, dialect, options = {}) {
   const emitted = new Map();
   /** name -> bind key of an output placeholder, read back after the statement */
   const outputs = {};
+  /** bind key (p3) or position (3) -> the name in the SQL, for error messages */
+  const placeholders = {};
 
   let text = "";
 
-  const bind = (value) => {
+  const bind = (value, label) => {
     if (binding === "positional") {
       positional.push(value);
+      placeholders[positional.length] = label;
       return spell(positional.length);
     }
     const key = `p${Object.keys(named).length + 1}`;
     named[key] = value;
+    placeholders[key] = label;
     return spell(key);
   };
 
@@ -112,7 +179,7 @@ function compile(sql, values, dialect, options = {}) {
           { dialect },
         );
       }
-      placeholder = bind(value);
+      placeholder = bind(value, `:${token.name}`);
       // Both dialects that take outputs reuse a name's placeholder, so this
       // runs once per name.
       outputs[token.name] = Object.keys(named).at(-1);
@@ -120,17 +187,18 @@ function compile(sql, values, dialect, options = {}) {
       const list = Array.isArray(value) ? value : [];
       // `IN ()` is a syntax error everywhere, and an empty list should match
       // nothing. NULL is a constant, so this stays injection-free.
-      placeholder = list.length === 0 ? "NULL" : list.map(bind).join(", ");
+      placeholder =
+        list.length === 0 ? "NULL" : list.map((item, i) => bind(item, `:...${token.name}[${i}]`)).join(", ");
     } else {
-      placeholder = bind(value);
+      placeholder = bind(value, `:${token.name}`);
     }
 
     if (reusable) emitted.set(token.name, placeholder);
     text += placeholder;
   }
 
-  if (binding === "positional") return { dialect, binding, text, values: positional };
-  const compiled = { dialect, binding, text, values: named };
+  if (binding === "positional") return { dialect, binding, text, values: positional, placeholders };
+  const compiled = { dialect, binding, text, values: named, placeholders };
   if (Object.keys(outputs).length > 0) compiled.outputs = outputs;
   return compiled;
 }
@@ -174,4 +242,4 @@ function unusedValueKeys(parsed, values) {
   return Object.keys(values).filter((k) => !used.has(k));
 }
 
-module.exports = { compile, unusedValueKeys };
+module.exports = { compile, unusedValueKeys, nameParams };
