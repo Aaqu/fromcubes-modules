@@ -42,7 +42,7 @@ describe("SQL Editor admin routes", () => {
 
   it("serves the editor files on the plain and the versioned path", async () => {
     expect(ASSET_BASE).toBe(`fromcubes-db/${version}/`);
-    for (const file of ["sql-editor.js", "sql-model.js", "sql-editor.css"]) {
+    for (const file of ["sql-editor.js", "sql-model.js", "sql-paste.js", "sql-editor.css"]) {
       await helper.request().get(`/fromcubes-db/editor/${file}`).expect(200);
       await helper.request().get(`/${ASSET_BASE}editor/${file}`).expect(200);
     }
