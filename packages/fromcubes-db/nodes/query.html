@@ -1,7 +1,11 @@
 <style>
-  /* The connection badge drawn above each query node. Node-RED's own theme
-     variables carry it through light and dark; the fallbacks keep it legible
-     on themes that do not define them. */
+  /* The connection badge drawn above each query node. It sits on the
+     workspace, not on the node body, so it takes the colour Node-RED gives the
+     status text under a node (--red-ui-secondary-text-color), which every
+     theme sets against its own canvas. --red-ui-node-label-color is for text
+     ON a node and stays dark on dark themes (dark-modern, Node-RED's own dark),
+     which is what made the badge unreadable there. The fallback is a mid grey
+     that reads on a white and on a black canvas alike. */
   .fromcubes-db-conn-badge div {
     font-size: 10px;
     line-height: 16px;
@@ -11,8 +15,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--red-ui-node-label-color, #666);
-    opacity: 0.75;
+    color: var(--red-ui-secondary-text-color, #888);
   }
 </style>
 
