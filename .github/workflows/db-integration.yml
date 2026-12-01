@@ -59,6 +59,7 @@ jobs:
           - suite: mysql
           - suite: mariadb
           - suite: tidb
+          - suite: vitess
           - suite: mssql
           - suite: oracle
           - suite: firebird

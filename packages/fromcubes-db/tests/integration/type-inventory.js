@@ -47,6 +47,10 @@ export const INVENTORY_SQL = {
   mariadb: `SELECT t.name AS name FROM mysql.help_topic t
     JOIN mysql.help_category c ON c.help_category_id = t.help_category_id
     WHERE c.name = 'Data Types'`,
+  // vtgate passes it through to the MySQL behind it (measured).
+  vitess: `SELECT t.name AS name FROM mysql.help_topic t
+    JOIN mysql.help_category c ON c.help_category_id = t.help_category_id
+    WHERE c.name = 'Data Types'`,
   mssql: "SELECT name FROM sys.types WHERE is_user_defined = 0",
   // Built-in types have no owner; DBA view, so a DBA login.
   oracle: "SELECT type_name AS name FROM dba_types WHERE owner IS NULL",
@@ -72,6 +76,8 @@ export const STORED_TYPE_SQL = {
   timescaledb: `SELECT format_type(a.atttypid, NULL) AS name FROM pg_attribute a
     JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = :t AND a.attname = 'c'`,
   tidb: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
+  vitess: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
   mssql: `SELECT t.name AS name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
     WHERE c.object_id = OBJECT_ID(:t) AND c.name = 'c'`,
@@ -117,7 +123,7 @@ const FB_INTERNAL = {
 /** A listed name as the catalogue would spell it; null for a HELP topic that is not a type. */
 export function normalizeListed(product, raw) {
   let name = String(raw).trim().toLowerCase().replace(/\s+/g, " ");
-  if (product === "mysql" || product === "mariadb" || product === "tidb") {
+  if (["mysql", "mariadb", "tidb", "vitess"].includes(product)) {
     name = name.replace(/ data type$/, "");
     // Topics about types rather than types: "Numeric Data Types", "DEC, NUMERIC, FIXED".
     if (/[,]|data types|overview|faq|accuracy|storage requirements/.test(name)) return null;
@@ -208,6 +214,9 @@ export const LEFT_OUT = {
     unknown: "the type of an untyped literal, not a column type",
   },
   mysql: {
+    auto_increment: "a column attribute, not a type",
+  },
+  vitess: {
     auto_increment: "a column attribute, not a type",
   },
   mariadb: {

@@ -1,0 +1,281 @@
+[
+  {
+    "id": "fcdb-qs-vitess",
+    "type": "tab",
+    "label": "Vitess quick start",
+    "disabled": false,
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on Vitess.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --platform linux/amd64 --name fromcubes-vitess -p 3306:33577 -e PORT=33574 -e KEYSPACES=test -e NUM_SHARDS=1 -e MYSQL_BIND_HOST=0.0.0.0 vitess/vttestserver:v24.0.5-mysql84\n\nOpen the **Vitess quick start** connection and enter user `root`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n`vttestserver` runs a whole Vitess cluster in one container, for development (amd64 only). Its MySQL port is `PORT` + 3.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
+  },
+  {
+    "id": "fcdb-qs-vitess-note",
+    "type": "comment",
+    "z": "fcdb-qs-vitess",
+    "name": "Vitess: create → insert → select → clear (see the tab's info)",
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on Vitess.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --platform linux/amd64 --name fromcubes-vitess -p 3306:33577 -e PORT=33574 -e KEYSPACES=test -e NUM_SHARDS=1 -e MYSQL_BIND_HOST=0.0.0.0 vitess/vttestserver:v24.0.5-mysql84\n\nOpen the **Vitess quick start** connection and enter user `root`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n`vttestserver` runs a whole Vitess cluster in one container, for development (amd64 only). Its MySQL port is `PORT` + 3.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
+    "x": 260,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-vitess-on-deploy",
+    "type": "inject",
+    "z": "fcdb-qs-vitess",
+    "name": "on deploy",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-vitess-create"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-vitess",
+    "name": "create table",
+    "connection": "fcdb-qs-vitess-conn",
+    "sql": "CREATE TABLE IF NOT EXISTS fromcubes_demo (\n  id         BIGINT AUTO_INCREMENT PRIMARY KEY,\n  note       VARCHAR(200) NOT NULL,\n  reading    DOUBLE,\n  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)\n)",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-vitess-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-go",
+    "type": "inject",
+    "z": "fcdb-qs-vitess",
+    "name": "insert a row",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "{\"note\":\"hello\",\"reading\":21.5}",
+    "payloadType": "json",
+    "x": 150,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-vitess-insert"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-insert",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-vitess",
+    "name": "insert",
+    "connection": "fcdb-qs-vitess-conn",
+    "sql": "INSERT INTO fromcubes_demo (note, reading)\nVALUES (:note, :reading)",
+    "params": [
+      {
+        "name": "note",
+        "type": "msg",
+        "value": "payload.note",
+        "as": "varchar",
+        "asArgs": "200"
+      },
+      {
+        "name": "reading",
+        "type": "msg",
+        "value": "payload.reading",
+        "as": "double"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-vitess-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-read",
+    "type": "inject",
+    "z": "fcdb-qs-vitess",
+    "name": "read",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 220,
+    "wires": [
+      [
+        "fcdb-qs-vitess-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-select",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-vitess",
+    "name": "latest 10",
+    "connection": "fcdb-qs-vitess-conn",
+    "sql": "SELECT id, note, reading, created_at\nFROM fromcubes_demo\nORDER BY id DESC\nLIMIT 10",
+    "params": [],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 540,
+    "y": 190,
+    "wires": [
+      [
+        "fcdb-qs-vitess-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-wipe",
+    "type": "inject",
+    "z": "fcdb-qs-vitess",
+    "name": "clear",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-vitess-clear"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-clear",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-vitess",
+    "name": "clear table",
+    "connection": "fcdb-qs-vitess-conn",
+    "sql": "DELETE FROM fromcubes_demo",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-vitess-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-debug",
+    "type": "debug",
+    "z": "fcdb-qs-vitess",
+    "name": "Vitess",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 760,
+    "y": 190,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-vitess-catch",
+    "type": "catch",
+    "z": "fcdb-qs-vitess",
+    "name": "database errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 140,
+    "y": 340,
+    "wires": [
+      [
+        "fcdb-qs-vitess-error"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-vitess-error",
+    "type": "debug",
+    "z": "fcdb-qs-vitess",
+    "name": "error",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 340,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-vitess-conn",
+    "type": "fromcubes-db-connection",
+    "name": "Vitess quick start",
+    "dialect": "vitess",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "host": "localhost",
+    "port": 3306,
+    "database": "test",
+    "mySsl": false,
+    "mySslVerify": true,
+    "myCharset": "",
+    "myTimezone": ""
+  }
+]

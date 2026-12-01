@@ -12,6 +12,7 @@ const DECLARATION_OF = {
   mysql: { enum: true, set: true },
   mariadb: { enum: true, set: true },
   tidb: { enum: true, set: true },
+  vitess: { enum: true, set: true },
   // ENUM needs its values to be a column at all.
   clickhouse: { Enum: true },
 };
@@ -27,6 +28,7 @@ const VERSION_SQL = {
   mariadb: "SELECT VERSION() AS v",
   // "8.0.11-TiDB-v8.5.8" and "PostgreSQL 15.12-YB-2026.1.3.1-b0": the product's own number follows its tag.
   tidb: "SELECT VERSION() AS v",
+  vitess: "SELECT VERSION() AS v",
   yugabytedb: "SELECT version() AS v",
   // The PostgreSQL version: the catalogue it runs is PostgreSQL's.
   timescaledb: "SHOW server_version",
@@ -510,6 +512,7 @@ export function runContract(spec) {
         mysql: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         mariadb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         tidb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+        vitess: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         firebird: { decfloat: "decfloat(34)" },
         clickhouse: {
           Decimal32: "Decimal32(2)",
@@ -638,6 +641,7 @@ export function runContract(spec) {
         mysql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         mariadb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         tidb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
+        vitess: { big: "bigint", decimal: "decimal(38,10)", vector: null, binary: "varbinary(10)" },
         yugabytedb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
         timescaledb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
         mssql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
@@ -724,6 +728,7 @@ export function runContract(spec) {
         mysql: "CAST(c AS CHAR)",
         mariadb: "CAST(c AS CHAR)",
         tidb: "CAST(c AS CHAR)",
+        vitess: "CAST(c AS CHAR)",
         yugabytedb: "c::text",
         timescaledb: "c::text",
         mssql: "CAST(c AS varchar(50))",

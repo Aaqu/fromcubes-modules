@@ -139,6 +139,22 @@ export const QUICK_START = [
     types: MY,
   },
   {
+    product: "vitess",
+    // The keyspace vttestserver creates.
+    database: "test",
+    user: "root",
+    password: "",
+    // MySQL and MariaDB have 3306 and 3307 in the combined flow.
+    port: 3308,
+    remark:
+      "`vttestserver` runs a whole Vitess cluster in one container, for development (amd64 only). Its MySQL port is `PORT` + 3.",
+    run: (image, port) =>
+      `docker run -d --platform linux/amd64 --name fromcubes-vitess -p ${port}:33577 -e PORT=33574 -e KEYSPACES=test -e NUM_SHARDS=1 -e MYSQL_BIND_HOST=0.0.0.0 ${image}`,
+    create: MY_CREATE,
+    select: LIMIT,
+    types: MY,
+  },
+  {
     product: "mssql",
     database: "master",
     user: "sa",

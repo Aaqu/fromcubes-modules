@@ -790,6 +790,10 @@ for (const spatial of [
 ])
   delete TYPES.tidb[spatial];
 
+// Vitess routes MySQL's protocol to MySQL servers behind it: MySQL's own
+// catalogue, on the MySQL version the tablets run (8.0 or 8.4).
+TYPES.vitess = { ...TYPES.mysql };
+
 // YugabyteDB's YSQL is PostgreSQL's query layer; the same, minus what it lacks.
 TYPES.yugabytedb = {
   ...TYPES.postgres,

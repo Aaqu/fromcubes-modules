@@ -14,7 +14,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | Product | Where the server lists its types |
 | --- | --- |
 | PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB | `pg_type` in `pg_catalog` (base, range, multirange) |
-| MySQL, MariaDB | the HELP tables, category "Data Types" (root) |
+| MySQL, MariaDB, Vitess | the HELP tables, category "Data Types" (root; on Vitess those of the MySQL behind vtgate) |
 | SQL Server | `sys.types`, built-in |
 | Oracle | `dba_types` without an owner (DBA) |
 | TiDB | none — no HELP tables (`mysql.help_category` does not exist); its reference is the list |
@@ -51,6 +51,7 @@ LTS line.
 | MySQL | `mysql:26.10` | 26.10 innovation (9.7 is the LTS) |
 | MariaDB | `mariadb:13.1` | 13.1 stable (12.3 is the LTS) |
 | TiDB | `pingcap/tidb:v8.5.8` | 8.5 LTS (9.0 is beta) |
+| Vitess | `vitess/vttestserver:v24.0.5-mysql84` | 24.0 on MySQL 8.4, checked 2026-12-01 (amd64 only) |
 | SQL Server | `mcr.microsoft.com/mssql/server:2025-latest` | 2025 |
 | Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
 | Firebird | `firebirdsql/firebird:5.0.3` | 5.0 (4.0 still maintained) |
@@ -258,6 +259,19 @@ float32, n ≤ 16 383) takes `[1,2.5]` text, not the float32 bytes MySQL takes
 ("Invalid vector text"), and a vector column is reported to the driver as
 LONGTEXT, so it reads back as that text. Like MySQL it stores years 0 … 999
 its reference does not promise.
+
+## Vitess
+
+Sources: [MySQL compatibility](https://vitess.io/docs/reference/compatibility/mysql-compatibility/).
+
+Vitess routes statements to MySQL servers (its tablets) and stores nothing
+itself, so the column types are those of the MySQL behind it — 8.0 or 8.4 — and
+the catalogue is MySQL's. Its HELP tables answer through vtgate and list
+exactly MySQL's (measured). The version the contract reads is MySQL's
+(`8.4.6-Vitess`), so `VECTOR` (MySQL 9.0) is skipped. One measured difference
+that is not a type: `CALL` cannot be prepared ("unrecognized prepare
+statement"), so no stored procedure runs through this node — result sets and
+output parameters are refused for Vitess.
 
 ## YugabyteDB
 

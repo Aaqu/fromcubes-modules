@@ -66,6 +66,12 @@ const CAPABILITIES = {
     resultSets: "TiDB has no stored procedures, so a statement returns one result set at most",
     outputs: "TiDB has no stored procedures, so nothing returns output parameters",
   },
+  vitess: {
+    resultSets:
+      "Vitess cannot run CALL as a prepared statement, which is how this node binds every value — so no procedure hands back its result sets",
+    outputs:
+      "Vitess cannot run CALL as a prepared statement, which is how this node binds every value — so no procedure hands back output parameters",
+  },
 };
 
 /** The capabilities, in the order the products endpoint and the docs list them. */

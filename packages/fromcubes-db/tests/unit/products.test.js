@@ -29,6 +29,7 @@ const SHARED = [
   ["yugabytedb", "postgres"],
   ["timescaledb", "postgres"],
   ["tidb", "mysql"],
+  ["vitess", "mysql"],
 ];
 
 describe("products and engines", () => {
@@ -41,6 +42,7 @@ describe("products and engines", () => {
       "mysql",
       "mariadb",
       "tidb",
+      "vitess",
       "mssql",
       "oracle",
       "sqlite",

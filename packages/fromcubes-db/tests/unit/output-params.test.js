@@ -30,6 +30,7 @@ const UNSUPPORTED = [
   "mysql",
   "mariadb",
   "tidb",
+  "vitess",
   "sqlite",
   "firebird",
   "clickhouse",

@@ -394,6 +394,9 @@ SAMPLES.yugabytedb = {
   numeric: SAMPLES.postgres.numeric.filter((s) => s.value !== "NaN"),
 };
 
+// Vitess: MySQL's list, stored by MySQL behind it.
+SAMPLES.vitess = SAMPLES.mysql;
+
 // TimescaleDB: PostgreSQL's list, on PostgreSQL itself.
 SAMPLES.timescaledb = SAMPLES.postgres;
 
