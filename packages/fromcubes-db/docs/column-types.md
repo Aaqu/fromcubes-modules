@@ -13,7 +13,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 
 | Product | Where the server lists its types |
 | --- | --- |
-| PostgreSQL, CockroachDB, YugabyteDB | `pg_type` in `pg_catalog` (base, range, multirange) |
+| PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB | `pg_type` in `pg_catalog` (base, range, multirange) |
 | MySQL, MariaDB | the HELP tables, category "Data Types" (root) |
 | SQL Server | `sys.types`, built-in |
 | Oracle | `dba_types` without an owner (DBA) |
@@ -47,6 +47,7 @@ LTS line.
 | PostgreSQL | `postgres:19.0-alpine` | 19, released 2026-11-19 |
 | CockroachDB | `cockroachdb/cockroach:v26.4.1` | 26.4 |
 | YugabyteDB | `yugabytedb/yugabyte:2026.1.3.1-b6` | 2026.1 STS (2025.2 is the LTS); YSQL on PostgreSQL 15 |
+| TimescaleDB | `timescale/timescaledb:2.32.2-pg18` | 2.32 on PostgreSQL 18, checked 2026-12-01 |
 | MySQL | `mysql:26.10` | 26.10 innovation (9.7 is the LTS) |
 | MariaDB | `mariadb:13.1` | 13.1 stable (12.3 is the LTS) |
 | TiDB | `pingcap/tidb:v8.5.8` | 8.5 LTS (9.0 is beta) |
@@ -268,6 +269,20 @@ PostgreSQL's does not. One measured difference: `numeric` refuses `NaN` and
 `±Infinity` ("DECIMAL does not support NaN yet"), so the catalogue refuses them
 before the server does. `xml` values need 2026.1: 2025.2 creates the column but
 refuses any value ("unsupported XML feature" — built without libxml).
+
+## TimescaleDB
+
+Sources: [TimescaleDB is PostgreSQL](https://docs.timescale.com/use-timescale/latest/schema-management/),
+[hypertables](https://docs.timescale.com/use-timescale/latest/hypertables/).
+
+TimescaleDB is an extension loaded into PostgreSQL, not a server of its own: the
+column types are PostgreSQL's, so the catalogue is the PostgreSQL table above,
+checked against the PostgreSQL version its image ships (18 in 2.32). The
+extension adds functions (`time_bucket`, `create_hypertable`) and keeps its own
+types in `_timescaledb_*` schemas — internal, never a column a flow declares —
+so `pg_catalog` lists exactly PostgreSQL's (measured). A hypertable is an
+ordinary table to a statement; its one rule a flow meets is that a unique key
+must include the time column.
 
 ## Firebird
 

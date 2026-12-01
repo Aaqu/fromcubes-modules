@@ -26,6 +26,7 @@ const UNSUPPORTED = [
   "postgres",
   "cockroachdb",
   "yugabytedb",
+  "timescaledb",
   "mysql",
   "mariadb",
   "tidb",

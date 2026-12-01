@@ -28,6 +28,8 @@ const VERSION_SQL = {
   // "8.0.11-TiDB-v8.5.8" and "PostgreSQL 15.12-YB-2026.1.3.1-b0": the product's own number follows its tag.
   tidb: "SELECT VERSION() AS v",
   yugabytedb: "SELECT version() AS v",
+  // The PostgreSQL version: the catalogue it runs is PostgreSQL's.
+  timescaledb: "SHOW server_version",
   mssql: "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar(32)) AS v",
   oracle: "SELECT version_full AS v FROM product_component_version",
   firebird: "SELECT rdb$get_context('SYSTEM', 'ENGINE_VERSION') AS v FROM rdb$database",
@@ -637,6 +639,7 @@ export function runContract(spec) {
         mariadb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         tidb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         yugabytedb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
+        timescaledb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
         mssql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         oracle: {
           big: "number(19)",
@@ -722,6 +725,7 @@ export function runContract(spec) {
         mariadb: "CAST(c AS CHAR)",
         tidb: "CAST(c AS CHAR)",
         yugabytedb: "c::text",
+        timescaledb: "c::text",
         mssql: "CAST(c AS varchar(50))",
         oracle: "TO_CHAR(c)",
         sqlite: "CAST(c AS TEXT)",

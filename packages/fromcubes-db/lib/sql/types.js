@@ -801,6 +801,11 @@ TYPES.yugabytedb = {
   xml: { ...TYPES.postgres.xml, since: "2026.1" },
 };
 
+// TimescaleDB is PostgreSQL with an extension loaded: every PostgreSQL type,
+// nothing added as a column type (a hypertable is an ordinary table to a
+// statement). The contract runs the PostgreSQL list on its image.
+TYPES.timescaledb = { ...TYPES.postgres };
+
 // Firebird 5.0 Language Reference, chapter 3 "Data Types and Subtypes" (see
 // docs/column-types.md). Firebird 4.0 is the floor: INT128, DECFLOAT, the
 // time-zone types, BINARY/VARBINARY and 38-digit NUMERIC all arrived in 4.0.

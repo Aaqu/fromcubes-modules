@@ -90,6 +90,21 @@ export const QUICK_START = [
     types: PG,
   },
   {
+    product: "timescaledb",
+    database: "test",
+    user: "test",
+    password: "test",
+    // PostgreSQL has 5432 in the combined flow.
+    port: 5434,
+    remark:
+      "TimescaleDB is PostgreSQL: the same statements run. To make the table a hypertable, its primary key has to include the time column — e.g. `PRIMARY KEY (id, created_at)`, then `SELECT create_hypertable('fromcubes_demo', by_range('created_at'))`.",
+    run: (image, port) =>
+      `docker run -d --name fromcubes-timescaledb -p ${port}:5432 -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test ${image}`,
+    create: PG_CREATE,
+    select: LIMIT,
+    types: PG,
+  },
+  {
     product: "mysql",
     database: "test",
     user: "test",

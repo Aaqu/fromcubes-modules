@@ -14,6 +14,8 @@
  *   26ai Free (gvenzl/oracle-free 23.26.4 — Oracle kept 23 in the version)
  *   TiDB 8.5.8 (LTS; 9.0 is still beta) · YugabyteDB 2026.1.3.1 (STS; 2025.2 is LTS)
  *   Firebird 5.0.3 (4.0 still maintained) · ClickHouse 26.11 (26.8, 26.3, 25.8 LTS)
+ * Checked 2026-12-01:
+ *   TimescaleDB 2.32.2 on PostgreSQL 18 (the newest PostgreSQL it is built for)
  */
 import { createRequire } from "node:module";
 

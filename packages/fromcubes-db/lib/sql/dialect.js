@@ -31,6 +31,7 @@ const PRODUCTS = {
   postgres: { engine: "postgres", label: "PostgreSQL", defaultPort: 5432 },
   cockroachdb: { engine: "postgres", label: "CockroachDB", defaultPort: 26257 },
   yugabytedb: { engine: "postgres", label: "YugabyteDB", defaultPort: 5433 },
+  timescaledb: { engine: "postgres", label: "TimescaleDB", defaultPort: 5432 },
   mysql: { engine: "mysql", label: "MySQL", defaultPort: 3306 },
   mariadb: { engine: "mysql", label: "MariaDB", defaultPort: 3306 },
   tidb: { engine: "mysql", label: "TiDB", defaultPort: 4000 },

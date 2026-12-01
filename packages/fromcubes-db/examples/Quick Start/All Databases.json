@@ -4,14 +4,14 @@
     "type": "tab",
     "label": "All databases quick start",
     "disabled": false,
-    "info": "**What:** every database at once — the rows of the single Quick Start flows on one tab. On deploy each creates `fromcubes_demo`; the buttons on the left insert, read and clear on all of them.\n\n**How:** start the servers (MariaDB on 3307, beside MySQL's 3306):\n\n    docker run -d --name fromcubes-postgres -p 5432:5432 -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:19.0-alpine\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure --accept-sql-without-tls\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.1-b6 bin/yugabyted start --background=false\n    docker run -d --name fromcubes-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test -e MYSQL_USER=test -e MYSQL_PASSWORD=test mysql:26.10\n    docker run -d --name fromcubes-mariadb -p 3307:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=test -e MARIADB_USER=test -e MARIADB_PASSWORD=test mariadb:13.1\n    docker run -d --name fromcubes-tidb -p 4000:4000 pingcap/tidb:v8.5.8\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n    docker run -d --name fromcubes-oracle -p 1521:1521 -e ORACLE_PASSWORD=test -e APP_USER=test -e APP_USER_PASSWORD=test gvenzl/oracle-free:23.26.4-slim-faststart\n    docker run -d --name fromcubes-firebird -p 3050:3050 -e FIREBIRD_ROOT_PASSWORD=root -e FIREBIRD_USER=test -e FIREBIRD_PASSWORD=test -e FIREBIRD_DATABASE=test.fdb -e FIREBIRD_DATABASE_DEFAULT_CHARSET=UTF8 firebirdsql/firebird:5.0.3\n    docker run -d --name fromcubes-clickhouse -p 8123:8123 -e CLICKHOUSE_USER=test -e CLICKHOUSE_PASSWORD=test -e CLICKHOUSE_DB=test -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.11\n\nEnter each connection's user and password (an example cannot carry credentials):\n\n- PostgreSQL: `test` / `test`\n- CockroachDB: `root` / no password\n- YugabyteDB: `yugabyte` / `yugabyte`\n- MySQL: `test` / `test`\n- MariaDB: `test` / `test`\n- TiDB: `root` / no password\n- SQL Server: `sa` / `Str0ng!Passw0rd`\n- Oracle: `test` / `test`\n- Firebird: `test` / `test`\n- ClickHouse: `test` / `test`\n\n**Trust server certificate** is on for SQL Server's self-signed container certificate — turn it off for a real server. A database that is not running only fails its own row.\n\n**Expected:** each database's result in the Debug sidebar and the Node-RED log under its name; errors under **error**, with the node that raised them."
+    "info": "**What:** every database at once — the rows of the single Quick Start flows on one tab. On deploy each creates `fromcubes_demo`; the buttons on the left insert, read and clear on all of them.\n\n**How:** start the servers (MariaDB on 3307, beside MySQL's 3306):\n\n    docker run -d --name fromcubes-postgres -p 5432:5432 -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:19.0-alpine\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure --accept-sql-without-tls\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.1-b6 bin/yugabyted start --background=false\n    docker run -d --name fromcubes-timescaledb -p 5434:5432 -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test timescale/timescaledb:2.32.2-pg18\n    docker run -d --name fromcubes-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test -e MYSQL_USER=test -e MYSQL_PASSWORD=test mysql:26.10\n    docker run -d --name fromcubes-mariadb -p 3307:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=test -e MARIADB_USER=test -e MARIADB_PASSWORD=test mariadb:13.1\n    docker run -d --name fromcubes-tidb -p 4000:4000 pingcap/tidb:v8.5.8\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n    docker run -d --name fromcubes-oracle -p 1521:1521 -e ORACLE_PASSWORD=test -e APP_USER=test -e APP_USER_PASSWORD=test gvenzl/oracle-free:23.26.4-slim-faststart\n    docker run -d --name fromcubes-firebird -p 3050:3050 -e FIREBIRD_ROOT_PASSWORD=root -e FIREBIRD_USER=test -e FIREBIRD_PASSWORD=test -e FIREBIRD_DATABASE=test.fdb -e FIREBIRD_DATABASE_DEFAULT_CHARSET=UTF8 firebirdsql/firebird:5.0.3\n    docker run -d --name fromcubes-clickhouse -p 8123:8123 -e CLICKHOUSE_USER=test -e CLICKHOUSE_PASSWORD=test -e CLICKHOUSE_DB=test -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.11\n\nEnter each connection's user and password (an example cannot carry credentials):\n\n- PostgreSQL: `test` / `test`\n- CockroachDB: `root` / no password\n- YugabyteDB: `yugabyte` / `yugabyte`\n- TimescaleDB: `test` / `test`\n- MySQL: `test` / `test`\n- MariaDB: `test` / `test`\n- TiDB: `root` / no password\n- SQL Server: `sa` / `Str0ng!Passw0rd`\n- Oracle: `test` / `test`\n- Firebird: `test` / `test`\n- ClickHouse: `test` / `test`\n\n**Trust server certificate** is on for SQL Server's self-signed container certificate — turn it off for a real server. A database that is not running only fails its own row.\n\n**Expected:** each database's result in the Debug sidebar and the Node-RED log under its name; errors under **error**, with the node that raised them."
   },
   {
     "id": "fcdb-qs-all-note",
     "type": "comment",
     "z": "fcdb-qs-all",
     "name": "every database: create → insert → select → clear (see the tab's info)",
-    "info": "**What:** every database at once — the rows of the single Quick Start flows on one tab. On deploy each creates `fromcubes_demo`; the buttons on the left insert, read and clear on all of them.\n\n**How:** start the servers (MariaDB on 3307, beside MySQL's 3306):\n\n    docker run -d --name fromcubes-postgres -p 5432:5432 -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:19.0-alpine\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure --accept-sql-without-tls\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.1-b6 bin/yugabyted start --background=false\n    docker run -d --name fromcubes-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test -e MYSQL_USER=test -e MYSQL_PASSWORD=test mysql:26.10\n    docker run -d --name fromcubes-mariadb -p 3307:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=test -e MARIADB_USER=test -e MARIADB_PASSWORD=test mariadb:13.1\n    docker run -d --name fromcubes-tidb -p 4000:4000 pingcap/tidb:v8.5.8\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n    docker run -d --name fromcubes-oracle -p 1521:1521 -e ORACLE_PASSWORD=test -e APP_USER=test -e APP_USER_PASSWORD=test gvenzl/oracle-free:23.26.4-slim-faststart\n    docker run -d --name fromcubes-firebird -p 3050:3050 -e FIREBIRD_ROOT_PASSWORD=root -e FIREBIRD_USER=test -e FIREBIRD_PASSWORD=test -e FIREBIRD_DATABASE=test.fdb -e FIREBIRD_DATABASE_DEFAULT_CHARSET=UTF8 firebirdsql/firebird:5.0.3\n    docker run -d --name fromcubes-clickhouse -p 8123:8123 -e CLICKHOUSE_USER=test -e CLICKHOUSE_PASSWORD=test -e CLICKHOUSE_DB=test -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.11\n\nEnter each connection's user and password (an example cannot carry credentials):\n\n- PostgreSQL: `test` / `test`\n- CockroachDB: `root` / no password\n- YugabyteDB: `yugabyte` / `yugabyte`\n- MySQL: `test` / `test`\n- MariaDB: `test` / `test`\n- TiDB: `root` / no password\n- SQL Server: `sa` / `Str0ng!Passw0rd`\n- Oracle: `test` / `test`\n- Firebird: `test` / `test`\n- ClickHouse: `test` / `test`\n\n**Trust server certificate** is on for SQL Server's self-signed container certificate — turn it off for a real server. A database that is not running only fails its own row.\n\n**Expected:** each database's result in the Debug sidebar and the Node-RED log under its name; errors under **error**, with the node that raised them.",
+    "info": "**What:** every database at once — the rows of the single Quick Start flows on one tab. On deploy each creates `fromcubes_demo`; the buttons on the left insert, read and clear on all of them.\n\n**How:** start the servers (MariaDB on 3307, beside MySQL's 3306):\n\n    docker run -d --name fromcubes-postgres -p 5432:5432 -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test postgres:19.0-alpine\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure --accept-sql-without-tls\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.1-b6 bin/yugabyted start --background=false\n    docker run -d --name fromcubes-timescaledb -p 5434:5432 -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=test timescale/timescaledb:2.32.2-pg18\n    docker run -d --name fromcubes-mysql -p 3306:3306 -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test -e MYSQL_USER=test -e MYSQL_PASSWORD=test mysql:26.10\n    docker run -d --name fromcubes-mariadb -p 3307:3306 -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=test -e MARIADB_USER=test -e MARIADB_PASSWORD=test mariadb:13.1\n    docker run -d --name fromcubes-tidb -p 4000:4000 pingcap/tidb:v8.5.8\n    docker run -d --platform linux/amd64 --name fromcubes-mssql -p 1433:1433 -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Str0ng!Passw0rd' mcr.microsoft.com/mssql/server:2025-latest\n    docker run -d --name fromcubes-oracle -p 1521:1521 -e ORACLE_PASSWORD=test -e APP_USER=test -e APP_USER_PASSWORD=test gvenzl/oracle-free:23.26.4-slim-faststart\n    docker run -d --name fromcubes-firebird -p 3050:3050 -e FIREBIRD_ROOT_PASSWORD=root -e FIREBIRD_USER=test -e FIREBIRD_PASSWORD=test -e FIREBIRD_DATABASE=test.fdb -e FIREBIRD_DATABASE_DEFAULT_CHARSET=UTF8 firebirdsql/firebird:5.0.3\n    docker run -d --name fromcubes-clickhouse -p 8123:8123 -e CLICKHOUSE_USER=test -e CLICKHOUSE_PASSWORD=test -e CLICKHOUSE_DB=test -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:26.11\n\nEnter each connection's user and password (an example cannot carry credentials):\n\n- PostgreSQL: `test` / `test`\n- CockroachDB: `root` / no password\n- YugabyteDB: `yugabyte` / `yugabyte`\n- TimescaleDB: `test` / `test`\n- MySQL: `test` / `test`\n- MariaDB: `test` / `test`\n- TiDB: `root` / no password\n- SQL Server: `sa` / `Str0ng!Passw0rd`\n- Oracle: `test` / `test`\n- Firebird: `test` / `test`\n- ClickHouse: `test` / `test`\n\n**Trust server certificate** is on for SQL Server's self-signed container certificate — turn it off for a real server. A database that is not running only fails its own row.\n\n**Expected:** each database's result in the Debug sidebar and the Node-RED log under its name; errors under **error**, with the node that raised them.",
     "x": 300,
     "y": 40,
     "wires": []
@@ -40,6 +40,7 @@
         "fcdb-qs-all-postgres-create",
         "fcdb-qs-all-cockroachdb-create",
         "fcdb-qs-all-yugabytedb-create",
+        "fcdb-qs-all-timescaledb-create",
         "fcdb-qs-all-mysql-create",
         "fcdb-qs-all-mariadb-create",
         "fcdb-qs-all-tidb-create",
@@ -75,6 +76,7 @@
         "fcdb-qs-all-postgres-insert",
         "fcdb-qs-all-cockroachdb-insert",
         "fcdb-qs-all-yugabytedb-insert",
+        "fcdb-qs-all-timescaledb-insert",
         "fcdb-qs-all-mysql-insert",
         "fcdb-qs-all-mariadb-insert",
         "fcdb-qs-all-tidb-insert",
@@ -110,6 +112,7 @@
         "fcdb-qs-all-postgres-select",
         "fcdb-qs-all-cockroachdb-select",
         "fcdb-qs-all-yugabytedb-select",
+        "fcdb-qs-all-timescaledb-select",
         "fcdb-qs-all-mysql-select",
         "fcdb-qs-all-mariadb-select",
         "fcdb-qs-all-tidb-select",
@@ -145,6 +148,7 @@
         "fcdb-qs-all-postgres-clear",
         "fcdb-qs-all-cockroachdb-clear",
         "fcdb-qs-all-yugabytedb-clear",
+        "fcdb-qs-all-timescaledb-clear",
         "fcdb-qs-all-mysql-clear",
         "fcdb-qs-all-mariadb-clear",
         "fcdb-qs-all-tidb-clear",
@@ -606,13 +610,152 @@
     "appName": ""
   },
   {
+    "id": "fcdb-qs-all-timescaledb-label",
+    "type": "comment",
+    "z": "fcdb-qs-all",
+    "name": "TimescaleDB",
+    "info": "",
+    "x": 110,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-all-timescaledb-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "create table",
+    "connection": "fcdb-qs-all-timescaledb-conn",
+    "sql": "CREATE TABLE IF NOT EXISTS fromcubes_demo (\n  id         BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n  note       TEXT NOT NULL,\n  reading    DOUBLE PRECISION,\n  created_at TIMESTAMPTZ NOT NULL DEFAULT now()\n)",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 290,
+    "y": 380,
+    "wires": [
+      [
+        "fcdb-qs-all-timescaledb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-timescaledb-insert",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "insert",
+    "connection": "fcdb-qs-all-timescaledb-conn",
+    "sql": "INSERT INTO fromcubes_demo (note, reading)\nVALUES (:note, :reading)",
+    "params": [
+      {
+        "name": "note",
+        "type": "msg",
+        "value": "payload.note",
+        "as": "text"
+      },
+      {
+        "name": "reading",
+        "type": "msg",
+        "value": "payload.reading",
+        "as": "double precision"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 450,
+    "y": 380,
+    "wires": [
+      [
+        "fcdb-qs-all-timescaledb-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-timescaledb-select",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "latest 10",
+    "connection": "fcdb-qs-all-timescaledb-conn",
+    "sql": "SELECT id, note, reading, created_at\nFROM fromcubes_demo\nORDER BY id DESC\nLIMIT 10",
+    "params": [],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 610,
+    "y": 380,
+    "wires": [
+      [
+        "fcdb-qs-all-timescaledb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-timescaledb-clear",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "clear table",
+    "connection": "fcdb-qs-all-timescaledb-conn",
+    "sql": "DELETE FROM fromcubes_demo",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 770,
+    "y": 380,
+    "wires": [
+      [
+        "fcdb-qs-all-timescaledb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-timescaledb-debug",
+    "type": "debug",
+    "z": "fcdb-qs-all",
+    "name": "TimescaleDB",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 960,
+    "y": 380,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-all-timescaledb-conn",
+    "type": "fromcubes-db-connection",
+    "name": "TimescaleDB quick start",
+    "dialect": "timescaledb",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "host": "localhost",
+    "port": 5434,
+    "database": "test",
+    "pgSsl": "disable",
+    "pgCa": "",
+    "pgSchema": "",
+    "appName": ""
+  },
+  {
     "id": "fcdb-qs-all-mysql-label",
     "type": "comment",
     "z": "fcdb-qs-all",
     "name": "MySQL",
     "info": "",
     "x": 110,
-    "y": 380,
+    "y": 440,
     "wires": []
   },
   {
@@ -627,7 +770,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 380,
+    "y": 440,
     "wires": [
       [
         "fcdb-qs-all-mysql-debug"
@@ -660,7 +803,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 380,
+    "y": 440,
     "wires": [
       [
         "fcdb-qs-all-mysql-select"
@@ -679,7 +822,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 380,
+    "y": 440,
     "wires": [
       [
         "fcdb-qs-all-mysql-debug"
@@ -698,7 +841,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 380,
+    "y": 440,
     "wires": [
       [
         "fcdb-qs-all-mysql-debug"
@@ -719,7 +862,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 380,
+    "y": 440,
     "wires": []
   },
   {
@@ -752,7 +895,7 @@
     "name": "MariaDB",
     "info": "",
     "x": 110,
-    "y": 440,
+    "y": 500,
     "wires": []
   },
   {
@@ -767,7 +910,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 440,
+    "y": 500,
     "wires": [
       [
         "fcdb-qs-all-mariadb-debug"
@@ -800,7 +943,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 440,
+    "y": 500,
     "wires": [
       [
         "fcdb-qs-all-mariadb-select"
@@ -819,7 +962,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 440,
+    "y": 500,
     "wires": [
       [
         "fcdb-qs-all-mariadb-debug"
@@ -838,7 +981,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 440,
+    "y": 500,
     "wires": [
       [
         "fcdb-qs-all-mariadb-debug"
@@ -859,7 +1002,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 440,
+    "y": 500,
     "wires": []
   },
   {
@@ -892,7 +1035,7 @@
     "name": "TiDB",
     "info": "",
     "x": 110,
-    "y": 500,
+    "y": 560,
     "wires": []
   },
   {
@@ -907,7 +1050,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 500,
+    "y": 560,
     "wires": [
       [
         "fcdb-qs-all-tidb-debug"
@@ -940,7 +1083,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 500,
+    "y": 560,
     "wires": [
       [
         "fcdb-qs-all-tidb-select"
@@ -959,7 +1102,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 500,
+    "y": 560,
     "wires": [
       [
         "fcdb-qs-all-tidb-debug"
@@ -978,7 +1121,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 500,
+    "y": 560,
     "wires": [
       [
         "fcdb-qs-all-tidb-debug"
@@ -999,7 +1142,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 500,
+    "y": 560,
     "wires": []
   },
   {
@@ -1032,7 +1175,7 @@
     "name": "SQL Server",
     "info": "",
     "x": 110,
-    "y": 560,
+    "y": 620,
     "wires": []
   },
   {
@@ -1047,7 +1190,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 560,
+    "y": 620,
     "wires": [
       [
         "fcdb-qs-all-mssql-debug"
@@ -1080,7 +1223,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 560,
+    "y": 620,
     "wires": [
       [
         "fcdb-qs-all-mssql-select"
@@ -1099,7 +1242,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 560,
+    "y": 620,
     "wires": [
       [
         "fcdb-qs-all-mssql-debug"
@@ -1118,7 +1261,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 560,
+    "y": 620,
     "wires": [
       [
         "fcdb-qs-all-mssql-debug"
@@ -1139,7 +1282,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 560,
+    "y": 620,
     "wires": []
   },
   {
@@ -1173,7 +1316,7 @@
     "name": "Oracle",
     "info": "",
     "x": 110,
-    "y": 620,
+    "y": 680,
     "wires": []
   },
   {
@@ -1188,7 +1331,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 620,
+    "y": 680,
     "wires": [
       [
         "fcdb-qs-all-oracle-debug"
@@ -1221,7 +1364,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 620,
+    "y": 680,
     "wires": [
       [
         "fcdb-qs-all-oracle-select"
@@ -1240,7 +1383,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 620,
+    "y": 680,
     "wires": [
       [
         "fcdb-qs-all-oracle-debug"
@@ -1259,7 +1402,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 620,
+    "y": 680,
     "wires": [
       [
         "fcdb-qs-all-oracle-debug"
@@ -1280,7 +1423,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 620,
+    "y": 680,
     "wires": []
   },
   {
@@ -1312,7 +1455,7 @@
     "name": "Firebird",
     "info": "",
     "x": 110,
-    "y": 680,
+    "y": 740,
     "wires": []
   },
   {
@@ -1327,7 +1470,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 680,
+    "y": 740,
     "wires": [
       [
         "fcdb-qs-all-firebird-debug"
@@ -1360,7 +1503,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 680,
+    "y": 740,
     "wires": [
       [
         "fcdb-qs-all-firebird-select"
@@ -1379,7 +1522,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 680,
+    "y": 740,
     "wires": [
       [
         "fcdb-qs-all-firebird-debug"
@@ -1398,7 +1541,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 680,
+    "y": 740,
     "wires": [
       [
         "fcdb-qs-all-firebird-debug"
@@ -1419,7 +1562,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 680,
+    "y": 740,
     "wires": []
   },
   {
@@ -1449,7 +1592,7 @@
     "name": "ClickHouse",
     "info": "",
     "x": 110,
-    "y": 740,
+    "y": 800,
     "wires": []
   },
   {
@@ -1464,7 +1607,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 740,
+    "y": 800,
     "wires": [
       [
         "fcdb-qs-all-clickhouse-debug"
@@ -1497,7 +1640,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 740,
+    "y": 800,
     "wires": [
       [
         "fcdb-qs-all-clickhouse-select"
@@ -1516,7 +1659,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 740,
+    "y": 800,
     "wires": [
       [
         "fcdb-qs-all-clickhouse-debug"
@@ -1535,7 +1678,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 740,
+    "y": 800,
     "wires": [
       [
         "fcdb-qs-all-clickhouse-debug"
@@ -1556,7 +1699,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 740,
+    "y": 800,
     "wires": []
   },
   {
@@ -1586,7 +1729,7 @@
     "name": "SQLite",
     "info": "",
     "x": 110,
-    "y": 800,
+    "y": 860,
     "wires": []
   },
   {
@@ -1601,7 +1744,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 290,
-    "y": 800,
+    "y": 860,
     "wires": [
       [
         "fcdb-qs-all-sqlite-debug"
@@ -1633,7 +1776,7 @@
     "target": "inserted",
     "timeoutMs": "",
     "x": 450,
-    "y": 800,
+    "y": 860,
     "wires": [
       [
         "fcdb-qs-all-sqlite-select"
@@ -1652,7 +1795,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 610,
-    "y": 800,
+    "y": 860,
     "wires": [
       [
         "fcdb-qs-all-sqlite-debug"
@@ -1671,7 +1814,7 @@
     "target": "payload",
     "timeoutMs": "",
     "x": 770,
-    "y": 800,
+    "y": 860,
     "wires": [
       [
         "fcdb-qs-all-sqlite-debug"
@@ -1692,7 +1835,7 @@
     "statusVal": "payload",
     "statusType": "auto",
     "x": 960,
-    "y": 800,
+    "y": 860,
     "wires": []
   },
   {

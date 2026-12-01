@@ -394,6 +394,9 @@ SAMPLES.yugabytedb = {
   numeric: SAMPLES.postgres.numeric.filter((s) => s.value !== "NaN"),
 };
 
+// TimescaleDB: PostgreSQL's list, on PostgreSQL itself.
+SAMPLES.timescaledb = SAMPLES.postgres;
+
 for (const spatial of [
   "geometry",
   "point",

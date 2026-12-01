@@ -23,7 +23,7 @@ const postgres = require("../../lib/adapters/postgres");
 const oracle = require("../../lib/adapters/oracle");
 const { preview, resultSetsOf } = require("../../lib/editor-preview");
 
-const SUPPORTED = ["mssql", "mysql", "mariadb", "oracle", "postgres", "cockroachdb", "yugabytedb"];
+const SUPPORTED = ["mssql", "mysql", "mariadb", "oracle", "postgres", "cockroachdb", "yugabytedb", "timescaledb"];
 const UNSUPPORTED = ["tidb", "sqlite", "firebird", "clickhouse"];
 
 describe("parseSetNames", () => {

@@ -35,6 +35,10 @@ export const INVENTORY_SQL = {
   yugabytedb: `SELECT DISTINCT format_type(t.oid, NULL) AS name
     FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
     WHERE n.nspname = 'pg_catalog' AND t.typtype IN ('b', 'r', 'm') AND t.typcategory <> 'A'`,
+  // The extension's own types live in its _timescaledb_* schemas, not here.
+  timescaledb: `SELECT DISTINCT format_type(t.oid, NULL) AS name
+    FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'pg_catalog' AND t.typtype IN ('b', 'r', 'm') AND t.typcategory <> 'A'`,
   // MySQL and MariaDB keep no type table; their HELP tables hold one topic per
   // type (root only). The topics are prose titles, hence `topic` below.
   mysql: `SELECT t.name AS name FROM mysql.help_topic t
@@ -64,6 +68,8 @@ export const STORED_TYPE_SQL = {
   mariadb: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
   yugabytedb: `SELECT format_type(a.atttypid, NULL) AS name FROM pg_attribute a
+    JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = :t AND a.attname = 'c'`,
+  timescaledb: `SELECT format_type(a.atttypid, NULL) AS name FROM pg_attribute a
     JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = :t AND a.attname = 'c'`,
   tidb: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
@@ -234,6 +240,7 @@ export const LEFT_OUT = {
     unicode: "help topic, not a type",
   },
   yugabytedb: PG_LEFT_OUT,
+  timescaledb: PG_LEFT_OUT,
   mssql: {},
   oracle: {
     // Dictionary spellings of catalogued types, which SQL never accepts as written.
