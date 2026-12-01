@@ -2,6 +2,7 @@
 
 const {
   ConnectionError,
+  ParameterError,
   QueryError,
   TimeoutError,
   UniqueViolationError,
@@ -10,8 +11,8 @@ const {
   CheckViolationError,
 } = require("../errors");
 
-const { Bound, Out } = require("../bound");
-const { utcWallClock, hasOffset } = require("./time");
+const { Bound, Out, InOut } = require("../bound");
+const { instant, utcWallClock, hasOffset } = require("./time");
 const { exactNumber } = require("./read");
 
 const DIALECT = "mssql";
@@ -180,6 +181,82 @@ function mssqlOutputType(sql, out) {
   return type;
 }
 
+// A double holds fifteen significant digits; tedious sends decimal, numeric
+// and money through one (`parseFloat`), so more would arrive changed.
+const DOUBLE_DIGITS = 15;
+const MONEY = new Set(["money", "smallmoney"]);
+
+function significantDigits(text) {
+  const [whole, fraction = ""] = String(text).trim().replace(/^[+-]/, "").split(/e/i)[0].split(".");
+  return (whole + fraction).replace(/^0+/, "").replace(/0+$/, "").length;
+}
+
+/** A Date for tedious, carrying the digits past the millisecond it would otherwise drop. */
+function temporal(date, extra) {
+  const copy = new Date(date.getTime());
+  // tedious adds `nanosecondDelta` seconds on top of the milliseconds.
+  if (extra) copy.nanosecondDelta = Number(`0.000${extra}`);
+  return copy;
+}
+
+/**
+ * The value an INOUT parameter sends, in the form the driver type that also
+ * receives it (mssqlOutputType) accepts. Input alone goes as text where the
+ * server converts better than tedious (dates, exact decimals — mssqlInput);
+ * here the declared type is fixed both ways, so each value is made fit for it:
+ *
+ * - dates: a Date read through its UTC fields (the pool's `useUTC`), with
+ *   `nanosecondDelta` for the digits past the millisecond, and for
+ *   datetimeoffset the offset it was written with (tedious takes it from
+ *   `getTimezoneOffset` — the process's zone — unless told otherwise);
+ * - time: the same, on 1970-01-01;
+ * - decimal, numeric, money: tedious makes a double of them, so a value with
+ *   more than fifteen significant digits is refused rather than changed.
+ *
+ * @param {InOut} inout
+ * @param {string} name   the placeholder's name, for the error
+ */
+function mssqlInOutValue(inout, name) {
+  const v = inout.value;
+  if (v === null || v === undefined) return null;
+  const { category } = inout.spec;
+  if (category === "json" || category === "vector") return JSON.stringify(v);
+  if (category === "date") {
+    const { date, extra } = instant(v);
+    const value = temporal(date, extra);
+    if (inout.type === "datetimeoffset") {
+      const m = hasOffset(v) ? /(?:Z|([+-])(\d{2}):?(\d{2})?)\s*$/i.exec(String(v).trim()) : null;
+      const minutes = m && m[1] ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) : 0;
+      Object.defineProperty(value, "getTimezoneOffset", { value: () => (minutes === 0 ? 0 : -minutes) });
+    }
+    return value;
+  }
+  if (inout.type === "time" && typeof v === "string") {
+    const m = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/.exec(v.trim());
+    if (m) {
+      const [, h, mi, sec = "0", frac = ""] = m;
+      const ms = Number(frac.padEnd(3, "0").slice(0, 3));
+      return temporal(new Date(Date.UTC(1970, 0, 1, Number(h), Number(mi), Number(sec), ms)), frac.slice(3));
+    }
+  }
+  const exact = (category === "number" && inout.spec.exact) || MONEY.has(inout.type);
+  if (exact && significantDigits(v) > DOUBLE_DIGITS) {
+    throw new ParameterError(
+      `Parameter :${name} — SQL Server's driver sends a ${inout.type} returned as output as a double, which holds ` +
+        `${DOUBLE_DIGITS} significant digits; bind this value as a plain input and return the result through an output`,
+      { dialect: DIALECT },
+    );
+  }
+  if (category === "integer" && typeof v === "bigint" && inout.type !== "bigint") return Number(v);
+  return v;
+}
+
+/** The placeholder name behind a bind key, for an error the flow can act on. */
+function nameOf(compiled, key) {
+  const entry = Object.entries(compiled.outputs || {}).find(([, k]) => k === key);
+  return entry ? entry[0] : key;
+}
+
 /** One OUTPUT value read back the way a row's column of that type is. */
 function readOutput(out, value) {
   if (value === undefined || value === null) return null;
@@ -193,7 +270,11 @@ async function execute(pool, compiled, options = {}) {
   const outs = {};
   // Every value goes through request.input(), never into the statement text.
   for (const [key, value] of Object.entries(compiled.values)) {
-    if (value instanceof Out) {
+    if (value instanceof InOut) {
+      // Output and input at once: the declared type both ways, with the value.
+      outs[key] = value;
+      request.output(key, mssqlOutputType(sql, value), mssqlInOutValue(value, nameOf(compiled, key)));
+    } else if (value instanceof Out) {
       outs[key] = value;
       request.output(key, mssqlOutputType(sql, value));
     } else {
@@ -265,5 +346,6 @@ module.exports = {
   translateError,
   mssqlInput,
   mssqlOutputType,
+  mssqlInOutValue,
   readSet,
 };

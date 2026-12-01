@@ -179,13 +179,17 @@
 
   function normalizeParams(list) {
     return (list || []).map(function (p) {
-      return {
+      const out = {
         name: String(p.name || "").trim(),
         type: p.type || "msg",
         value: p.value === undefined ? "" : p.value,
         as: p.as || "auto",
         asArgs: String(p.asArgs || "").trim(),
       };
+      // INOUT ("also return as output"): only when set, and never on an "out"
+      // row, so a row without it saves exactly as it always did.
+      if (p.inout === true && out.type !== "out") out.inout = true;
+      return out;
     });
   }
 

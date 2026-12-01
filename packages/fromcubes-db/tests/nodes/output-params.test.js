@@ -189,3 +189,104 @@ describe("fromcubes-db-query — output parameters refused at start", () => {
     expect(fakeConnection.state.executed).toHaveLength(0);
   });
 });
+
+describe("fromcubes-db-query — INOUT parameters", () => {
+  const { InOut } = require("../../lib/bound");
+  const INOUT_ROWS = [{ name: "counter", type: "msg", value: "payload.counter", inout: true, as: "int" }];
+  const SQL = "EXEC dbo.bump @counter = :counter OUTPUT";
+
+  it("reads the value from its source, binds it as an output, and puts what comes back in msg.output", async () => {
+    fakeConnection.state.outputs = { counter: 8 };
+    await helper.load(NODES, flow({ sql: SQL, params: INOUT_ROWS }));
+    const received = nextMessage(helper.getNode("out"));
+    helper.getNode("n1").receive({ payload: { counter: "7" } });
+    const msg = await received;
+
+    expect(msg.output).toEqual({ counter: 8 });
+    const compiled = fakeConnection.state.executed[0];
+    expect(compiled.text).toBe("EXEC dbo.bump @counter = @p1 OUTPUT");
+    expect(compiled.values.p1).toBeInstanceOf(InOut);
+    // Checked and converted by the declared type, as an input is.
+    expect(compiled.values.p1).toMatchObject({ value: 7, type: "int" });
+    expect(compiled.outputs).toEqual({ counter: "p1" });
+  });
+
+  it("works with any input source — here a literal number, and flow context", async () => {
+    fakeConnection.state.outputs = { a: 2, b: 3 };
+    await helper.load(
+      NODES,
+      flow({
+        sql: "EXEC dbo.two @a = :a OUTPUT, @b = :b OUTPUT",
+        params: [
+          { name: "a", type: "num", value: "1", inout: true, as: "int" },
+          { name: "b", type: "flow", value: "seed", inout: true, as: "int" },
+        ],
+      }),
+    );
+    helper.getNode("n1").context().flow.set("seed", 2);
+    const received = nextMessage(helper.getNode("out"));
+    helper.getNode("n1").receive({});
+    expect((await received).output).toEqual({ a: 2, b: 3 });
+    const values = fakeConnection.state.executed[0].values;
+    expect(values.p1.value).toBe(1);
+    expect(values.p2.value).toBe(2);
+  });
+
+  it("a value the declared type refuses stops the message, as for an input", async () => {
+    await helper.load(NODES, flow({ sql: SQL, params: INOUT_ROWS }));
+    const caught = nextCaught(helper.getNode("n1"));
+    helper.getNode("n1").receive({ payload: { counter: "seven" } });
+    const msg = await caught;
+    expect(msg.error).toBeInstanceOf(ParameterError);
+    expect(msg.error.message).toMatch(/^Parameter :counter — /);
+    expect(fakeConnection.state.executed).toHaveLength(0);
+  });
+
+  it("a value missing from the message is 'Missing value', as for an input", async () => {
+    await helper.load(NODES, flow({ sql: SQL, params: INOUT_ROWS }));
+    const caught = nextCaught(helper.getNode("n1"));
+    helper.getNode("n1").receive({ payload: {} });
+    expect((await caught).error.message).toMatch(/^Missing value for parameter: :counter/);
+  });
+
+  it("on Oracle as well", async () => {
+    fakeConnection.state.outputs = { counter: 8 };
+    await helper.load(
+      NODES,
+      flow({ sql: "BEGIN bump(:counter); END;", params: [{ ...INOUT_ROWS[0], as: "number" }] }, { dialect: "oracle" }),
+    );
+    const received = nextMessage(helper.getNode("out"));
+    helper.getNode("n1").receive({ payload: { counter: 7 } });
+    expect((await received).output).toEqual({ counter: 8 });
+  });
+
+  it("without the flag the same row is a plain input, and no msg.output is set", async () => {
+    await helper.load(NODES, flow({ sql: SQL, params: [{ ...INOUT_ROWS[0], inout: false }] }));
+    const received = nextMessage(helper.getNode("out"));
+    helper.getNode("n1").receive({ payload: { counter: 7 } });
+    const msg = await received;
+    expect(msg.output).toBeUndefined();
+    expect(fakeConnection.state.executed[0].values.p1).not.toBeInstanceOf(InOut);
+  });
+
+  for (const dialect of ["postgres", "mysql", "sqlite"]) {
+    it(`refused at start on ${dialect}, every message refused without running`, async () => {
+      await helper.load(NODES, flow({ sql: "CALL bump(:counter)", params: [INOUT_ROWS[0]] }, { dialect }));
+      const caught = nextCaught(helper.getNode("n1"));
+      helper.getNode("n1").receive({ payload: { counter: 7 } });
+      const msg = await caught;
+      expect(msg.error.message).toMatch(/^Output parameters are not supported: /);
+      expect(fakeConnection.state.executed).toHaveLength(0);
+    });
+  }
+
+  it("an INOUT row without a type", async () => {
+    await helper.load(NODES, flow({ sql: SQL, params: [{ ...INOUT_ROWS[0], as: "auto" }] }));
+    const n1 = helper.getNode("n1");
+    const caught = nextCaught(n1);
+    n1.receive({ payload: { counter: 7 } });
+    const msg = await caught;
+    expect(msg.error.message).toBe("Parameter :counter is returned as output and needs a declared type");
+    expect(fakeConnection.state.executed).toHaveLength(0);
+  });
+});

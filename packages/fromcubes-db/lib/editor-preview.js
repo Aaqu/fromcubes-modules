@@ -4,9 +4,9 @@ const { parseSql } = require("./sql/parse");
 const { compile } = require("./sql/compile");
 const { isProduct } = require("./sql/dialect");
 const { bindParam } = require("./params");
-const { Bound, Out } = require("./bound");
+const { Bound, Out, InOut } = require("./bound");
 const { parseSetNames, resultSetSupport } = require("./result-sets");
-const { isOutParam, outParam, outputSupport } = require("./output-params");
+const { isOutParam, isInOutParam, outParam, inOutParam, outputSupport } = require("./output-params");
 const { engineFor } = require("./sql/dialect");
 
 /**
@@ -81,6 +81,7 @@ function resolveLocal(type, value, msg) {
 
 /** One value as the browser shows it: JSON-safe, with what it was. */
 function shown(value) {
+  if (value instanceof InOut) return { ...shown(value.value), as: value.type, inout: true };
   if (value instanceof Out) return { kind: "out", text: "written by the statement", as: value.type };
   if (value instanceof Bound) return { ...shown(value.value), as: value.type };
   if (value === undefined) return { kind: "undefined" };
@@ -95,6 +96,7 @@ function shown(value) {
 }
 
 function plain(value) {
+  if (value instanceof InOut) return plain(value.value);
   if (value instanceof Out) return null;
   if (value instanceof Bound) return plain(value.value);
   if (value instanceof Date) return value.toISOString();
@@ -190,13 +192,34 @@ function preview(input) {
         return { ...base, status: "error", message: err.message };
       }
     }
+    // INOUT: an input in every respect, plus what an output needs.
+    const inout = isInOutParam(param);
+    if (inout) {
+      const support = outputSupport(product);
+      if (!support.supported) {
+        values[name] = null;
+        return { ...base, status: "error", message: support.reason };
+      }
+      const forgotten = withoutOutputKeyword(product, parsed, placeholders, name);
+      if (forgotten) {
+        values[name] = null;
+        return { ...base, status: "error", message: forgotten.replace("leaves it NULL", "never writes it back") };
+      }
+    }
+    const bind = inout ? inOutParam : bindParam;
     if (!LOCAL_SOURCES.has(param.type || "str")) {
       values[name] = null;
+      try {
+        // The type is checked now; the value only exists in a running flow.
+        if (inout) values[name] = inOutParam(name, null, declaredType(param), product);
+      } catch (err) {
+        return { ...base, status: "error", message: err.message };
+      }
       return { ...base, status: "runtime", message: `${param.type} is read when the flow runs` };
     }
     try {
       const raw = resolveLocal(param.type || "str", param.value, msg);
-      const bound = bindParam(name, raw, declaredType(param), product);
+      const bound = bind(name, raw, declaredType(param), product);
       values[name] = bound;
       if (raw === undefined) {
         // The deployed node would stop here ("Missing value"); the preview

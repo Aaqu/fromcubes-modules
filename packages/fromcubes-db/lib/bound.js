@@ -40,10 +40,26 @@ class Out {
   }
 }
 
+/**
+ * A placeholder that goes both ways: an INOUT parameter. The value comes from
+ * the message like any input — already checked against the declared type by
+ * bindParam — and the statement may overwrite it; what it holds afterwards is
+ * read back as an Out of the same type. Being an Out, every rule for outputs
+ * (supported products, named binding, no `:...` list) applies unchanged.
+ */
+class InOut extends Out {
+  /** @param {Bound} bound   the checked input value with its declared type */
+  constructor(bound) {
+    super(bound.type, bound.spec, bound.declared);
+    this.value = bound.value;
+  }
+}
+
 /** The plain value behind a parameter, whether or not it was declared. */
 function plain(value) {
+  if (value instanceof InOut) return value.value;
   if (value instanceof Out) return null;
   return value instanceof Bound ? value.value : value;
 }
 
-module.exports = { Bound, Out, plain };
+module.exports = { Bound, Out, InOut, plain };

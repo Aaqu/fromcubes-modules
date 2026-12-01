@@ -238,6 +238,31 @@ PostgreSQL), MySQL keeps them in session variables a pool cannot promise.
 Measured: SQL Server leaves an `@arg = @p` without `OUTPUT` NULL silently —
 `withoutOutputKeyword` in `lib/editor-preview.js` flags it.
 
+**INOUT is an input row with `inout: true`** (dialog: "out" checkbox beside the
+typedInput; SQL Editor: ⇄ toggle beside the source; saved only when true, never
+on an `out` row — `normalizeParams` — so older flows are unchanged). A flag, not
+a source: where the value comes from and whether it returns are independent.
+The node evaluates the row like any input and `inOutParam` runs the same
+`bindParam`, then wraps the `Bound` in an `InOut` (a subclass of `Out`, so every
+output rule — support, named binding, no `:...` list, `compiled.outputs` —
+applies untouched; `plain()` gives its value). Type required, both directions.
+Adapters: mssql `request.output(key, mssqlOutputType, mssqlInOutValue)` — the
+value must fit the typed output, so dates become a Date read by UTC fields with
+`nanosecondDelta` for digits past the ms and, for datetimeoffset, an own
+`getTimezoneOffset` carrying the written offset (tedious otherwise stamps the
+process's zone); `time` the same on 1970-01-01; decimal/numeric/money go
+through tedious's `parseFloat`, so > 15 significant digits is refused
+(`ParameterError` naming the placeholder), never rounded. Oracle `inOutBind`:
+`BIND_INOUT` on the OUT bind's type with `val`; numbers as exact text, points in
+time as NLS text both ways (a Date bind is local-time in the driver; text keeps
+nine digits, the offset and years outside 1..9999), read back by `fromNlsText`;
+text/RAW over 32767 bytes refused before a connection is taken. Measured: a
+PL/SQL `TIMESTAMP` formal rounds to 6 digits (`TIMESTAMP_UNCONSTRAINED` keeps
+9); an INOUT argument without `OUTPUT` on SQL Server returns what was sent.
+PostgreSQL deliberately unsupported: CALL already returns INOUT/OUT values as
+its row, named after the procedure's parameters — mapping them onto
+placeholders would be a guess; send the value as a plain input (pinned).
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.

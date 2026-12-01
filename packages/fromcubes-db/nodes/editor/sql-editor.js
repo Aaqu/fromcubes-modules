@@ -746,6 +746,29 @@
       .appendTo(field);
   }
 
+  /** INOUT toggle: the value goes in from its source and also comes back in msg.output. */
+  function renderInoutToggle(entry, p, wrap) {
+    wrap.empty();
+    if (p.type === "out") return;
+    const on = p.inout === true;
+    $('<button type="button" class="fcdb-inout"><i class="fa fa-exchange"></i></button>')
+      .toggleClass("fcdb-inout--on", on)
+      .attr("aria-pressed", on ? "true" : "false")
+      .attr(
+        "title",
+        on
+          ? "INOUT: the value is sent and read back into msg.output." + (p.name || "name") + " — click for input only"
+          : "Input only — click to also return it in msg.output (INOUT); needs a declared type",
+      )
+      .on("click", function () {
+        if (p.inout === true) delete p.inout;
+        else p.inout = true;
+        renderInoutToggle(entry, p, wrap);
+        paramsChanged(entry, false);
+      })
+      .appendTo(wrap);
+  }
+
   function renderParams() {
     const entry = entries[activeId];
     paramsEl.empty();
@@ -797,7 +820,9 @@
       });
       if (!sourceOf(p.type)) source.append($("<option/>", { value: p.type }).text(p.type));
       source.val(p.type || "msg");
+      const inoutWrap = $('<span class="fcdb-inout-wrap"></span>').appendTo(sourceWrap);
       renderValueInput(entry, p, valueWrap);
+      renderInoutToggle(entry, p, inoutWrap);
       source.on("change", function () {
         const prev = sourceOf(p.type);
         const next = sourceOf(source.val());
@@ -806,7 +831,9 @@
         if (!prev || !next || prev.value !== next.value || next.value === "bool" || next.value === "date") {
           p.value = next ? next.initial : "";
         }
+        if (p.type === "out") delete p.inout;
         renderValueInput(entry, p, valueWrap);
+        renderInoutToggle(entry, p, inoutWrap);
         paramsChanged(entry, false);
       });
       const typeWrap = $('<span class="fcdb-param-type"></span>').appendTo(el);
@@ -909,7 +936,11 @@
     if (v.kind === "undefined") return "undefined";
     if (v.kind === "out") return v.text + (v.as ? "  · " + v.as : "");
     const text = v.kind === "string" ? JSON.stringify(v.text) : v.text;
-    return (text.length > 60 ? text.slice(0, 60) + "…" : text) + (v.as ? "  · " + v.as : "");
+    return (
+      (text.length > 60 ? text.slice(0, 60) + "…" : text) +
+      (v.as ? "  · " + v.as : "") +
+      (v.inout ? "  ⇄ read back into msg.output" : "")
+    );
   }
 
   // ── Rendering ──────────────────────────────────────────────
