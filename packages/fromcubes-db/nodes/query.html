@@ -29,7 +29,7 @@
     link.rel = "stylesheet";
     link.href = base + "editor/sql-editor.css";
     document.head.appendChild(link);
-    ["sql-model.js", "sql-editor.js"].forEach(function (file) {
+    ["sql-model.js", "sql-paste.js", "sql-editor.js"].forEach(function (file) {
       const s = document.createElement("script");
       s.src = base + "editor/" + file;
       s.async = false;
@@ -284,6 +284,34 @@
           mode: "ace/mode/sql",
           value: node.sql || "",
         });
+
+        // Pasted @name / $1 / ? become :name with a parameter row each — the
+        // SQL Editor's code and its setting (fcdbSqlEditorSettings.convertPaste).
+        // Only on Monaco (Node-RED's default editor): Ace has no paste range
+        // to undo separately, so there the paste stays as it is.
+        if (window.__fcdbSqlEditor && window.__fcdbSqlEditor.attachPasteConversion) {
+          window.__fcdbSqlEditor.attachPasteConversion(node.editor, {
+            product: selectedProduct,
+            paramNames: function () {
+              return $("#node-input-params-container")
+                .editableList("items")
+                .map(function () {
+                  return $(this).find(".node-input-param-name").val();
+                })
+                .get();
+            },
+            addParams: function (names) {
+              const M = window.__fcdbSqlModel;
+              names.forEach(function (name) {
+                $("#node-input-params-container").editableList(
+                  "addItem",
+                  M ? M.newParam(name, []) : { name: name, type: "msg", value: "payload." + name, as: "auto" },
+                );
+              });
+              updateHint();
+            },
+          });
+        }
 
         // --- parameter type picker -------------------------------------
         // The list of column types depends on the connection, so it is built
@@ -730,6 +758,12 @@
     <dt>:...name</dt>
     <dd>An array expanded into a value list, for <code>IN (:...ids)</code>. An empty array matches nothing.</dd>
   </dl>
+  <p>
+    Pasted SQL from another tool has its placeholders converted to <code>:name</code>, each new one with a parameter row
+    — <code>@name</code> on SQL Server, <code>$1</code> on PostgreSQL, <code>?</code> on MySQL and others, never inside
+    strings, comments or quoted names, never a <code>DECLARE</code>d <code>@x</code>. <kbd>Ctrl+Z</kbd> gives back the
+    pasted text; the SQL Editor's settings (the gear) switch it off.
+  </p>
   <h3>Parameter types</h3>
   <p>
     The select next to each parameter declares what the value must be. With

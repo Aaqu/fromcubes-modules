@@ -1181,7 +1181,24 @@ WHERE id = <span class="bind">:id</span></code></pre>
       <p>
         <strong>SQL Editor</strong> in Node-RED's status bar opens every query node of the flow in one full-screen
         editor — or use the button above the SQL in a query node's dialog. The tree on the left lists the query nodes by
-        flow tab; the SQL opens in Monaco, served by this package.
+        flow tab; the SQL opens in Monaco, served by this package. The gear beside the filter groups the tree by
+        <strong>flow tab</strong> (the default), <strong>database</strong>, <strong>connection</strong> or
+        <strong>none</strong> — one list by name. The filter matches a query's name, flow, connection and database
+        whichever grouping is on.
+      </p>
+      <p>
+        <strong>Pasted SQL keeps working.</strong> Paste a statement written for another tool and its placeholders
+        become <code>:name</code>, each new one with a parameter row: <code>@name</code> and <code>?</code> on SQL
+        Server, <code>$1</code> on PostgreSQL, CockroachDB and YugabyteDB, <code>?</code> on MySQL, MariaDB, TiDB and
+        Firebird, <code>?</code>/<code>?NNN</code>/<code>@name</code>/<code>$name</code> on SQLite, <code>:1</code> and
+        <code>?</code> on Oracle. What is not a placeholder where it stands is left alone: strings, quoted names,
+        comments, <code>$$</code> bodies, <code>::</code> casts, <code>@@ROWCOUNT</code>, a <code>DECLARE</code>d
+        <code>@x</code> or a procedure's own <code>@params</code>, the <code>@arg</code> in
+        <code>EXEC p @arg = …</code>, MySQL's <code>@uservar</code>, PostgreSQL's <code>?</code> jsonb operator and
+        ClickHouse's <code>?</code> ternary. Positional placeholders take the node's k-th parameter name when nothing
+        else uses it, otherwise <code>p1</code>, <code>p2</code>, …. A note says what changed and
+        <kbd>Ctrl/Cmd+Z</kbd> gives back the pasted text. It works in the node's dialog too; switch it off under the
+        gear.
       </p>
       <p>
         Below the SQL sits <strong>Input</strong>: a sample message (typed, or captured from the next message the

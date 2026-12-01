@@ -161,13 +161,20 @@ img.fcdb-mark-logo {
   background: var(--fcdb-panel);
   border-right: 1px solid var(--fcdb-border);
   min-width: 150px;
+  /* The settings menu hangs from the filter row. */
+  position: relative;
 }
 .fcdb-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px;
   border-bottom: 1px solid var(--fcdb-border);
 }
 #fcdb-sql-overlay input.fcdb-filter {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+  width: auto;
   box-sizing: border-box;
   margin: 0;
   height: 26px;
@@ -197,6 +204,84 @@ img.fcdb-mark-logo {
 }
 .fcdb-row--query {
   padding-left: 24px;
+}
+.fcdb-group-id {
+  text-transform: none;
+}
+/* Grouped by nothing: no heading to hang under. */
+.fcdb-row--query.fcdb-row--flat {
+  padding-left: 10px;
+}
+
+/* ── Settings: the gear beside the filter and its menu ── */
+#fcdb-sql-overlay .fcdb-gear {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--fcdb-muted);
+  cursor: pointer;
+}
+#fcdb-sql-overlay .fcdb-gear:hover,
+#fcdb-sql-overlay .fcdb-gear.fcdb-on {
+  color: var(--fcdb-fg);
+  background: var(--fcdb-hover);
+}
+#fcdb-sql-overlay .fcdb-gear.fcdb-on {
+  color: var(--fcdb-teal);
+}
+#fcdb-sql-overlay .fcdb-gear:focus-visible {
+  outline: 1px solid var(--fcdb-teal);
+}
+.fcdb-settings {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  z-index: 5;
+  min-width: 220px;
+  padding: 6px 0;
+  background: var(--fcdb-bar);
+  border: 1px solid #4a4d51;
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.fcdb-settings-title {
+  padding: 4px 10px 2px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  /* Lighter than --fcdb-muted: 10px text on the bar colour needs 4.5:1. */
+  color: #a6a6a6;
+}
+.fcdb-settings-title:not(:first-child) {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fcdb-border);
+}
+/* label.<class>: Node-RED's own label rules (width, colour) are for its forms. */
+#fcdb-sql-overlay label.fcdb-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--fcdb-fg);
+  cursor: pointer;
+}
+#fcdb-sql-overlay label.fcdb-settings-row:hover {
+  background: var(--fcdb-hover);
+}
+#fcdb-sql-overlay .fcdb-settings-row input {
+  margin: 0;
+  width: auto;
+  accent-color: var(--fcdb-teal);
+  cursor: pointer;
 }
 .fcdb-row--query:hover {
   background: var(--fcdb-hover);

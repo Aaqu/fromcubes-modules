@@ -1,7 +1,7 @@
 "use strict";
 
 const { ManagedPool } = require("../lib/pool");
-const { isProduct, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
+const { isProduct, lexisFor, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { resultSetSupport } = require("../lib/result-sets");
 const { outputSupport } = require("../lib/output-params");
 const { typesFor } = require("../lib/sql/types");
@@ -24,6 +24,9 @@ module.exports = function (RED) {
         resultSets: resultSetSupport(id).supported,
         outputs: outputSupport(id).supported,
         outputsReason: outputSupport(id).reason,
+        // The SQL Editor converts pasted placeholders with the same lexis the
+        // parser uses, so lib/sql/dialect.js stays the only copy of it.
+        lexis: lexisFor(id),
       })),
     );
   });

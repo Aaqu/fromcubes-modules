@@ -300,6 +300,35 @@ API lives under `/fromcubes-db/sql/…`, not under `editor/`.
 - Status-bar icon is a CSS mask in `currentColor`, fed a data URL of the node
   icon — an `<img>` keeps the icon's dark ink and vanishes on a dark theme, and
   Chrome draws nothing for a mask-image fetched by URL here. Same in React.
+- Settings are ONE localStorage object, `fcdbSqlEditorSettings` (`DEFAULT_SETTINGS`
+  in `sql-editor.js`: splitter sizes, panel tab, `groupBy`, `convertPaste`) — add
+  keys there, never a new storage key. Missing/malformed → default; a throwing
+  localStorage only costs persistence. The gear beside the filter is the menu
+  (modelled on the React Editor's, no code shared).
+- Tree grouping: `groupQueries(queries, {groupBy, filter, productLabels})` in
+  `sql-model.js` — `flow` (default, collectQueries' order), `product` (labels
+  from `GET fromcubes-db/products`), `connection`, `none` (flat, no heading).
+  The filter matches name, flow, connection label, product id and label in
+  every grouping; equal group labels get ` #<id prefix>` (the React Editor's
+  rule); `detailFor` picks the row's grey text by what the grouping hides.
+- Paste conversion: `nodes/editor/sql-paste.js` (pure UMD, `window.__fcdbSqlPaste`)
+  turns pasted `@name` / `$1` / `?` / `:1` into `:name`. Its lexer mirrors
+  `lib/sql/parse.js` and reads the SAME lexis object, which `GET
+  fromcubes-db/products` now carries (`lexis: lexisFor(id)`) — no second table
+  in the browser; a test runs both over the same samples on every product.
+  Which styles convert is per ENGINE (`STYLES`), because the same character
+  means different things: `?` is a jsonb operator on PostgreSQL and the ternary
+  on ClickHouse, `@x` a user variable on MySQL, `$1` money on SQL Server. T-SQL
+  keeps `@@sys`, every DECLAREd name (whole text, case-insensitive), a CREATE
+  PROC/FUNCTION's parameter list and `@arg =` inside EXEC. Only tokens inside
+  the pasted range convert, but the whole model is lexed (a paste into a string
+  stays text). Applied as one `executeEdits` between `pushUndoStop`s after
+  Monaco's `onDidPaste`, so Ctrl+Z restores the pasted text; new rows are added
+  to the node (undo does not remove them — they then show "not in the SQL").
+  `attachPasteConversion(ed, ctx)` is exported on `window.__fcdbSqlEditor` and
+  `query.html` attaches it to the dialog's editor too — Monaco only (Node-RED's
+  default); on Ace nothing is attached. The setting is re-read on every paste.
+  The overlay's textarea fallback (Monaco failed) does not convert.
 - No "Run" button yet — undecided (it would execute outside the flow, and a
   write needs a rollback story first). Ask before adding one.
 

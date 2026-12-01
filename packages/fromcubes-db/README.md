@@ -343,7 +343,26 @@ database picker on the connection turns that off for every node using it.
 
 A full-screen editor for every query node in the flow: **SQL Editor** in Node-RED's status bar,
 or the button above the SQL in a query node's dialog. Every query node sits in a tree by flow
-tab; the SQL opens in Monaco (served from this package, no CDN).
+tab; the SQL opens in Monaco (served from this package, no CDN). The gear beside the filter
+groups the tree by **flow tab** (default), **database**, **connection** or **none** (one list
+by name); the filter matches a query's name, flow, connection and database in every grouping.
+
+**Pasting SQL from elsewhere** converts its placeholders to `:name` and adds a parameter row
+for each new one (on by default; the same gear switches it off, for the node's dialog too):
+
+| Database                              | Converted                    | Left alone                                                                               |
+| ------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
+| SQL Server                            | `@name`, `?`                 | `@@ROWCOUNT`, `DECLARE`d `@x`, a procedure's own `@params`, `@arg` in `EXEC p @arg = …` |
+| PostgreSQL, CockroachDB, YugabyteDB   | `$1`, `$2` (same number, same name) | `?` (a jsonb operator), `@`                                                       |
+| MySQL, MariaDB, TiDB, Firebird        | `?`                          | `@uservar`, `??`                                                                         |
+| SQLite                                | `?`, `?NNN`, `@name`, `$name` |                                                                                         |
+| Oracle                                | `:1`, `?`                    | `table@dblink`                                                                           |
+| ClickHouse                            | nothing                      | `?` (the ternary operator)                                                               |
+
+Text inside strings, quoted names, comments and `$$` bodies is never touched, and only the
+pasted text is converted. Positional placeholders take the node's k-th parameter name when the
+rest of the SQL does not use it, otherwise `p1`, `p2`, …. A note lists what changed; Ctrl/Cmd+Z
+gives back the text as pasted (the added rows stay, marked "not in the SQL").
 
 Under the SQL is the **Input** panel:
 
