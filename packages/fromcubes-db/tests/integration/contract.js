@@ -13,6 +13,7 @@ const DECLARATION_OF = {
   mariadb: { enum: true, set: true },
   tidb: { enum: true, set: true },
   vitess: { enum: true, set: true },
+  oceanbase: { enum: true, set: true },
   // ENUM needs its values to be a column at all.
   clickhouse: { Enum: true },
 };
@@ -29,6 +30,7 @@ const VERSION_SQL = {
   // "8.0.11-TiDB-v8.5.8" and "PostgreSQL 15.12-YB-2026.1.3.1-b0": the product's own number follows its tag.
   tidb: "SELECT VERSION() AS v",
   vitess: "SELECT VERSION() AS v",
+  oceanbase: "SELECT VERSION() AS v",
   yugabytedb: "SELECT version() AS v",
   // The PostgreSQL version: the catalogue it runs is PostgreSQL's.
   timescaledb: "SHOW server_version",
@@ -99,7 +101,13 @@ export function runContract(spec) {
         const text = String(Object.values(rows[0])[0]);
         // CockroachDB also names the PostgreSQL version it emulates; its own follows a "v".
         const m = (
-          { cockroachdb: /v(\d+\.\d+)/, tidb: /TiDB-v(\d+\.\d+)/, yugabytedb: /YB-(\d+\.\d+)/ }[product] || /(\d+\.\d+)/
+          {
+            cockroachdb: /v(\d+\.\d+)/,
+            tidb: /TiDB-v(\d+\.\d+)/,
+            yugabytedb: /YB-(\d+\.\d+)/,
+            // "5.7.25-OceanBase_CE-v4.4.2.1": MySQL 5.7's protocol, OceanBase's own number.
+            oceanbase: /OceanBase_CE-v(\d+\.\d+)/,
+          }[product] || /(\d+\.\d+)/
         ).exec(text);
         serverVersion = m ? m[1] : null;
       }
@@ -513,6 +521,7 @@ export function runContract(spec) {
         mariadb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         tidb: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         vitess: { enum: "ENUM('a','b')", set: "SET('a','b')" },
+        oceanbase: { enum: "ENUM('a','b')", set: "SET('a','b')" },
         firebird: { decfloat: "decfloat(34)" },
         clickhouse: {
           Decimal32: "Decimal32(2)",
@@ -642,6 +651,7 @@ export function runContract(spec) {
         mariadb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         tidb: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         vitess: { big: "bigint", decimal: "decimal(38,10)", vector: null, binary: "varbinary(10)" },
+        oceanbase: { big: "bigint", decimal: "decimal(38,10)", vector: null, binary: "varbinary(10)" },
         yugabytedb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
         timescaledb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
         mssql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
@@ -729,6 +739,7 @@ export function runContract(spec) {
         mariadb: "CAST(c AS CHAR)",
         tidb: "CAST(c AS CHAR)",
         vitess: "CAST(c AS CHAR)",
+        oceanbase: "CAST(c AS CHAR)",
         yugabytedb: "c::text",
         timescaledb: "c::text",
         mssql: "CAST(c AS varchar(50))",

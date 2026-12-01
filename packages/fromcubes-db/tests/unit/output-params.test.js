@@ -31,6 +31,7 @@ const UNSUPPORTED = [
   "mariadb",
   "tidb",
   "vitess",
+  "oceanbase",
   "sqlite",
   "firebird",
   "clickhouse",

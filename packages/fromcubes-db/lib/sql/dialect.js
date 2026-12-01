@@ -36,6 +36,7 @@ const PRODUCTS = {
   mariadb: { engine: "mysql", label: "MariaDB", defaultPort: 3306 },
   tidb: { engine: "mysql", label: "TiDB", defaultPort: 4000 },
   vitess: { engine: "mysql", label: "Vitess", defaultPort: 3306 },
+  oceanbase: { engine: "mysql", label: "OceanBase", defaultPort: 2881 },
   mssql: { engine: "mssql", label: "SQL Server", defaultPort: 1433 },
   oracle: { engine: "oracle", label: "Oracle", defaultPort: 1521 },
   sqlite: { engine: "sqlite", label: "SQLite" },

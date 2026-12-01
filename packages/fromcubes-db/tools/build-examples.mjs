@@ -155,6 +155,20 @@ export const QUICK_START = [
     types: MY,
   },
   {
+    product: "oceanbase",
+    database: "test",
+    // root of the tenant `test`, which the image creates.
+    user: "root@test",
+    password: "test",
+    remark:
+      "OceanBase Community Edition runs in MySQL mode. `MODE=slim` is the image's smallest deployment and still wants about 4 GB of RAM; the first start takes a few minutes.",
+    run: (image, port) =>
+      `docker run -d --name fromcubes-oceanbase -p ${port}:2881 -e MODE=slim -e OB_TENANT_PASSWORD=test ${image}`,
+    create: MY_CREATE,
+    select: LIMIT,
+    types: MY,
+  },
+  {
     product: "mssql",
     database: "master",
     user: "sa",

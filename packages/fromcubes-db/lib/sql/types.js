@@ -794,6 +794,18 @@ for (const spatial of [
 // catalogue, on the MySQL version the tablets run (8.0 or 8.4).
 TYPES.vitess = { ...TYPES.mysql };
 
+// OceanBase CE runs in MySQL mode only (Oracle mode is the enterprise
+// edition's). Its reference documents MySQL's types; the differences are set
+// below from that reference and the contract's run.
+TYPES.oceanbase = {
+  ...TYPES.mysql,
+  // MySQL's BINARY synonym CHAR BYTE is a syntax error here (measured).
+  binary: { ...TYPES.mysql.binary, aliases: [] },
+  // TIMESTAMP is not MySQL's 1970 … 2038: it holds DATETIME's range (measured:
+  // 9999-12-31 23:59:59.999999 stored, year 10000 refused, 1969 and 2039 stored).
+  timestamp: { ...TYPES.mysql.timestamp, minDate: MYSQL_DATE_START, maxDate: MYSQL_DATE_END },
+};
+
 // YugabyteDB's YSQL is PostgreSQL's query layer; the same, minus what it lacks.
 TYPES.yugabytedb = {
   ...TYPES.postgres,

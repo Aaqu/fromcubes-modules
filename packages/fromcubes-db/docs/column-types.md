@@ -18,6 +18,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | SQL Server | `sys.types`, built-in |
 | Oracle | `dba_types` without an owner (DBA) |
 | TiDB | none — no HELP tables (`mysql.help_category` does not exist); its reference is the list |
+| OceanBase | none — `mysql.help_topic` exists but is empty (measured); its reference is the list |
 | Firebird | `RDB$TYPES` for `RDB$FIELD_TYPE` — storage types by internal name (`TEXT`, `VARYING`, `INT64` …), mapped to SQL names |
 | ClickHouse | `system.data_type_families`, aliases included (`alias_to`); stored type from `system.columns` |
 | SQLite | none — any name is accepted and mapped to an affinity |
@@ -51,6 +52,7 @@ LTS line.
 | MySQL | `mysql:26.10` | 26.10 innovation (9.7 is the LTS) |
 | MariaDB | `mariadb:13.1` | 13.1 stable (12.3 is the LTS) |
 | TiDB | `pingcap/tidb:v8.5.8` | 8.5 LTS (9.0 is beta) |
+| OceanBase | `oceanbase/oceanbase-ce:4.4.2-lts` | 4.4.2 LTS Community Edition, MySQL mode, `MODE=slim`, checked 2026-12-01 |
 | Vitess | `vitess/vttestserver:v24.0.5-mysql84` | 24.0 on MySQL 8.4, checked 2026-12-01 (amd64 only) |
 | SQL Server | `mcr.microsoft.com/mssql/server:2025-latest` | 2025 |
 | Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
@@ -259,6 +261,23 @@ float32, n ≤ 16 383) takes `[1,2.5]` text, not the float32 bytes MySQL takes
 ("Invalid vector text"), and a vector column is reported to the driver as
 LONGTEXT, so it reads back as that text. Like MySQL it stores years 0 … 999
 its reference does not promise.
+
+## OceanBase
+
+Sources: [Data types (MySQL mode)](https://en.oceanbase.com/docs/common-oceanbase-database-10000000001719944).
+
+The Community Edition runs in MySQL mode only (Oracle mode is the enterprise
+edition's), reports itself as `5.7.25-OceanBase_CE-v4.4.2.1` and documents
+MySQL's types, so the catalogue is MySQL's; the contract reads OceanBase's own
+number. Measured differences: `CHAR BYTE` is a syntax error; `TIMESTAMP` holds
+DATETIME's range — 9999-12-31 23:59:59.999999 is stored, year 10 000 refused,
+1969 and 2039 stored — so the catalogue gives it 1000 … 9999 rather than MySQL's
+1970 … 2038; years 0 … 999 are stored in DATE, DATETIME and TIMESTAMP although
+not promised (`acceptsBeyond`). Not a type, but met by every flow: a session may
+hold 50 open prepared statements (`open_cursors`), and every value is bound
+through one, so the mysql adapter keeps at most 32 per connection there
+(`PREPARED_PER_CONNECTION`). `mysql.help_topic` is empty: no dictionary
+inventory. `CALL` returns its result sets as MySQL's does.
 
 ## Vitess
 

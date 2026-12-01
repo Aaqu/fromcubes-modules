@@ -397,6 +397,20 @@ SAMPLES.yugabytedb = {
 // Vitess: MySQL's list, stored by MySQL behind it.
 SAMPLES.vitess = SAMPLES.mysql;
 
+// OceanBase: MySQL's list; the differences are set where the run showed them.
+SAMPLES.oceanbase = {
+  ...SAMPLES.mysql,
+  // No ST_NumGeometries; ST_AsText spells each point in brackets.
+  multipoint: [
+    {
+      value: "MULTIPOINT(0 0,1 1)",
+      expr: "ST_GeomFromText(:v)",
+      read: "ST_AsText(c)",
+      back: "MULTIPOINT((0 0),(1 1))",
+    },
+  ],
+};
+
 // TimescaleDB: PostgreSQL's list, on PostgreSQL itself.
 SAMPLES.timescaledb = SAMPLES.postgres;
 

@@ -77,6 +77,8 @@ export const STORED_TYPE_SQL = {
     JOIN pg_class c ON c.oid = a.attrelid WHERE c.relname = :t AND a.attname = 'c'`,
   tidb: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
+  oceanbase: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
   vitess: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
   mssql: `SELECT t.name AS name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
@@ -123,7 +125,7 @@ const FB_INTERNAL = {
 /** A listed name as the catalogue would spell it; null for a HELP topic that is not a type. */
 export function normalizeListed(product, raw) {
   let name = String(raw).trim().toLowerCase().replace(/\s+/g, " ");
-  if (["mysql", "mariadb", "tidb", "vitess"].includes(product)) {
+  if (["mysql", "mariadb", "tidb", "vitess", "oceanbase"].includes(product)) {
     name = name.replace(/ data type$/, "");
     // Topics about types rather than types: "Numeric Data Types", "DEC, NUMERIC, FIXED".
     if (/[,]|data types|overview|faq|accuracy|storage requirements/.test(name)) return null;

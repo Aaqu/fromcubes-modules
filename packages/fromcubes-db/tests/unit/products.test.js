@@ -30,6 +30,7 @@ const SHARED = [
   ["timescaledb", "postgres"],
   ["tidb", "mysql"],
   ["vitess", "mysql"],
+  ["oceanbase", "mysql"],
 ];
 
 describe("products and engines", () => {
@@ -43,6 +44,7 @@ describe("products and engines", () => {
       "mariadb",
       "tidb",
       "vitess",
+      "oceanbase",
       "mssql",
       "oracle",
       "sqlite",
