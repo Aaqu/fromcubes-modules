@@ -4,6 +4,7 @@ const { ManagedPool } = require("../lib/pool");
 const { isProduct, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { resultSetSupport } = require("../lib/result-sets");
 const { outputSupport } = require("../lib/output-params");
+const { capabilitiesOf } = require("../lib/capabilities");
 const { typesFor } = require("../lib/sql/types");
 const { driverConfigFor } = require("../lib/settings");
 const { listDatabases } = require("../lib/sqlite-files");
@@ -24,6 +25,8 @@ module.exports = function (RED) {
         resultSets: resultSetSupport(id).supported,
         outputs: outputSupport(id).supported,
         outputsReason: outputSupport(id).reason,
+        // Every capability with its reason, for the dialogs' hints.
+        capabilities: capabilitiesOf(id),
       })),
     );
   });

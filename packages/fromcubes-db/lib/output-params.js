@@ -3,7 +3,8 @@
 const { ParameterError } = require("./errors");
 const { Out } = require("./bound");
 const { findNative } = require("./params");
-const { byDatabase, isProduct, PRODUCTS } = require("./sql/dialect");
+const { isProduct, PRODUCTS } = require("./sql/dialect");
+const { capability } = require("./capabilities");
 
 /**
  * Output parameters: a value the statement hands back through a placeholder
@@ -20,39 +21,17 @@ const { byDatabase, isProduct, PRODUCTS } = require("./sql/dialect");
  * Measured on real servers: SQL Server leaves an argument without the OUTPUT
  * keyword NULL, silently — the SQL Editor points that out.
  *
- * Supported per product, like result sets. Elsewhere the value already comes
- * back another way, or not at all:
+ * Supported per product, like result sets (lib/capabilities.js, `outputs`).
+ * Elsewhere the value already comes back another way, or not at all — each
+ * product's reason says which.
  */
-const SUPPORT = {
-  mssql: { supported: true },
-  oracle: { supported: true },
-  postgres: {
-    supported: false,
-    reason:
-      "PostgreSQL returns a procedure's INOUT parameters as the row of CALL, and a function's OUT parameters as its columns — read them as rows",
-  },
-  mysql: {
-    supported: false,
-    reason:
-      "MySQL puts OUT parameters into session variables, which the next pooled statement may not see — SELECT the values inside the procedure instead",
-  },
-  tidb: { supported: false, reason: "TiDB has no stored procedures, so nothing returns output parameters" },
-  sqlite: { supported: false, reason: "SQLite has no stored procedures, so nothing returns output parameters" },
-  firebird: {
-    supported: false,
-    reason: "Firebird returns a procedure's output parameters as a row — EXECUTE PROCEDURE reads as rows",
-  },
-  clickhouse: { supported: false, reason: "ClickHouse has no stored procedures, so nothing returns output parameters" },
-};
 
 /** The source a parameter row uses to say "the statement writes this one". */
 const OUT_SOURCE = "out";
 
 /** Whether output parameters work for this product, and if not why. */
 function outputSupport(product) {
-  if (!isProduct(product)) return { supported: false, reason: `Unknown database: ${product}` };
-  const entry = byDatabase(SUPPORT, product);
-  return entry || { supported: false, reason: `${PRODUCTS[product].label} does not return output parameters` };
+  return capability(product, "outputs");
 }
 
 function isOutParam(param) {

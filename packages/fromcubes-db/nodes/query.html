@@ -405,6 +405,23 @@
           }
         }
 
+        // What this database cannot do with a statement (DELETE on QuestDB,
+        // transactions on CrateDB): said here, up front — the node refuses
+        // such a statement at deploy, with the same reason.
+        function refreshCapsHint(entry) {
+          const caps = (entry && entry.capabilities) || {};
+          const lines = ["transactions", "delete", "update", "returning"]
+            .filter(function (name) {
+              return caps[name] && caps[name].supported === false;
+            })
+            .map(function (name) {
+              return caps[name].reason;
+            });
+          $("#fcdb-caps-hint")
+            .text(lines.length ? entry.label + ": " + lines.join(" — ") : "")
+            .toggle(lines.length > 0);
+        }
+
         function refreshSetsSupport() {
           const product = selectedProduct();
           loadProducts().then(function (products) {
@@ -414,6 +431,7 @@
             // Unknown until a connection is picked: offer it, the node checks.
             setsSupported = !entry || entry.resultSets !== false;
             outputsProblem = entry && entry.outputs === false ? entry.outputsReason : "";
+            refreshCapsHint(entry);
             refreshSets();
             updateHint();
           });
@@ -656,6 +674,7 @@
         Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
         pasted into the statement.
       </div>
+      <div id="fcdb-caps-hint" class="form-tips" style="display: none; margin-bottom: 10px; color: #8a6d3b"></div>
 
       <div class="form-row">
         <label><i class="fa fa-list"></i> Parameters</label>
