@@ -14,6 +14,7 @@ const DECLARATION_OF = {
   tidb: { enum: true, set: true },
   // ENUM needs its values to be a column at all.
   clickhouse: { Enum: true },
+  duckdb: { struct: true, map: true, union: true, enum: true, tuple: true },
 };
 
 // The unsigned spelling of a type, where it is not `<type> unsigned`.
@@ -32,6 +33,7 @@ const VERSION_SQL = {
   oracle: "SELECT version_full AS v FROM product_component_version",
   firebird: "SELECT rdb$get_context('SYSTEM', 'ENGINE_VERSION') AS v FROM rdb$database",
   clickhouse: "SELECT version() AS v",
+  duckdb: "SELECT version() AS v",
 };
 const { bindParam } = require("../../lib/params.js");
 import { SAMPLES } from "./type-samples.js";
@@ -527,6 +529,13 @@ export function runContract(spec) {
           LowCardinality: "LowCardinality(String)",
           QBit: "QBit(Float32, 8)",
         },
+        duckdb: {
+          struct: "STRUCT(a INTEGER)",
+          map: "MAP(VARCHAR, INTEGER)",
+          union: "UNION(i INTEGER, s VARCHAR)",
+          enum: "ENUM('a', 'b')",
+          tuple: "TUPLE(INTEGER, VARCHAR)",
+        },
       };
 
       function declarationFor(name) {
@@ -649,6 +658,7 @@ export function runContract(spec) {
         firebird: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "varbinary(10)" },
         // No binary type: String holds bytes, but parameters are UTF-8 text (noBinary).
         clickhouse: { big: "Int64", decimal: "Decimal(38,10)", vector: null, binary: null },
+        duckdb: { big: "bigint", decimal: "decimal(38,10)", vector: null, binary: "blob" },
       }[product];
       // Where the driver gives no way to read the value as it is stored. Pinned,
       // so a driver that starts allowing it is noticed.
@@ -727,6 +737,7 @@ export function runContract(spec) {
         sqlite: "CAST(c AS TEXT)",
         firebird: "CAST(c AS VARCHAR(50))",
         clickhouse: "toString(c)",
+        duckdb: "CAST(c AS VARCHAR)",
       };
 
       /** The catalogue's own limits, sent to the server: it must agree with them. */
@@ -949,7 +960,7 @@ export function runContract(spec) {
     // The example a user imports first (Import → Examples → Quick Start),
     // deployed as real nodes against this server. SQLite's runs in
     // tests/nodes/examples.test.js, without a server.
-    describe.skipIf(spec.dialect === "sqlite")("the Quick Start example, deployed", () => {
+    describe.skipIf(spec.dialect === "sqlite" || spec.dialect === "duckdb")("the Quick Start example, deployed", () => {
       const helper = require("node-red-node-test-helper");
       const connectionNode = require("../../nodes/connection.js");
       const queryNode = require("../../nodes/query.js");

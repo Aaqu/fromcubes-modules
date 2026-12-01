@@ -20,7 +20,7 @@ helper.init(require.resolve("node-red"));
  * The example flows ship in the package and land in Import → Examples, where a
  * broken one is the first thing a new user meets. Nothing else runs them, so
  * this suite checks each file the way Node-RED and our nodes will read it, and
- * deploys the SQLite one's statements against a real database.
+ * deploys the SQLite and DuckDB ones' statements against a real database.
  */
 const DIR = join(import.meta.dirname, "../../examples");
 // Sub-folders are sub-menus in Import → Examples ("Quick Start/PostgreSQL.json").
@@ -189,8 +189,9 @@ describe("the SQLite example, deployed against a real database", () => {
   });
 });
 
-describe("the SQLite Quick Start, deployed against a real database", () => {
-  const nodes = load("Quick Start/SQLite.json");
+// Both run in this process on a file in the userDir; no container.
+describe.each(["SQLite", "DuckDB"])("the %s Quick Start, deployed against a real database", (product) => {
+  const nodes = load(`Quick Start/${product}.json`);
   const conn = nodes.find((n) => n.type === "fromcubes-db-connection");
   const byName = (name) => nodes.find((n) => n.type === "fromcubes-db-query" && n.name === name);
   const pick = (node) => {
@@ -243,7 +244,9 @@ describe("the SQLite Quick Start, deployed against a real database", () => {
     await run(insert.id, { payload: sample });
     let { payload: rows } = await run(select.id, {});
     expect(rows.map((r) => [r.note, r.reading])).toEqual([[sample.note, sample.reading]]);
-    expect(rows[0].created_at).toMatch(/^\d{4}-\d\d-\d\dT/);
+    // SQLite keeps ISO text, DuckDB a TIMESTAMPTZ read as a Date.
+    const created = rows[0].created_at;
+    expect(created instanceof Date ? created.toISOString() : created).toMatch(/^\d{4}-\d\d-\d\dT/);
 
     await expect(run(insert.id, { payload: { note: "x", reading: "abc" } })).rejects.toThrow(/:reading/);
 

@@ -655,3 +655,77 @@ SAMPLES.clickhouse = {
   MultiPolygon: [{ value: "[[[(0,0),(1,0),(1,1),(0,0)]]]", read: CH, back: "[[[(0,0),(1,0),(1,1),(0,0)]]]" }],
   Geometry: [{ value: "(1,2)", read: CH }],
 };
+
+// DuckDB: CAST(c AS VARCHAR) is its own text form.
+const DK = "CAST(c AS VARCHAR)";
+SAMPLES.duckdb = {
+  tinyint: [{ value: 42, read: DK, back: "42" }],
+  smallint: [{ value: 42, read: DK, back: "42" }],
+  integer: [{ value: 42, read: DK, back: "42" }],
+  bigint: [{ value: "9223372036854775807", read: DK, back: "9223372036854775807" }],
+  hugeint: [{ value: CH_BIG, read: DK, back: CH_BIG }],
+  utinyint: [{ value: 255, read: DK, back: "255" }],
+  usmallint: [{ value: 65535, read: DK, back: "65535" }],
+  uinteger: [{ value: "4294967295", read: DK, back: "4294967295" }],
+  ubigint: [{ value: "18446744073709551615", read: DK, back: "18446744073709551615" }],
+  uhugeint: [
+    { value: "340282366920938463463374607431768211455", read: DK, back: "340282366920938463463374607431768211455" },
+  ],
+  bignum: [{ value: `${CH_BIG}${CH_BIG}`, read: DK, back: `${CH_BIG}${CH_BIG}` }],
+  decimal: [
+    {
+      value: "1234567890123456789012345678.0123456789",
+      decl: "decimal(38,10)",
+      read: DK,
+      back: "1234567890123456789012345678.0123456789",
+    },
+    // A number goes as its own digits, never through a double's rounding.
+    { value: 0.1, decl: "decimal(10,2)", read: DK, back: "0.10" },
+  ],
+  float: [
+    { value: 1.5, read: DK, back: "1.5" },
+    { value: "NaN", read: DK },
+  ],
+  double: [{ value: 0.1, read: DK, back: "0.1" }],
+  boolean: [{ value: true, read: DK, back: "true" }],
+  varchar: [{ value: "żółć 🙈 ' \\ $1", decl: "varchar", back: "żółć 🙈 ' \\ $1" }],
+  blob: [{ value: BYTES, read: "hex(c)", back: "00017F80FF" }],
+  bit: [{ value: "101", read: DK, back: "101" }],
+  uuid: [{ value: `{${UUID.toUpperCase()}}`, read: DK, back: UUID }],
+  json: [
+    { value: { a: 1, b: [1, 2] }, read: DK, back: '{"a":1,"b":[1,2]}' },
+    { value: [1, "two"], read: DK, back: '[1,"two"]' },
+  ],
+  date: [
+    { value: DAY, read: DK, back: DAY },
+    { value: new Date("2026-11-28T00:00:00.000Z"), read: DK, back: DAY },
+  ],
+  time: [{ value: "10:20:30.123456", read: DK, back: "10:20:30.123456" }],
+  time_ns: [{ value: "10:20:30.123456789", read: DK, back: "10:20:30.123456789" }],
+  "time with time zone": [{ value: "10:20:30+02:00", read: DK, back: "10:20:30+02" }],
+  interval: [{ value: "1 day 2 hours", read: DK, back: "1 day 02:00:00" }],
+  timestamp: [
+    { value: STAMP, read: DK, back: "2026-11-28 10:20:30.123" },
+    // Six fractional digits are what the column keeps; a Date would drop three.
+    { value: "2026-11-28T10:20:30.123456", read: DK, back: "2026-11-28 10:20:30.123456" },
+    // DuckDB's own cast would drop the offset unapplied; the adapter applies it.
+    { value: "2026-11-28T12:20:30.123456+02:00", read: DK, back: "2026-11-28 10:20:30.123456" },
+  ],
+  timestamp_s: [{ value: "2026-11-28T10:20:30Z", read: DK, back: "2026-11-28 10:20:30" }],
+  timestamp_ms: [{ value: STAMP, read: DK, back: "2026-11-28 10:20:30.123" }],
+  timestamp_ns: [{ value: "2026-11-28T10:20:30.123456789", read: DK, back: "2026-11-28 10:20:30.123456789" }],
+  "timestamp with time zone": [
+    { value: STAMP, read: DK, back: "2026-11-28 10:20:30.123+00" },
+    { value: "2026-11-28T12:20:30.123456+02:00", read: DK, back: "2026-11-28 10:20:30.123456+00" },
+  ],
+  timestamptz_ns: [
+    { value: "2026-11-28T12:20:30.123456789+02:00", read: DK, back: "2026-11-28 10:20:30.123456789+00" },
+  ],
+  struct: [{ value: { a: 1, b: "x" }, decl: "STRUCT(a INTEGER, b VARCHAR)", read: DK, back: "{'a': 1, 'b': x}" }],
+  map: [{ value: { a: 1 }, decl: "MAP(VARCHAR, INTEGER)", read: DK, back: "{a=1}" }],
+  union: [{ value: 5, decl: "UNION(i INTEGER, s VARCHAR)", read: DK, back: "5" }],
+  enum: [{ value: "b", decl: "ENUM('a', 'b')", read: DK, back: "b" }],
+  tuple: [{ value: [1, "x"], decl: "TUPLE(INTEGER, VARCHAR)", read: DK }],
+  variant: [{ value: "x", read: DK, back: "x" }],
+  geometry: [{ value: "POINT (1 2)", read: DK, back: "POINT (1 2)" }],
+};

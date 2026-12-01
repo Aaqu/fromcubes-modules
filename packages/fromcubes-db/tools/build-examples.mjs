@@ -214,6 +214,7 @@ ORDER BY id`,
   {
     product: "sqlite",
     // A file in <userDir>/fromcubes-db; nothing to start.
+    file: true,
     fields: { sqliteFile: "quick-start" },
     create: `CREATE TABLE IF NOT EXISTS ${TABLE} (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -223,6 +224,25 @@ ORDER BY id`,
 )`,
     select: LIMIT,
     types: { note: ["text"], reading: ["real"] },
+  },
+  {
+    product: "duckdb",
+    // In this process, a file in <userDir>/fromcubes-db; nothing to start.
+    file: true,
+    fields: { duckdbFile: "quick-start" },
+    remark:
+      "DuckDB has no identity column without a sequence of its own, so the id is a generated UUID and the newest rows are found by `created_at`.",
+    create: `CREATE TABLE IF NOT EXISTS ${TABLE} (
+  id         UUID DEFAULT uuid() PRIMARY KEY,
+  note       VARCHAR NOT NULL,
+  reading    DOUBLE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+)`,
+    select: `SELECT id, note, reading, created_at
+FROM ${TABLE}
+ORDER BY created_at DESC
+LIMIT 10`,
+    types: { note: ["varchar"], reading: ["double"] },
   },
 ];
 
@@ -247,7 +267,7 @@ function connectionNode(entry, id, port) {
     undefinedAsNull: false,
     options: "",
   };
-  if (entry.product !== "sqlite") Object.assign(node, { host: "localhost", port, database: entry.database });
+  if (!entry.file) Object.assign(node, { host: "localhost", port, database: entry.database });
   for (const field of FIELDS[engineFor(entry.product)] || []) node[field.key] = field.default;
   return Object.assign(node, entry.fields || {});
 }
@@ -330,8 +350,7 @@ function insertParams(entry) {
 }
 
 function credentialsNote(entry) {
-  if (entry.product === "sqlite")
-    return "Nothing to start: SQLite is a file, `quick-start`, in Node-RED's user directory.";
+  if (entry.file) return `Nothing to start: ${label(entry)} is a file, \`quick-start\`, in Node-RED's user directory.`;
   const pass = entry.password === "" ? "no password" : `password \`${entry.password}\``;
   return `Open the **${label(entry)} quick start** connection and enter user \`${entry.user}\`, ${pass} — an example cannot carry credentials.`;
 }

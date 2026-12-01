@@ -17,6 +17,7 @@ const BINDING = {
   oracle: "named",
   firebird: "positional",
   clickhouse: "named",
+  duckdb: "positional",
 };
 
 /** Whether one bound value can be referenced by several placeholders. */
@@ -28,6 +29,7 @@ const REUSABLE = {
   oracle: true,
   firebird: false, // `?` is strictly positional
   clickhouse: true,
+  duckdb: true, // `$1` may appear more than once, as on PostgreSQL
 };
 
 /** How a bound value is spelled: index for positional, key for named. */
@@ -42,6 +44,7 @@ const PLACEHOLDER = {
   // server converts the string to the column's type. Never the declared type —
   // that is a check, not SQL.
   clickhouse: (key) => `{${key}:Nullable(String)}`,
+  duckdb: (index) => `$${index}`,
 };
 
 /**

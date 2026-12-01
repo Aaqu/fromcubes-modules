@@ -16,6 +16,9 @@ const LOADERS = {
   sqlite: () => require("./sqlite"),
   firebird: () => require("./firebird"),
   clickhouse: () => require("./clickhouse"),
+  // Loads nothing native by itself: @duckdb/node-api is required on the first
+  // connect, so a platform without its binary fails only DuckDB connections.
+  duckdb: () => require("./duckdb"),
 };
 
 const cache = new Map();

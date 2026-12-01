@@ -4,7 +4,7 @@
  * Engines: the SQL behaviours this package actually implements — lexis,
  * placeholder binding, driver, settings builder.
  */
-const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird", "clickhouse"];
+const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird", "clickhouse", "duckdb"];
 
 /**
  * Products: what the user picks in the dialog. Each one is its own choice with
@@ -39,6 +39,7 @@ const PRODUCTS = {
   sqlite: { engine: "sqlite", label: "SQLite" },
   firebird: { engine: "firebird", label: "Firebird", defaultPort: 3050 },
   clickhouse: { engine: "clickhouse", label: "ClickHouse", defaultPort: 8123 },
+  duckdb: { engine: "duckdb", label: "DuckDB" },
 };
 
 const PRODUCT_IDS = Object.keys(PRODUCTS);
@@ -173,6 +174,19 @@ const LEXIS = {
     nestedBlockComments: true,
     doubleColonCast: true,
     identifierQuote: ["`", "`"],
+  },
+  // DuckDB: PostgreSQL's grammar — "double" identifiers, 'strings' without
+  // backslash escapes (E'…' aside), $$dollar$$ strings, nesting block comments
+  // and `::` casts (measured on 2.0).
+  duckdb: {
+    bracketQuotedIdentifiers: false,
+    backtickQuotedIdentifiers: false,
+    dollarQuotedStrings: true,
+    backslashEscapes: false,
+    hashLineComments: false,
+    nestedBlockComments: true,
+    doubleColonCast: true,
+    identifierQuote: ['"', '"'],
   },
 };
 

@@ -44,6 +44,7 @@ describe("products and engines", () => {
       "sqlite",
       "firebird",
       "clickhouse",
+      "duckdb",
     ]);
   });
 

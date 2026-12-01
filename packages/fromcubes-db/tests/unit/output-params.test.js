@@ -32,6 +32,7 @@ const UNSUPPORTED = [
   "sqlite",
   "firebird",
   "clickhouse",
+  "duckdb",
 ];
 
 const declared = (p) => (!p.as || p.as === "auto" ? p.as : p.asArgs ? `${p.as}(${p.asArgs})` : p.as);

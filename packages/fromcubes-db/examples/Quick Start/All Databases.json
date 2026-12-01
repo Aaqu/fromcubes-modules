@@ -47,7 +47,8 @@
         "fcdb-qs-all-oracle-create",
         "fcdb-qs-all-firebird-create",
         "fcdb-qs-all-clickhouse-create",
-        "fcdb-qs-all-sqlite-create"
+        "fcdb-qs-all-sqlite-create",
+        "fcdb-qs-all-duckdb-create"
       ]
     ]
   },
@@ -82,7 +83,8 @@
         "fcdb-qs-all-oracle-insert",
         "fcdb-qs-all-firebird-insert",
         "fcdb-qs-all-clickhouse-insert",
-        "fcdb-qs-all-sqlite-insert"
+        "fcdb-qs-all-sqlite-insert",
+        "fcdb-qs-all-duckdb-insert"
       ]
     ]
   },
@@ -117,7 +119,8 @@
         "fcdb-qs-all-oracle-select",
         "fcdb-qs-all-firebird-select",
         "fcdb-qs-all-clickhouse-select",
-        "fcdb-qs-all-sqlite-select"
+        "fcdb-qs-all-sqlite-select",
+        "fcdb-qs-all-duckdb-select"
       ]
     ]
   },
@@ -152,7 +155,8 @@
         "fcdb-qs-all-oracle-clear",
         "fcdb-qs-all-firebird-clear",
         "fcdb-qs-all-clickhouse-clear",
-        "fcdb-qs-all-sqlite-clear"
+        "fcdb-qs-all-sqlite-clear",
+        "fcdb-qs-all-duckdb-clear"
       ]
     ]
   },
@@ -1715,5 +1719,139 @@
     "sqliteWal": true,
     "sqliteForeignKeys": true,
     "sqliteBusyTimeoutMs": 5000
+  },
+  {
+    "id": "fcdb-qs-all-duckdb-label",
+    "type": "comment",
+    "z": "fcdb-qs-all",
+    "name": "DuckDB",
+    "info": "",
+    "x": 110,
+    "y": 860,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-all-duckdb-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "create table",
+    "connection": "fcdb-qs-all-duckdb-conn",
+    "sql": "CREATE TABLE IF NOT EXISTS fromcubes_demo (\n  id         UUID DEFAULT uuid() PRIMARY KEY,\n  note       VARCHAR NOT NULL,\n  reading    DOUBLE,\n  created_at TIMESTAMPTZ NOT NULL DEFAULT now()\n)",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 290,
+    "y": 860,
+    "wires": [
+      [
+        "fcdb-qs-all-duckdb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-duckdb-insert",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "insert",
+    "connection": "fcdb-qs-all-duckdb-conn",
+    "sql": "INSERT INTO fromcubes_demo (note, reading)\nVALUES (:note, :reading)",
+    "params": [
+      {
+        "name": "note",
+        "type": "msg",
+        "value": "payload.note",
+        "as": "varchar"
+      },
+      {
+        "name": "reading",
+        "type": "msg",
+        "value": "payload.reading",
+        "as": "double"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 450,
+    "y": 860,
+    "wires": [
+      [
+        "fcdb-qs-all-duckdb-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-duckdb-select",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "latest 10",
+    "connection": "fcdb-qs-all-duckdb-conn",
+    "sql": "SELECT id, note, reading, created_at\nFROM fromcubes_demo\nORDER BY created_at DESC\nLIMIT 10",
+    "params": [],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 610,
+    "y": 860,
+    "wires": [
+      [
+        "fcdb-qs-all-duckdb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-duckdb-clear",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-all",
+    "name": "clear table",
+    "connection": "fcdb-qs-all-duckdb-conn",
+    "sql": "DELETE FROM fromcubes_demo",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 770,
+    "y": 860,
+    "wires": [
+      [
+        "fcdb-qs-all-duckdb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-all-duckdb-debug",
+    "type": "debug",
+    "z": "fcdb-qs-all",
+    "name": "DuckDB",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 960,
+    "y": 860,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-all-duckdb-conn",
+    "type": "fromcubes-db-connection",
+    "name": "DuckDB quick start",
+    "dialect": "duckdb",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "duckdbFile": "quick-start",
+    "duckdbReadOnly": false
   }
 ]

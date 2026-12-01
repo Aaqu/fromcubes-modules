@@ -56,11 +56,11 @@
     }
 
     /**
-     * SQLite is a file, and Oracle in descriptor mode carries host, port and
-     * service in one string — neither shows the host/port/database fields.
+     * SQLite and DuckDB are files, and Oracle in descriptor mode carries host,
+     * port and service in one string — none shows the host/port/database fields.
      */
     function usesHostFields(node) {
-      if (node.dialect === "sqlite") return false;
+      if (node.dialect === "sqlite" || node.dialect === "duckdb") return false;
       return !(node.dialect === "oracle" && node.oraMode === "descriptor");
     }
 
@@ -155,6 +155,22 @@
         sqliteForeignKeys: { value: true },
         sqliteBusyTimeoutMs: { value: 5000, validate: RED.validators.number(true) },
 
+        // DuckDB: a name like SQLite's (lib/sqlite-files.js), `.duckdb` added.
+        duckdbFile: {
+          value: "",
+          validate: function (v) {
+            if (this.dialect !== "duckdb") return true;
+            const name = (v || "").trim();
+            if (name === ":memory:") return true;
+            return (
+              /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/.test(name) &&
+              name.indexOf("..") === -1 &&
+              !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name)
+            );
+          },
+        },
+        duckdbReadOnly: { value: false },
+
         // Oracle
         oraMode: { value: "easy" },
         oraConnectString: {
@@ -194,6 +210,7 @@
       label: function () {
         if (this.name) return this.name;
         if (this.dialect === "sqlite") return "sqlite:" + (this.sqliteFile || "?");
+        if (this.dialect === "duckdb") return "duckdb:" + (this.duckdbFile || "?");
         if (this.dialect === "oracle" && this.oraMode === "descriptor") {
           return "oracle://" + (this.oraConnectString || "?");
         }
@@ -203,31 +220,36 @@
       oneditprepare: function () {
         const node = this;
 
-        // SQLite: offer the databases already in <userDir>/fromcubes-db and say
-        // where the one typed will live. Typing a new name creates it.
-        let sqliteDir = "";
-        function showSqliteTarget() {
-          const name = ($("#node-config-input-sqliteFile").val() || "").trim();
-          let text = "";
-          if (name === ":memory:") text = "In memory — gone on every redeploy and restart.";
-          else if (name && sqliteDir) {
-            const file = /\.(db|sqlite|sqlite3)$/i.test(name) ? name : name + ".db";
-            text = sqliteDir + "/" + file;
-          } else if (sqliteDir) text = "Databases live in " + sqliteDir;
-          $("#fromcubes-db-sqlite-target").text(text);
-        }
-        $.getJSON("fromcubes-db/sqlite/databases")
-          .done(function (list) {
-            sqliteDir = list.directory || "";
-            const options = $("#fromcubes-db-sqlite-list").empty();
-            (list.databases || []).forEach(function (db) {
-              const kb = Math.max(1, Math.round(db.size / 1024));
-              options.append($("<option/>", { value: db.name }).text(db.file + " — " + kb + " KB"));
-            });
-            showSqliteTarget();
-          })
-          .fail(showSqliteTarget);
-        $("#node-config-input-sqliteFile").on("input change", showSqliteTarget);
+        // SQLite and DuckDB: offer the databases already in
+        // <userDir>/fromcubes-db and say where the one typed will live. Typing a
+        // new name creates it. Extensions mirror KINDS in lib/sqlite-files.js.
+        [
+          { kind: "sqlite", kept: /\.(db|sqlite|sqlite3)$/i, added: ".db" },
+          { kind: "duckdb", kept: /\.duckdb$/i, added: ".duckdb" },
+        ].forEach(function (k) {
+          let dir = "";
+          const input = $("#node-config-input-" + k.kind + "File");
+          function showTarget() {
+            const name = (input.val() || "").trim();
+            let text = "";
+            if (name === ":memory:") text = "In memory — gone on every redeploy and restart.";
+            else if (name && dir) text = dir + "/" + (k.kept.test(name) ? name : name + k.added);
+            else if (dir) text = "Databases live in " + dir;
+            $("#fromcubes-db-" + k.kind + "-target").text(text);
+          }
+          $.getJSON("fromcubes-db/" + k.kind + "/databases")
+            .done(function (list) {
+              dir = list.directory || "";
+              const options = $("#fromcubes-db-" + k.kind + "-list").empty();
+              (list.databases || []).forEach(function (db) {
+                const kb = Math.max(1, Math.round(db.size / 1024));
+                options.append($("<option/>", { value: db.name }).text(db.file + " — " + kb + " KB"));
+              });
+              showTarget();
+            })
+            .fail(showTarget);
+          input.on("input change", showTarget);
+        });
 
         fillPicker(node.dialect);
         // The list may still be in flight on the first dialog after a reload.
@@ -247,7 +269,7 @@
             $(this).toggle($(this).attr("data-dialect") === engine);
           });
 
-          const file = engine === "sqlite";
+          const file = engine === "sqlite" || engine === "duckdb";
           const descriptor = engine === "oracle" && $("#node-config-input-oraMode").val() === "descriptor";
           $("#fromcubes-db-host-fields").toggle(!descriptor && !file);
           $("#fromcubes-db-descriptor-fields").toggle(descriptor);
@@ -560,6 +582,37 @@
     </div>
   </div>
 
+  <!-- DuckDB -->
+  <div data-dialect="duckdb" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-duckdbFile"><i class="fa fa-database"></i> Database</label>
+      <input
+        type="text"
+        id="node-config-input-duckdbFile"
+        list="fromcubes-db-duckdb-list"
+        placeholder="analytics or :memory:"
+        autocomplete="off"
+      />
+      <datalist id="fromcubes-db-duckdb-list"></datalist>
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" id="fromcubes-db-duckdb-target" style="display: inline-block; max-width: 70%"></span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-duckdbReadOnly">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-duckdbReadOnly" style="width: auto; vertical-align: top" />
+      <span>Read only</span>
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Runs inside Node-RED. One process holds a database file for writing: stop other programs using it first.
+      </span>
+    </div>
+  </div>
+
   <!-- shared -->
   <div data-dialect="postgres">
     <div class="form-row">
@@ -676,6 +729,27 @@
     Uses <code>node:sqlite</code>, built into Node itself, so nothing has to be compiled at install time. Queries are
     synchronous: a slow one blocks the whole Node-RED event loop, which is fine for local data and wrong for a
     multi-gigabyte table.
+  </p>
+
+  <h3>DuckDB</h3>
+  <dl class="message-properties">
+    <dt>Database</dt>
+    <dd>
+      A name, as for SQLite: <code>analytics</code> is <code>&lt;userDir&gt;/fromcubes-db/analytics.duckdb</code>,
+      created on the first query. <code>:memory:</code> is a throwaway database. There is no host and no login.
+    </dd>
+    <dt>Read only</dt>
+    <dd>
+      Opens the file without the write lock. Every connection naming the same database must agree: they share one DuckDB
+      instance in Node-RED.
+    </dd>
+  </dl>
+  <p>
+    Runs in the Node-RED process through <code>@duckdb/node-api</code>, a prebuilt binary for Linux (x64, arm64), macOS
+    and Windows. Where there is none (32-bit ARM, or an install without optional packages) only DuckDB connections fail,
+    saying why. DuckDB takes one writing process per file: close the DuckDB CLI or another Node-RED on it first. Queries
+    run off the event loop; <b>Pool max</b> is the number of connections to the one instance, which run in parallel. The
+    query timeout interrupts the statement.
   </p>
 
   <h3>Oracle</h3>

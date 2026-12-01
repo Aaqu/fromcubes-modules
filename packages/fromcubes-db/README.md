@@ -9,9 +9,9 @@
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
 Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, Microsoft SQL
-Server, Oracle, SQLite, Firebird and ClickHouse** behind one connection node and one query node.
+Server, Oracle, SQLite, Firebird, ClickHouse and DuckDB** behind one connection node and one query node.
 Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB
-8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0 and ClickHouse 26.11.
+8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0, ClickHouse 26.11 and DuckDB 2.0.
 
 **[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — installing, the first query, parameters, declared
 types, every database's connection settings.
@@ -32,6 +32,7 @@ where two of them currently run on the same engine and the same driver:
 | SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
 | Firebird             | `firebird`    | `firebird`   | `node-firebird`, pure JS, 3050 |
 | ClickHouse           | `clickhouse`  | `clickhouse` | `@clickhouse/client`, HTTP, 8123 |
+| DuckDB               | `duckdb`      | `duckdb`     | `@duckdb/node-api`, in process |
 
 "Today" is the point: MariaDB is not MySQL and CockroachDB is not PostgreSQL, they merely
 behave alike for now. Keeping them apart means the day one needs its own driver, settings or
@@ -63,7 +64,10 @@ npm install @aaqu/fromcubes-db
 
 All drivers ship with the package, so nothing else needs installing. Oracle runs in Thin mode —
 no Oracle Instant Client required — and SQLite uses `node:sqlite` from Node itself, so there is
-no native build step anywhere.
+no native build step anywhere. DuckDB is the one native driver: a prebuilt binary per platform
+(Linux x64/arm64, macOS, Windows), installed as an optional package and loaded on the first DuckDB
+query. Where there is none — 32-bit ARM, or `npm install --omit=optional` — only DuckDB
+connections fail, with `DuckDB is not available on this platform (…)`; everything else works.
 
 **Node 24 or newer, Node-RED 5 or newer.** That is what CI runs and the only combination the
 suites are executed against.
@@ -112,6 +116,7 @@ Each database gets its own binding syntax automatically:
 | Oracle     | `WHERE id = :p1 AND name = :p2`              |
 | MySQL      | `WHERE id = ? AND name = ?`                  |
 | SQLite     | `WHERE id = ? AND name = ?`                  |
+| DuckDB     | `WHERE id = $1 AND name = $2`                |
 
 An empty `:...list` renders as `IN (NULL)` — valid SQL that matches nothing.
 
@@ -253,7 +258,7 @@ msg.rowCount  = 6
 | MySQL, MariaDB                       | `CALL proc(:id)` — every SELECT in the procedure                                                                     |
 | Oracle                               | `BEGIN proc(:id); END;` — the cursors the procedure passes to `DBMS_SQL.RETURN_RESULT`                                |
 | PostgreSQL, CockroachDB, YugabyteDB  | `SELECT * FROM fn(:id)` for a function `RETURNS SETOF refcursor`, or `CALL proc(:id)` with `INOUT … refcursor` parameters |
-| TiDB, SQLite, Firebird, ClickHouse   | not supported — none returns more than one set (TiDB has no stored procedures); the node shows a red status          |
+| TiDB, SQLite, Firebird, ClickHouse, DuckDB | not supported — none returns more than one set (TiDB has no stored procedures); the node shows a red status    |
 
 On PostgreSQL the cursors live only inside the transaction that opened them, so the node runs the
 call and a `FETCH ALL` per cursor between one `BEGIN` and `COMMIT` on one connection; a function
@@ -294,7 +299,7 @@ msg.output = { rc: 0, total: 42 }
 | Oracle                                         | `BEGIN proc(:id, :total); END;` for `OUT` parameters, `BEGIN :rc := fn(:id); END;` for a function     |
 | PostgreSQL, CockroachDB, YugabyteDB, Firebird  | not needed — `CALL` and `EXECUTE PROCEDURE` return a procedure's output parameters as a row           |
 | MySQL, MariaDB                                 | not supported — OUT parameters land in session variables a pooled connection cannot promise to keep; `SELECT` them inside the procedure |
-| TiDB, SQLite, ClickHouse                       | not supported — no stored procedures                                                                 |
+| TiDB, SQLite, ClickHouse, DuckDB               | not supported — no stored procedures                                                                 |
 
 Where they are not supported the node shows a red status and refuses every message, as it does for
 an output without a type.
@@ -314,6 +319,9 @@ the same way from every database:
 - **Binary** is a `Buffer` everywhere, SQLite included; **CLOB** is text, not a stream object.
 - **SQLite** reads an `INTEGER` past 2⁵³ (which used to fail the whole row) and parses columns
   declared `JSON`.
+- **DuckDB** follows the exact-number rule for `BIGINT`, `HUGEINT`, the unsigned integers and
+  `DECIMAL`; `TIMESTAMP_NS` arrives as ISO text with all nine digits, `±infinity` as `±Infinity`,
+  lists and structs as arrays and objects, `JSON` parsed.
 
 Two the drivers give no way to fix — cast in the SQL when it matters:
 
@@ -368,7 +376,7 @@ manual: the header button or Ctrl/Cmd+S. Esc closes without losing anything.
 Import → Examples → `@aaqu/fromcubes-db`:
 
 - **Quick Start → one per database** (PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server,
-  Oracle, SQLite, Firebird, ClickHouse) — creates the table `fromcubes_demo` on deploy, then buttons insert a row
+  Oracle, SQLite, Firebird, ClickHouse, DuckDB) — creates the table `fromcubes_demo` on deploy, then buttons insert a row
   with declared types, read the latest ten and clear the table. Every result goes to the Debug sidebar and to the
   Node-RED log. The tab's info has the `docker run` line for a matching local server and the user to enter (an
   example cannot carry credentials).
@@ -404,6 +412,7 @@ expecting you to know each driver's config shape.
 | SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
 | Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
 | SQLite     | database name (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |
+| DuckDB     | database name (or `:memory:`), read only                                     |
 
 ### SQLite databases
 
@@ -414,6 +423,13 @@ connections can each use their own. Names are letters, digits and `. _ -`; `.sql
 `.sqlite3` are kept, anything else gets `.db`. A path is refused, as is a database file replaced by
 a link — nothing a connection names can be outside that folder. Back up the folder, back up every
 database. Used as a library (below), `file` is still a plain path of your choosing.
+
+A DuckDB connection names its database the same way: `analytics` is
+`<userDir>/fromcubes-db/analytics.duckdb`. DuckDB runs inside Node-RED and lets one process hold a
+file for writing, so every connection naming the same database shares one DuckDB instance (and
+must agree on **Read only**); close the DuckDB CLI or another Node-RED on that file first.
+**Pool max** is the number of connections to that instance — they run queries in parallel, off
+the event loop. The query timeout interrupts the statement.
 
 ### User and password
 
@@ -512,7 +528,7 @@ Integration tests start one container per database (images in `tests/integration
 `FCDB_IMAGE_MYSQL=mysql:8.4` and the like swap one). CI runs the newest line of each product and
 the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7, MariaDB
 10.11, 11.4, 11.8 and 12.3, SQL Server 2022 — where types a version lacks (MySQL `VECTOR` before 9.0,
-SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite needs none, it runs against a temp
+SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite and DuckDB need none, they run against a temp
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
 
@@ -520,11 +536,11 @@ All eleven products run the same contract suite: binding and injection, spread l
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
 running server — 62 on ClickHouse, 54 on PostgreSQL and YugabyteDB, 43 on MariaDB, 39 on MySQL,
-38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 28 on Oracle, 23 on Firebird, 11 on SQLite — so the picker cannot offer a type the database does not
+38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 28 on Oracle, 23 on Firebird, 11 on SQLite, 38 on DuckDB — so the picker cannot offer a type the database does not
 have — then binds a value of each type through its declaration, reads it back and compares, sends
-every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables, `RDB$TYPES`, `system.data_type_families`): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
+every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables, `RDB$TYPES`, `system.data_type_families`, `duckdb_types()`): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and
-`tests/nodes/startup.test.js` starts a 144-node flow with eleven unreachable servers to prove that
+`tests/nodes/startup.test.js` starts a 157-node flow with eleven unreachable servers and a DuckDB file to prove that
 start-up never waits for a database.
 
 GitHub Actions runs them on every push and pull request touching the package, one job per

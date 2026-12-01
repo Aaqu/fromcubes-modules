@@ -55,17 +55,22 @@ module.exports = function (RED) {
     );
   });
 
-  // The SQLite databases already in <userDir>/fromcubes-db, for the dialog's
-  // picker. Names and sizes only — never a file's contents, never a path
-  // outside that folder.
-  RED.httpAdmin.get("/fromcubes-db/sqlite/databases", RED.auth.needsPermission("nodes.read"), function (req, res) {
-    try {
-      res.json(listDatabases(RED.settings.userDir));
-    } catch (err) {
-      RED.log.warn(`fromcubes-db: cannot list SQLite databases: ${err.message}`);
-      res.status(500).json({ error: "Cannot list SQLite databases" });
-    }
-  });
+  // The SQLite and DuckDB databases already in <userDir>/fromcubes-db, for
+  // the dialog's picker. Names and sizes only — never a file's contents, never
+  // a path outside that folder.
+  for (const [kind, label] of [
+    ["sqlite", "SQLite"],
+    ["duckdb", "DuckDB"],
+  ]) {
+    RED.httpAdmin.get(`/fromcubes-db/${kind}/databases`, RED.auth.needsPermission("nodes.read"), function (req, res) {
+      try {
+        res.json(listDatabases(RED.settings.userDir, kind));
+      } catch (err) {
+        RED.log.warn(`fromcubes-db: cannot list ${label} databases: ${err.message}`);
+        res.status(500).json({ error: `Cannot list ${label} databases` });
+      }
+    });
+  }
 
   /**
    * Holds one connection pool shared by every query node that points at it.

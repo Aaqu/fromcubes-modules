@@ -36,6 +36,7 @@ const SUPPORT = {
     reason: "Firebird returns one result set per statement — a selectable procedure is still one set",
   },
   clickhouse: { supported: false, reason: "ClickHouse has no stored procedures and returns one result set per query" },
+  duckdb: { supported: false, reason: "DuckDB has no stored procedures and returns one result set per statement" },
 };
 
 /** Whether the "result sets" shape works for this product, and if not why. */

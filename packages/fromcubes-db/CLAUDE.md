@@ -1,7 +1,7 @@
 # @aaqu/fromcubes-db
 
 Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
-CockroachDB, plus YugabyteDB (postgres engine) and TiDB (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
+CockroachDB, Firebird, ClickHouse and DuckDB, plus YugabyteDB (postgres engine) and TiDB (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
 (`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
 
 Lives in the `fromcubes-modules` monorepo (`packages/fromcubes-db`; history
@@ -207,7 +207,7 @@ Oracle `implicitResults` from `DBMS_SQL.RETURN_RESULT`; PostgreSQL, CockroachDB
 and YugabyteDB refcursors (`SETOF refcursor` function or `INOUT` procedure),
 read by `executeSets` between `BEGIN` and `COMMIT` on one client — a cursor dies
 with its transaction. Not supported: TiDB (no stored procedures, measured),
-SQLite, Firebird, ClickHouse. The pool refuses the option with a
+SQLite, Firebird, ClickHouse, DuckDB. The pool refuses the option with a
 `ParameterError` before parsing or connecting; the node refuses at start (red
 status, short text) and refuses every message through `done()`. Every set goes
 through the single result's reading (`readSet` on SQL Server, each recordset by
@@ -244,7 +244,32 @@ normalisation option back without asking.
 
 **No native build step, ever.** Drivers are plain `dependencies`, Oracle runs in
 Thin mode, and SQLite uses `node:sqlite` rather than better-sqlite3 precisely so
-the package installs from the palette manager on a Raspberry Pi.
+the package installs from the palette manager on a Raspberry Pi. The one native
+driver, DuckDB, compiles nothing either: `@duckdb/node-api` pulls a prebuilt
+binary as an optional package per platform, and it is required lazily (below).
+
+**DuckDB is loaded on the first DuckDB connect, never at require time.**
+`lib/adapters/duckdb.js` requires `@duckdb/node-api` inside `loadDriver()`;
+where the binary is missing (32-bit ARM, `--omit=optional`) only that connection
+fails, with `DuckDB is not available on this platform (<platform>-<arch>:
+<reason>)` — the package, the palette and every other database keep working.
+`setDriverLoader` is the test hook (`tests/unit/types/duckdb.test.js`). Never add
+a top-level require of it anywhere. A database is a NAME like SQLite's
+(`lib/sqlite-files.js`, kind `duckdb`, `.duckdb`); DuckDB lets one process hold a
+file for writing, so the adapter keeps ONE `DuckDBInstance` per file in the
+process (`shared`, refcounted, closed by the last pool) and every pool opens its
+own connections from it — two pools on one file with different read-only
+settings are refused. `poolMax` is the number of connections to that instance;
+they run in parallel off the event loop. No statement timeout exists, so the
+connection's query timeout calls `connection.interrupt()`. The instance runs
+with `TimeZone=UTC`; `TIMESTAMP` drops an offset in text without applying it,
+so a declared date string is rewritten with `utcWallClock` before binding.
+Binding goes through the prepared statement: `parameterTypeId(i)` (fixed by the
+SQL text) picks the bind call; a number into DECIMAL/HUGEINT/BIGNUM goes as its
+digits (DuckDB's cast is strict and refuses what does not fit), a JSON array
+into a TUPLE and anything into a MAP through `jsToDuckDBValue`, other objects as
+JSON text. Results: `reader.returnType` decides rows vs `rowsChanged` — the
+statement's kind, never a value; there is no `insertId` (use `RETURNING`).
 
 ## SQL Editor
 
@@ -323,7 +348,7 @@ also runs the older supported lines (PG 15, CRDB 25.4, MySQL 8.4/9.7, MariaDB
 skips there with `ctx.skip()` — which needs `it.for`, since `it.each` passes no
 context. A new type from a recent release needs its `since`, or the older jobs
 go red.
-SQLite needs no container. All nine databases run the same contract suite in
+SQLite and DuckDB need no container. All of them run the same contract suite in
 `tests/integration/contract.js`.
 
 `tests/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
@@ -356,7 +381,7 @@ which is why that list is JSON: plain Node reads it. A node taken
 off its tab for the helper must lose `x`/`y` with `z` — Node-RED silently
 skips a node with a position and no tab.
 
-`tests/nodes/startup.test.js` deploys 144 nodes across all eleven products with
+`tests/nodes/startup.test.js` deploys 157 nodes across all twelve products with
 nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
 `npm test` on every push, where a fake-adapter-only suite would have let a

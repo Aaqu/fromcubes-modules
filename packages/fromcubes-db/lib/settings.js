@@ -88,6 +88,16 @@ const FIELDS = {
   ],
   firebird: [{ key: "fbRole", label: "Role", type: "text", default: "", placeholder: "none" }],
   clickhouse: [{ key: "chTls", label: "HTTPS", type: "checkbox", default: false }],
+  duckdb: [
+    {
+      key: "duckdbFile",
+      label: "Database file",
+      type: "text",
+      default: "",
+      placeholder: "analytics or :memory:",
+    },
+    { key: "duckdbReadOnly", label: "Read only", type: "checkbox", default: false },
+  ],
   oracle: [
     {
       key: "oraMode",
@@ -252,7 +262,20 @@ function clickhouse(config) {
   return config.chTls ? { tls: true } : {};
 }
 
-const BUILDERS = { postgres, mysql, mssql, oracle, sqlite, firebird, clickhouse };
+/**
+ * A name in <userDir>/fromcubes-db, like SQLite: `analytics` is
+ * `analytics.duckdb` (see lib/sqlite-files.js).
+ */
+function duckdb(config, context = {}) {
+  const name = text(config.duckdbFile) || text(config.database);
+  if (!name) {
+    throw new ParameterError("DuckDB needs a database name (or :memory:)", { dialect: "duckdb" });
+  }
+  const { file, directory } = resolveDatabase(name, context.userDir, "duckdb");
+  return { file, directory, readOnly: truthy(config.duckdbReadOnly), options: {} };
+}
+
+const BUILDERS = { postgres, mysql, mssql, oracle, sqlite, firebird, clickhouse, duckdb };
 
 /**
  * Turns the dialect-specific dialog fields into driver configuration.

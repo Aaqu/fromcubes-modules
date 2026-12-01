@@ -21,6 +21,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | Firebird | `RDB$TYPES` for `RDB$FIELD_TYPE` — storage types by internal name (`TEXT`, `VARYING`, `INT64` …), mapped to SQL names |
 | ClickHouse | `system.data_type_families`, aliases included (`alias_to`); stored type from `system.columns` |
 | SQLite | none — any name is accepted and mapped to an affinity |
+| DuckDB | `duckdb_types()` (built-in, aliases included); stored type from `information_schema.columns` |
 
 Every listed name must be catalogued or left out with a written reason
 (system types such as `oid` and `regclass`, PL/SQL-only types, MariaDB's
@@ -55,6 +56,7 @@ LTS line.
 | Firebird | `firebirdsql/firebird:5.0.3` | 5.0 (4.0 still maintained) |
 | ClickHouse | `clickhouse/clickhouse-server:26.11` | 26.11 (26.8, 26.3 and 25.8 are LTS) |
 | SQLite | `node:sqlite` in Node 24 | — |
+| DuckDB | `@duckdb/node-api` 2.0.1-r.1, in process | 2.0 |
 
 Older lines still supported and widely run are a job each in
 `.github/workflows/db-integration.yml`: PostgreSQL 15, CockroachDB 25.4, MySQL
@@ -87,6 +89,7 @@ older server refuses the type itself.
 | Oracle | <https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Data-Types.html> | **yes — Table 2-1, codes and limits in one place** | **yes** |
 | SQLite | <https://www.sqlite.org/datatype3.html> | yes — 5 storage classes, 5 affinities | n/a — the engine ignores limits |
 | ClickHouse | <https://clickhouse.com/docs/sql-reference/data-types> | no — an index; `system.data_type_families` is the list | no — one page per type |
+| DuckDB | <https://duckdb.org/docs/stable/sql/data_types/overview> | yes — general-purpose and nested types, with aliases | partly — numeric, timestamp and interval pages |
 
 Three things follow from that table, and they shape the catalogue:
 
@@ -340,6 +343,45 @@ parameter (bytes that are not UTF-8 are refused — send hex and write
 `VALUES` is stored as its own placeholder text), `AggregateFunction`,
 `SimpleAggregateFunction` (declare the type inside), `Nested` (flattened into
 arrays), `Nothing` and the deprecated `Object`.
+
+## DuckDB
+
+Sources: [Data Types overview](https://duckdb.org/docs/stable/sql/data_types/overview),
+[Numeric Types](https://duckdb.org/docs/stable/sql/data_types/numeric),
+[Timestamp Types](https://duckdb.org/docs/stable/sql/data_types/timestamp),
+[Interval Type](https://duckdb.org/docs/stable/sql/data_types/interval),
+and `duckdb_types()` for the aliases. Version 2.0 (`@duckdb/node-api` 2.0.1-r.1).
+
+| Type | Limit |
+| --- | --- |
+| `tinyint`, `smallint`, `integer`, `bigint`, `hugeint` (`int1` … `int128`, `int`, `long`, `short`, `signed`, `oid`) | 8 / 16 / 32 / 64 / 128-bit signed |
+| `utinyint` … `uhugeint` (`uint8` … `uint128`) | 0 … 2⁸−1 / … / 2¹²⁸−1 |
+| `bignum` (`varint`) | variable length, about ±4.27e20201778 — nothing a flow can reach |
+| `decimal(p,s)` (`numeric`, `dec`) | p 1 … 38, s 0 … p; bare `DECIMAL` is (18,3), `DECIMAL(p)` is scale 0 |
+| `float` (`float4`, `real`), `double` (`float8`) | IEEE single / double; `NaN`, `Infinity` accepted (not in `decimal`) |
+| `boolean` (`bool`, `logical`) | — |
+| `varchar` (`char`, `bpchar`, `text`, `string`, `nvarchar`) | no limit; `VARCHAR(n)` is accepted and **not enforced** (measured) — a declared length is our check only |
+| `blob` (`bytea`, `binary`, `varbinary`) | no length; `BLOB(n)` refused |
+| `bit` (`bitstring`) | a string of 0 and 1 |
+| `uuid` (`guid`), `json` | — |
+| `date`, `timestamp` (`datetime`), `timestamp_s`, `timestamp_ms`, `timestamp with time zone` (`timestamptz`) | 5877642 BC … 294247 AD, past a JS Date both ways; `timestamp` keeps microseconds (text past three digits) |
+| `timestamp_ns`, `timestamptz_ns` | 1677-09-21 00:12:43.145224194 … 2262-04-11 23:47:16.854775806 UTC (int64 nanoseconds, the ends reserved for ±infinity — measured; the catalogue's ends are rounded inwards to milliseconds) |
+| `time`, `time_ns`, `time with time zone` (`timetz`) | a time of day as text; 24:00:00 accepted; `TIME(p)` refused |
+| `interval` | DuckDB's text: `1 day 2 hours`, `01:02:03`, `2 days ago`; ISO 8601 `P1DT2H` refused (measured) |
+| `struct` (`row`), `map`, `union`, `tuple`, `enum` | a declaration names what is inside: `STRUCT(a INTEGER)`, `MAP(VARCHAR, INTEGER)`, `ENUM('a', 'b')` |
+| `variant`, `geometry` | any value / WKT text |
+
+A list is declared `INTEGER[]` and an array `INTEGER[3]` — the element type,
+not a type name, so they are not in the catalogue (an `auto` parameter binds a
+JS array). Left out, each measured: `null` and `type` (refused as columns),
+`parquet_variant` (the Parquet reader's internal form of `variant`).
+
+Every value is bound through DuckDB's prepared-statement API (`$n`), typed by
+what the statement expects at that position: an exact number into `decimal`,
+`hugeint` or `bignum` goes as its own digits and DuckDB's cast — strict,
+refusing a value that does not fit — makes it the column's type. `TIMESTAMP`
+drops an offset in text without applying it, so date text is rewritten as its
+UTC wall clock first; the instance's `TimeZone` is UTC.
 
 ## SQL Server
 
