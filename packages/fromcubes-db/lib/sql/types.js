@@ -790,6 +790,22 @@ for (const spatial of [
 ])
   delete TYPES.tidb[spatial];
 
+// Vitess routes MySQL's protocol to MySQL servers behind it: MySQL's own
+// catalogue, on the MySQL version the tablets run (8.0 or 8.4).
+TYPES.vitess = { ...TYPES.mysql };
+
+// OceanBase CE runs in MySQL mode only (Oracle mode is the enterprise
+// edition's). Its reference documents MySQL's types; the differences are set
+// below from that reference and the contract's run.
+TYPES.oceanbase = {
+  ...TYPES.mysql,
+  // MySQL's BINARY synonym CHAR BYTE is a syntax error here (measured).
+  binary: { ...TYPES.mysql.binary, aliases: [] },
+  // TIMESTAMP is not MySQL's 1970 … 2038: it holds DATETIME's range (measured:
+  // 9999-12-31 23:59:59.999999 stored, year 10000 refused, 1969 and 2039 stored).
+  timestamp: { ...TYPES.mysql.timestamp, minDate: MYSQL_DATE_START, maxDate: MYSQL_DATE_END },
+};
+
 // YugabyteDB's YSQL is PostgreSQL's query layer; the same, minus what it lacks.
 TYPES.yugabytedb = {
   ...TYPES.postgres,
@@ -799,6 +815,51 @@ TYPES.yugabytedb = {
   // 2025.2 takes the column but not a value: "unsupported XML feature" (built
   // without libxml). 2026.1 stores it (measured on both).
   xml: { ...TYPES.postgres.xml, since: "2026.1" },
+};
+
+// TimescaleDB is PostgreSQL with an extension loaded: every PostgreSQL type,
+// nothing added as a column type (a hypertable is an ordinary table to a
+// statement). The contract runs the PostgreSQL list on its image.
+TYPES.timescaledb = { ...TYPES.postgres };
+
+// CrateDB speaks PostgreSQL's wire protocol but is its own database: its own
+// type list ("Data types" in its reference), checked column by column and
+// against its pg_type by the contract (tests/integration/cratedb.test.js).
+const CRATE_START = "0001-01-01T00:00:00.000Z";
+TYPES.cratedb = {
+  // `bool` is not a name here ("Cannot find data type: bool").
+  boolean: plain("boolean"),
+  text: text(undefined, "chars", ["string"]),
+  // A length is enforced ("'abcd' is too long for the text type of length: 3")
+  // and is a Java int: 2147483647 is taken, one more is "integer overflow".
+  // The dictionary reports varchar(n) as text.
+  varchar: text(2147483647, "chars", ["character varying"], { unboundedWhenBare: true }),
+  char: text(2147483647, "chars", ["character"], { defaultLength: 1 }),
+  byte: int(-128n, 127n),
+  smallint: int(...INT16, ["short", "int2"]),
+  integer: int(...INT32, ["int", "int4"]),
+  // One short of int64 at both ends: 9223372036854775807 and
+  // -9223372036854775808 are refused ("exceeds allowed range for column of
+  // type bigint", measured on 6.5).
+  bigint: int(INT64[0] + 1n, INT64[1] - 1n, ["long", "int8"]),
+  real: { ...plain("number", ["float", "float4"]), maxAbs: 3.4028235e38 },
+  "double precision": { ...plain("number", ["double", "float8"]), maxAbs: 1.7976931348623157e308 },
+  // "Only up to 38 can be stored"; a bare NUMERIC column is refused.
+  numeric: dec(38, 38, 0, ["decimal"], { exact: true }),
+  // Milliseconds; the range is far wider than a Date's, but a year before 1 goes
+  // out in PostgreSQL's "BC" spelling, which CrateDB cannot parse (measured).
+  // DATE reads only YYYY-MM-DD, not pg's timestamp text (bindAs).
+  date: { ...plain("date"), minDate: CRATE_START, bindAs: "day" },
+  timestamp: { ...plain("date", ["timestamp without time zone"]), minDate: CRATE_START },
+  "timestamp with time zone": { ...plain("date", ["timestamptz"]), minDate: CRATE_START },
+  bit: TYPES.postgres.bit,
+  ip: literal(/^[0-9A-Fa-f:.]+$/, "an IPv4 or IPv6 address"),
+  uuid: TYPES.postgres.uuid,
+  // A JSON object; GeoJSON for a shape.
+  object: plain("json"),
+  geo_shape: plain("json"),
+  // Up to 2048 float32 elements, sent as an array (it refuses "[1,2]" text).
+  float_vector: vec(2048, { maxAbs: FLOAT32_MAX, bindAs: "array" }),
 };
 
 // Firebird 5.0 Language Reference, chapter 3 "Data Types and Subtypes" (see

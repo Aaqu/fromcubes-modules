@@ -1,7 +1,8 @@
 # @aaqu/fromcubes-db
 
-Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
-CockroachDB, plus YugabyteDB (postgres engine) and TiDB (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
+Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite,
+Firebird, ClickHouse and CockroachDB, plus YugabyteDB, TimescaleDB and CrateDB
+(postgres engine) and TiDB, Vitess and OceanBase (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
 (`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
 
 Lives in the `fromcubes-modules` monorepo (`packages/fromcubes-db`; history
@@ -212,14 +213,30 @@ pinned in the contract's "read back without loss" (`LOSSY`): SQL Server decimal
 (tedious computes a double) and json/vector (arrive as varchar), MariaDB vector
 (plain binary on the wire). Values only — column names stay untouched.
 
-**Result sets are decided per product, in `lib/result-sets.js` (`SUPPORT`).**
+**What a product can do lives in one table, `lib/capabilities.js`
+(`CAPABILITIES`).** Keyed by engine with product overrides (each capability
+falls back on its own), values `true` or a reason string. `resultSets` and
+`outputs` are opt-in; the statement capabilities (`transactions`, `delete`,
+`update`, `returning`) default to `true` and are refused only where measured.
+Whether a statement needs one is decided from the SQL text (`statementNeeds`,
+over `parseSql(...).code` — comments, strings, quoted identifiers and
+placeholders blanked), never from a value. Refused in four places with the same
+words: the pool (`assertStatementSupported`, a `ParameterError` before
+connecting), the node at start (`statementProblem` → red status "… not
+supported on <Label>", every message refused), the SQL Editor preview
+(`statement`) and the edit dialog (`#fcdb-caps-hint`, from
+`GET fromcubes-db/products` → `capabilities`). Today only CrateDB refuses
+one: transaction control. Add a product's gap there, never a parallel table.
+
+**Result sets are decided per product (`resultSets` in `lib/capabilities.js`; `lib/result-sets.js` reads it).**
 Measured on real servers: SQL Server `recordsets`; MySQL/MariaDB `CALL` (an
 array per SELECT plus a trailing `ResultSetHeader`, dropped — `setsOf`);
 Oracle `implicitResults` from `DBMS_SQL.RETURN_RESULT`; PostgreSQL, CockroachDB
 and YugabyteDB refcursors (`SETOF refcursor` function or `INOUT` procedure),
 read by `executeSets` between `BEGIN` and `COMMIT` on one client — a cursor dies
-with its transaction. Not supported: TiDB (no stored procedures, measured),
-SQLite, Firebird, ClickHouse. The pool refuses the option with a
+with its transaction. Not supported: TiDB and CrateDB (no stored procedures,
+measured), Vitess (cannot prepare `CALL`, measured), SQLite, Firebird,
+ClickHouse. The pool refuses the option with a
 `ParameterError` before parsing or connecting; the node refuses at start (red
 status, short text) and refuses every message through `done()`. Every set goes
 through the single result's reading (`readSet` on SQL Server, each recordset by
@@ -232,8 +249,8 @@ mirrored in `nodes/query.html` (a test compares them). `node-red-node-test-helpe
 0.3.6 does not start Catch nodes under Node-RED 5, so node tests check the
 hand-off (`node.error(err, msg)`) instead.
 
-**Output parameters, in `lib/output-params.js` (`SUPPORT`), SQL Server and
-Oracle only.** A parameter row with source `out` is not evaluated: the node
+**Output parameters (`outputs` in `lib/capabilities.js`, read by
+`lib/output-params.js`), SQL Server and Oracle only.** A parameter row with source `out` is not evaluated: the node
 binds an `Out` (`lib/bound.js`, the declared type and nothing else — a type is
 required, refused at start without one). `compile()` records `outputs`
 (name → bind key; named binding only, never a `:...` list), the adapter declares
@@ -458,6 +475,34 @@ dictionary inventory — its reference is the only list. YugabyteDB refuses
 them first. Images: `pingcap/tidb` (single node, embedded storage, root
 without password, port 4000), `yugabytedb/yugabyte` run as `bin/yugabyted
 start --background=false` (user/password `yugabyte`, port 5433).
+
+## TimescaleDB, Vitess, OceanBase, CrateDB
+
+TimescaleDB is PostgreSQL with an extension: PostgreSQL's catalogue, image
+`timescale/timescaledb` (pg 18). Vitess (`vitess/vttestserver`, amd64 only,
+MySQL port = PORT+3) is MySQL's catalogue through vtgate; it cannot prepare
+`CALL`, so no result sets or outputs. OceanBase CE (`MODE=slim`, ~3.4 GB, user
+`root@test`) is MySQL's catalogue with TIMESTAMP on DATETIME's range and no
+`CHAR BYTE`; a session holds at most 50 open prepared statements
+(`open_cursors`), so mysql2 keeps 32 there (`PREPARED_PER_CONNECTION` in
+`lib/adapters/mysql.js`). CrateDB (`crate`, `-Cdiscovery.type=single-node`,
+user `crate`, db `doc`) has its own catalogue (`TYPES.cratedb`): no binary,
+bigint one short of int64 at both ends, `float_vector` bound as an array and
+DATE as a bare day (`bindAs` in `toPg`). It has no transactions (ROLLBACK is a
+syntax error), no UNIQUE, no auto-increment, and a write is visible only after
+a refresh: the contract's `refreshAfterWrite` runs `REFRESH TABLE` after each
+write (test-only — the package never adds a statement), and its Quick Start
+carries a `refresh` node (`refresh` in `tools/build-examples.mjs`).
+
+Tried and not added (2026-12): StarRocks 4.1 prepares only SELECT ("not
+supported in the prepared statement protocol yet" for DML/DDL) and every value
+here is bound server-side, so writes are impossible without putting values in
+SQL text. Apache Doris 4.1 prepares DML but answers the prepare of DDL/BEGIN
+with a reply mysql2 cannot read; its all-in-one image's backend did not come up
+reliably on an 8 GB Docker VM. QuestDB 10.2 binds well but has no DELETE, no
+RETURNING, no transactions, and stores NULL as the type's minimum (INT, LONG)
+or not at all (BOOLEAN, BYTE, SHORT read back false/0) — the contract's null
+and bounds claims cannot hold there.
 
 ## Products vs engines
 

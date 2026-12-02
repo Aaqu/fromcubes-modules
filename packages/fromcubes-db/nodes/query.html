@@ -436,6 +436,23 @@
           }
         }
 
+        // What this database cannot do with a statement (DELETE on QuestDB,
+        // transactions on CrateDB): said here, up front — the node refuses
+        // such a statement at deploy, with the same reason.
+        function refreshCapsHint(entry) {
+          const caps = (entry && entry.capabilities) || {};
+          const lines = ["transactions", "delete", "update", "returning"]
+            .filter(function (name) {
+              return caps[name] && caps[name].supported === false;
+            })
+            .map(function (name) {
+              return caps[name].reason;
+            });
+          $("#fcdb-caps-hint")
+            .text(lines.length ? entry.label + ": " + lines.join(" — ") : "")
+            .toggle(lines.length > 0);
+        }
+
         function refreshSetsSupport() {
           const product = selectedProduct();
           loadProducts().then(function (products) {
@@ -445,6 +462,7 @@
             // Unknown until a connection is picked: offer it, the node checks.
             setsSupported = !entry || entry.resultSets !== false;
             outputsProblem = entry && entry.outputs === false ? entry.outputsReason : "";
+            refreshCapsHint(entry);
             refreshSets();
             updateHint();
           });
@@ -720,6 +738,7 @@
         Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
         pasted into the statement.
       </div>
+      <div id="fcdb-caps-hint" class="form-tips" style="display: none; margin-bottom: 10px; color: #8a6d3b"></div>
 
       <div class="form-row">
         <label><i class="fa fa-list"></i> Parameters</label>
@@ -891,19 +910,19 @@
   <dl class="message-properties">
     <dt>SQL Server</dt>
     <dd><code>EXEC dbo.load @id = :id</code> — every SELECT the procedure (or the batch) runs.</dd>
-    <dt>MySQL, MariaDB</dt>
+    <dt>MySQL, MariaDB, OceanBase</dt>
     <dd><code>CALL load(:id)</code> — every SELECT inside the procedure.</dd>
     <dt>Oracle</dt>
     <dd>
       <code>BEGIN load(:id); END;</code> — the cursors the procedure hands to <code>DBMS_SQL.RETURN_RESULT</code>.
     </dd>
-    <dt>PostgreSQL, CockroachDB, YugabyteDB</dt>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB</dt>
     <dd>
       <code>SELECT * FROM load(:id)</code> for a function <code>RETURNS SETOF refcursor</code>, or
       <code>CALL load(:id, NULL, NULL)</code> for a procedure with <code>INOUT … refcursor</code> parameters — each
       cursor is read in the same transaction that opened it.
     </dd>
-    <dt>TiDB, SQLite, Firebird, ClickHouse</dt>
+    <dt>TiDB, Vitess, CrateDB, SQLite, Firebird, ClickHouse</dt>
     <dd>Not supported — none of them returns more than one set; the node shows a red status and refuses messages.</dd>
   </dl>
   <p>A plain SELECT under this shape is one set; a statement that returns no rows, none.</p>
@@ -932,9 +951,9 @@
       <code>BEGIN :rc := f(:id); END;</code> for a function. Text and binary outputs stop at 32767 bytes — return a
       longer CLOB with a SELECT.
     </dd>
-    <dt>PostgreSQL, CockroachDB, YugabyteDB, Firebird</dt>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, Firebird</dt>
     <dd>Not needed — <code>CALL</code> and <code>EXECUTE PROCEDURE</code> return the output parameters as a row.</dd>
-    <dt>MySQL, MariaDB, TiDB, SQLite, ClickHouse</dt>
+    <dt>MySQL, MariaDB, TiDB, Vitess, OceanBase, CrateDB, SQLite, ClickHouse</dt>
     <dd>
       Not supported — MySQL keeps OUT parameters in session variables a pooled connection cannot promise; SELECT them
       inside the procedure instead.

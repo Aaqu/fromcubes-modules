@@ -4,6 +4,7 @@ const { ManagedPool } = require("../lib/pool");
 const { isProduct, lexisFor, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { resultSetSupport } = require("../lib/result-sets");
 const { outputSupport } = require("../lib/output-params");
+const { capabilitiesOf } = require("../lib/capabilities");
 const { typesFor } = require("../lib/sql/types");
 const { driverConfigFor } = require("../lib/settings");
 const { listDatabases } = require("../lib/sqlite-files");
@@ -27,6 +28,8 @@ module.exports = function (RED) {
         // The SQL Editor converts pasted placeholders with the same lexis the
         // parser uses, so lib/sql/dialect.js stays the only copy of it.
         lexis: lexisFor(id),
+        // Every capability with its reason, for the dialogs' hints.
+        capabilities: capabilitiesOf(id),
       })),
     );
   });

@@ -8,10 +8,11 @@
 [![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/KYzsfKkYxX)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
-Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, Microsoft SQL
-Server, Oracle, SQLite, Firebird and ClickHouse** behind one connection node and one query node.
-Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB
-8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0 and ClickHouse 26.11.
+Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, CrateDB, MySQL, MariaDB, TiDB,
+Vitess, OceanBase, Microsoft SQL Server, Oracle, SQLite, Firebird and ClickHouse** behind one connection
+node and one query node. Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, TimescaleDB
+2.32, CrateDB 6.5, MySQL 26.10, MariaDB 13.1, TiDB 8.5, Vitess 24, OceanBase 4.4, SQL Server 2025, Oracle
+26ai, Firebird 5.0 and ClickHouse 26.11.
 
 **[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — installing, the first query, parameters, declared
 types, every database's connection settings.
@@ -24,9 +25,13 @@ where two of them currently run on the same engine and the same driver:
 | PostgreSQL           | `postgres`    | `postgres`   | `pg`                           |
 | CockroachDB          | `cockroachdb` | `postgres`   | `pg` — Postgres wire protocol  |
 | YugabyteDB           | `yugabytedb`  | `postgres`   | `pg` — YSQL, port 5433         |
+| TimescaleDB          | `timescaledb` | `postgres`   | `pg` — PostgreSQL + extension  |
+| CrateDB              | `cratedb`     | `postgres`   | `pg` — Postgres wire protocol  |
 | MySQL                | `mysql`       | `mysql`      | `mysql2`                       |
 | MariaDB              | `mariadb`     | `mysql`      | `mysql2`                       |
 | TiDB                 | `tidb`        | `mysql`      | `mysql2` — MySQL protocol, 4000 |
+| Vitess               | `vitess`      | `mysql`      | `mysql2` — through vtgate      |
+| OceanBase            | `oceanbase`   | `mysql`      | `mysql2` — MySQL mode, 2881    |
 | Microsoft SQL Server | `mssql`       | `mssql`      | `mssql` / tedious              |
 | Oracle               | `oracle`      | `oracle`     | `oracledb`, Thin mode          |
 | SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
@@ -38,9 +43,11 @@ behave alike for now. Keeping them apart means the day one needs its own driver,
 binding rule, it gets one — without unpicking the choice from every saved flow first.
 
 Every one of them has its own integration suite running the same contract against a real
-server — CockroachDB, YugabyteDB, MariaDB and TiDB included, so "it speaks the same protocol" is
+server — every product on a shared engine included, so "it speaks the same protocol" is
 tested, not assumed. It is also how their differences were found: TiDB has no spatial types and
-takes a vector as `[1,2.5]` text; YugabyteDB's `numeric` refuses `NaN` and `Infinity`.
+takes a vector as `[1,2.5]` text; YugabyteDB's `numeric` refuses `NaN` and `Infinity`; Vitess cannot
+prepare a `CALL`; OceanBase allows 50 open prepared statements per session; CrateDB has its own types,
+no transactions, and shows a write only after `REFRESH TABLE`.
 
 Two things this package is strict about:
 
@@ -252,8 +259,9 @@ msg.rowCount  = 6
 | SQL Server                           | `EXEC dbo.proc @id = :id` — every SELECT in the procedure, or in a batch of SELECTs                                  |
 | MySQL, MariaDB                       | `CALL proc(:id)` — every SELECT in the procedure                                                                     |
 | Oracle                               | `BEGIN proc(:id); END;` — the cursors the procedure passes to `DBMS_SQL.RETURN_RESULT`                                |
-| PostgreSQL, CockroachDB, YugabyteDB  | `SELECT * FROM fn(:id)` for a function `RETURNS SETOF refcursor`, or `CALL proc(:id)` with `INOUT … refcursor` parameters |
-| TiDB, SQLite, Firebird, ClickHouse   | not supported — none returns more than one set (TiDB has no stored procedures); the node shows a red status          |
+| PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB | `SELECT * FROM fn(:id)` for a function `RETURNS SETOF refcursor`, or `CALL proc(:id)` with `INOUT … refcursor` parameters |
+| OceanBase                            | `CALL proc(:id)`, as on MySQL                                                                                        |
+| TiDB, Vitess, CrateDB, SQLite, Firebird, ClickHouse | not supported — none returns more than one set (TiDB and CrateDB have no stored procedures, Vitess cannot prepare a `CALL`); the node shows a red status |
 
 On PostgreSQL the cursors live only inside the transaction that opened them, so the node runs the
 call and a `FETCH ALL` per cursor between one `BEGIN` and `COMMIT` on one connection; a function
@@ -319,12 +327,22 @@ With `:counter` from `msg.payload.counter` (`7`), out ticked, type `int`: `msg.o
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | SQL Server                                     | `EXEC :rc = dbo.proc @id = :id, @total = :total OUTPUT`, or `SET :n = (SELECT COUNT(*) FROM t)`       |
 | Oracle                                         | `BEGIN proc(:id, :total); END;` for `OUT` parameters, `BEGIN :rc := fn(:id); END;` for a function     |
-| PostgreSQL, CockroachDB, YugabyteDB, Firebird  | not needed — `CALL` and `EXECUTE PROCEDURE` return a procedure's output parameters as a row           |
-| MySQL, MariaDB                                 | not supported — OUT parameters land in session variables a pooled connection cannot promise to keep; `SELECT` them inside the procedure |
-| TiDB, SQLite, ClickHouse                       | not supported — no stored procedures                                                                 |
+| PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, Firebird | not needed — `CALL` and `EXECUTE PROCEDURE` return a procedure's output parameters as a row |
+| MySQL, MariaDB, OceanBase, Vitess              | not supported — OUT parameters land in session variables a pooled connection cannot promise to keep; `SELECT` them inside the procedure (Vitess cannot prepare a `CALL` at all) |
+| TiDB, CrateDB, SQLite, ClickHouse              | not supported — no stored procedures                                                                 |
 
 Where they are not supported the node shows a red status and refuses every message, as it does for
 an output without a type.
+
+### What a database cannot do
+
+Each product carries a table of what it can do (`lib/capabilities.js`): result sets, output
+parameters, and the statements some databases do not have — transaction control, `DELETE`,
+`UPDATE`, `RETURNING`. A statement the chosen database cannot run is caught from the SQL text
+before anything is sent: the edit dialog lists the product's gaps under the SQL, the SQL Editor
+marks the statement, the deployed node shows a red status such as *Transactions not supported on
+CrateDB* and refuses every message with the reason. Today that is CrateDB's transaction control
+(it accepts `BEGIN` and `COMMIT` and ignores them, and has no `ROLLBACK`).
 
 ### Values read back
 
@@ -413,12 +431,12 @@ manual: the header button or Ctrl/Cmd+S. Esc closes without losing anything.
 
 Import → Examples → `@aaqu/fromcubes-db`:
 
-- **Quick Start → one per database** (PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server,
-  Oracle, SQLite, Firebird, ClickHouse) — creates the table `fromcubes_demo` on deploy, then buttons insert a row
+- **Quick Start → one per database** (PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, CrateDB, MySQL, MariaDB,
+  TiDB, Vitess, OceanBase, SQL Server, Oracle, SQLite, Firebird, ClickHouse) — creates the table `fromcubes_demo` on deploy, then buttons insert a row
   with declared types, read the latest ten and clear the table. Every result goes to the Debug sidebar and to the
   Node-RED log. The tab's info has the `docker run` line for a matching local server and the user to enter (an
   example cannot carry credentials).
-- **Quick Start → All Databases** — the same rows for all eleven on one tab, driven by four buttons at once; a
+- **Quick Start → All Databases** — the same rows for all fifteen on one tab, driven by four buttons at once; a
   server that is not running only fails its own row. MariaDB is on 3307 there, beside MySQL.
 
 The Quick Start files are generated by `tools/build-examples.mjs` from one table of statements, so the combined
@@ -571,11 +589,11 @@ SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` —
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
 
-All eleven products run the same contract suite: binding and injection, spread lists, nulls and
+All fifteen products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
-running server — 62 on ClickHouse, 54 on PostgreSQL and YugabyteDB, 43 on MariaDB, 39 on MySQL,
-38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 28 on Oracle, 23 on Firebird, 11 on SQLite — so the picker cannot offer a type the database does not
+running server — 62 on ClickHouse, 54 on PostgreSQL, YugabyteDB and TimescaleDB, 43 on MariaDB, 39 on
+MySQL, Vitess and OceanBase, 38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 20 on CrateDB, 28 on Oracle, 23 on Firebird, 11 on SQLite — so the picker cannot offer a type the database does not
 have — then binds a value of each type through its declaration, reads it back and compares, sends
 every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables, `RDB$TYPES`, `system.data_type_families`): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and

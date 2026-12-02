@@ -1,7 +1,8 @@
 "use strict";
 
 const { ParameterError, ResultSetCountError } = require("./errors");
-const { byDatabase, isProduct, PRODUCTS } = require("./sql/dialect");
+const { isProduct, PRODUCTS } = require("./sql/dialect");
+const { capability } = require("./capabilities");
 
 /**
  * The "result sets" result shape: every result set a statement produced, not
@@ -19,30 +20,13 @@ const { byDatabase, isProduct, PRODUCTS } = require("./sql/dialect");
  *             the one transaction that opened it
  *
  * Supported is a property of the product, not the engine: TiDB runs on the
- * MySQL adapter but has no stored procedures at all.
+ * MySQL adapter but has no stored procedures at all. The per-product answer
+ * lives with the other capabilities in lib/capabilities.js.
  */
-const SUPPORT = {
-  mssql: { supported: true },
-  mysql: { supported: true },
-  tidb: { supported: false, reason: "TiDB has no stored procedures, so a statement returns one result set at most" },
-  oracle: { supported: true },
-  postgres: { supported: true },
-  sqlite: {
-    supported: false,
-    reason: "SQLite has no stored procedures and runs one statement at a time, so it returns one result set at most",
-  },
-  firebird: {
-    supported: false,
-    reason: "Firebird returns one result set per statement — a selectable procedure is still one set",
-  },
-  clickhouse: { supported: false, reason: "ClickHouse has no stored procedures and returns one result set per query" },
-};
 
 /** Whether the "result sets" shape works for this product, and if not why. */
 function resultSetSupport(product) {
-  if (!isProduct(product)) return { supported: false, reason: `Unknown database: ${product}` };
-  const entry = byDatabase(SUPPORT, product);
-  return entry || { supported: false, reason: `${PRODUCTS[product].label} does not return several result sets` };
+  return capability(product, "resultSets");
 }
 
 /**
@@ -151,7 +135,6 @@ function assertResultSetsSupported(product) {
 }
 
 module.exports = {
-  SUPPORT,
   SET_NAME,
   RESERVED,
   MAX_NAME_LENGTH,

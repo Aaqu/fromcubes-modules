@@ -1,0 +1,299 @@
+[
+  {
+    "id": "fcdb-qs-cratedb",
+    "type": "tab",
+    "label": "CrateDB quick start",
+    "disabled": false,
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on CrateDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-cratedb -p 5432:5432 -e CRATE_HEAP_SIZE=1g crate:6.5.2 -Cdiscovery.type=single-node\n\nOpen the **CrateDB quick start** connection and enter user `crate`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\nCrateDB has no auto-increment (`gen_random_text_uuid()` makes the id) and no transactions. A written row shows up in a read only after the table refreshes — once a second, or at once with `REFRESH TABLE`, which the **refresh** node runs after every write.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
+  },
+  {
+    "id": "fcdb-qs-cratedb-note",
+    "type": "comment",
+    "z": "fcdb-qs-cratedb",
+    "name": "CrateDB: create → insert → select → clear (see the tab's info)",
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on CrateDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-cratedb -p 5432:5432 -e CRATE_HEAP_SIZE=1g crate:6.5.2 -Cdiscovery.type=single-node\n\nOpen the **CrateDB quick start** connection and enter user `crate`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\nCrateDB has no auto-increment (`gen_random_text_uuid()` makes the id) and no transactions. A written row shows up in a read only after the table refreshes — once a second, or at once with `REFRESH TABLE`, which the **refresh** node runs after every write.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
+    "x": 260,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-cratedb-on-deploy",
+    "type": "inject",
+    "z": "fcdb-qs-cratedb",
+    "name": "on deploy",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-create"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-cratedb",
+    "name": "create table",
+    "connection": "fcdb-qs-cratedb-conn",
+    "sql": "CREATE TABLE IF NOT EXISTS fromcubes_demo (\n  id         TEXT DEFAULT gen_random_text_uuid() PRIMARY KEY,\n  note       TEXT NOT NULL,\n  reading    DOUBLE PRECISION,\n  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()\n)",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-go",
+    "type": "inject",
+    "z": "fcdb-qs-cratedb",
+    "name": "insert a row",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "{\"note\":\"hello\",\"reading\":21.5}",
+    "payloadType": "json",
+    "x": 150,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-insert"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-insert",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-cratedb",
+    "name": "insert",
+    "connection": "fcdb-qs-cratedb-conn",
+    "sql": "INSERT INTO fromcubes_demo (note, reading)\nVALUES (:note, :reading)",
+    "params": [
+      {
+        "name": "note",
+        "type": "msg",
+        "value": "payload.note",
+        "as": "text"
+      },
+      {
+        "name": "reading",
+        "type": "msg",
+        "value": "payload.reading",
+        "as": "double precision"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-refresh"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-read",
+    "type": "inject",
+    "z": "fcdb-qs-cratedb",
+    "name": "read",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 220,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-select",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-cratedb",
+    "name": "latest 10",
+    "connection": "fcdb-qs-cratedb-conn",
+    "sql": "SELECT id, note, reading, created_at\nFROM fromcubes_demo\nORDER BY created_at DESC\nLIMIT 10",
+    "params": [],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 540,
+    "y": 190,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-wipe",
+    "type": "inject",
+    "z": "fcdb-qs-cratedb",
+    "name": "clear",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-clear"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-clear",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-cratedb",
+    "name": "clear table",
+    "connection": "fcdb-qs-cratedb-conn",
+    "sql": "DELETE FROM fromcubes_demo",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-refresh"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-refresh",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-cratedb",
+    "name": "refresh",
+    "connection": "fcdb-qs-cratedb-conn",
+    "sql": "REFRESH TABLE fromcubes_demo",
+    "params": [],
+    "output": "count",
+    "target": "refreshed",
+    "timeoutMs": "",
+    "x": 540,
+    "y": 250,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-debug",
+    "type": "debug",
+    "z": "fcdb-qs-cratedb",
+    "name": "CrateDB",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 760,
+    "y": 190,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-cratedb-catch",
+    "type": "catch",
+    "z": "fcdb-qs-cratedb",
+    "name": "database errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 140,
+    "y": 340,
+    "wires": [
+      [
+        "fcdb-qs-cratedb-error"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-cratedb-error",
+    "type": "debug",
+    "z": "fcdb-qs-cratedb",
+    "name": "error",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 340,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-cratedb-conn",
+    "type": "fromcubes-db-connection",
+    "name": "CrateDB quick start",
+    "dialect": "cratedb",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "host": "localhost",
+    "port": 5432,
+    "database": "doc",
+    "pgSsl": "disable",
+    "pgCa": "",
+    "pgSchema": "",
+    "appName": ""
+  }
+]

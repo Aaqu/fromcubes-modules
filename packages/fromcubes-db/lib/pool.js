@@ -4,6 +4,7 @@ const { adapterFor } = require("./adapters");
 const { compile, nameParams } = require("./sql/compile");
 const { parseSql } = require("./sql/parse");
 const { assertResultSetsSupported } = require("./result-sets");
+const { assertStatementSupported } = require("./capabilities");
 const { assertOutputsSupported, byParamName } = require("./output-params");
 const { Out } = require("./bound");
 const {
@@ -129,6 +130,9 @@ class ManagedPool {
     // The same for output parameters — and before compile, whose own refusal
     // (no bind key on a positional dialect) would not say why.
     if (Object.values(values || {}).some((v) => v instanceof Out)) assertOutputsSupported(this.config.dialect);
+    // And a statement whose own text needs what this product has not got —
+    // a ROLLBACK on CrateDB, which would otherwise be taken and do nothing.
+    assertStatementSupported(this.config.dialect, sql);
 
     const parsed = this._parse(sql);
     const compiled = compile(parsed, values || {}, this.config.dialect, {

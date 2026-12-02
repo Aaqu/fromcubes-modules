@@ -1157,6 +1157,7 @@
 
   function previewHasProblem(p) {
     if (p.error) return p.error.kind === "sql";
+    if (p.statement) return true;
     if (p.resultSets && (!p.resultSets.supported || p.resultSets.problems.length)) return true;
     return (
       (p.missing && p.missing.length > 0) ||
@@ -1252,6 +1253,8 @@
       $('<div class="fcdb-problem"></div>').text(c.error).appendTo(receivesEl);
       return;
     }
+    // A statement this database cannot honour: the node refuses it at deploy.
+    if (p.statement) $('<div class="fcdb-problem"></div>').text(p.statement.message).appendTo(receivesEl);
     $('<div class="fcdb-cap"></div>').text("Statement — the same text whatever the values are").appendTo(receivesEl);
     $('<pre class="fcdb-sql"></pre>').text(c.text).appendTo(receivesEl);
     $('<div class="fcdb-cap"></div>')

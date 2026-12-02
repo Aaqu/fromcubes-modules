@@ -55,9 +55,13 @@ jobs:
           - suite: postgres
           - suite: cockroach
           - suite: yugabyte
+          - suite: timescaledb
+          - suite: cratedb
           - suite: mysql
           - suite: mariadb
           - suite: tidb
+          - suite: vitess
+          - suite: oceanbase
           - suite: mssql
           - suite: oracle
           - suite: firebird

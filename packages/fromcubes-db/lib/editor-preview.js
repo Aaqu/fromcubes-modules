@@ -8,6 +8,7 @@ const { Bound, Out, InOut } = require("./bound");
 const { parseSetNames, resultSetSupport } = require("./result-sets");
 const { isOutParam, isInOutParam, outParam, inOutParam, outputSupport } = require("./output-params");
 const { engineFor } = require("./sql/dialect");
+const { statementProblem } = require("./capabilities");
 
 /**
  * What the SQL Editor shows beside a query: where its placeholders are, what
@@ -255,8 +256,13 @@ function preview(input) {
     compiled = { error: err.message };
   }
 
+  // What the deployed node would refuse at start: a statement this product
+  // cannot honour (DELETE on QuestDB, ROLLBACK on CrateDB).
+  const statement = statementProblem(product, input.sql);
+
   return {
     product,
+    statement: statement ? { capability: statement.capability, message: statement.message } : undefined,
     resultSets: resultSetsOf(product, input),
     placeholders,
     names,
