@@ -414,6 +414,47 @@ SAMPLES.oceanbase = {
 // TimescaleDB: PostgreSQL's list, on PostgreSQL itself.
 SAMPLES.timescaledb = SAMPLES.postgres;
 
+// CrateDB: its own list. A timestamp's text form is epoch milliseconds, so
+// those are read as values (a Date) rather than as text.
+SAMPLES.cratedb = {
+  boolean: [{ value: true, back: "true" }],
+  text: [{ value: "żółć 🙈", back: "żółć 🙈" }],
+  varchar: [{ value: "żółw", decl: "varchar(10)", back: "żółw" }],
+  char: [{ value: "ab", decl: "char(4)", back: "ab" }],
+  byte: [{ value: -7 }],
+  smallint: [{ value: 42 }],
+  integer: [{ value: 42 }],
+  bigint: [{ value: "9007199254740993", read: "c::text", back: "9007199254740993" }],
+  real: [{ value: 1.5, read: "c::text", back: "1.5" }],
+  "double precision": [{ value: 0.1, read: "c::text", back: "0.1" }],
+  numeric: [
+    {
+      value: "1234567890123456789012345678.0123456789",
+      decl: "numeric(38,10)",
+      read: "c::text",
+      back: "1234567890123456789012345678.0123456789",
+    },
+  ],
+  date: [
+    { value: DAY, back: "2026-11-28T00:00:00.000Z" },
+    { value: new Date("2026-11-28T00:00:00.000Z"), back: "2026-11-28T00:00:00.000Z" },
+  ],
+  timestamp: [{ value: STAMP, back: STAMP }],
+  "timestamp with time zone": [
+    { value: STAMP, back: STAMP },
+    { value: "2026-11-28T12:20:30.123+02:00", back: STAMP },
+  ],
+  bit: [{ value: "101", decl: "bit(3)", back: "101" }],
+  ip: [
+    { value: "192.168.0.1", back: "192.168.0.1" },
+    { value: "::1", back: "::1" },
+  ],
+  uuid: [{ value: UUID, back: UUID }],
+  object: [{ value: { a: 1, b: [1, 2] }, back: '{"a":1,"b":[1,2]}' }],
+  geo_shape: [{ value: { type: "Point", coordinates: [1, 2] }, back: '{"coordinates":[1,2],"type":"Point"}' }],
+  float_vector: [{ value: [1, 2.5, -3], decl: "float_vector(3)", back: "[1,2.5,-3]" }],
+};
+
 for (const spatial of [
   "geometry",
   "point",

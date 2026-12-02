@@ -39,6 +39,11 @@ export const INVENTORY_SQL = {
   timescaledb: `SELECT DISTINCT format_type(t.oid, NULL) AS name
     FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
     WHERE n.nspname = 'pg_catalog' AND t.typtype IN ('b', 'r', 'm') AND t.typcategory <> 'A'`,
+  // pg_type here lists only what CrateDB maps to PostgreSQL's OIDs: its own
+  // byte, ip, geo_shape and float_vector are missing from it (measured).
+  cratedb: `SELECT DISTINCT format_type(t.oid, NULL) AS name
+    FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'pg_catalog' AND t.typtype IN ('b', 'r', 'm') AND t.typcategory <> 'A'`,
   // MySQL and MariaDB keep no type table; their HELP tables hold one topic per
   // type (root only). The topics are prose titles, hence `topic` below.
   mysql: `SELECT t.name AS name FROM mysql.help_topic t
@@ -81,6 +86,8 @@ export const STORED_TYPE_SQL = {
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
   vitess: `SELECT DATA_TYPE AS name FROM information_schema.COLUMNS
     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = 'c'`,
+  cratedb: `SELECT data_type AS name FROM information_schema.columns
+    WHERE table_schema = CURRENT_SCHEMA AND table_name = :t AND column_name = 'c'`,
   mssql: `SELECT t.name AS name FROM sys.columns c JOIN sys.types t ON t.user_type_id = c.user_type_id
     WHERE c.object_id = OBJECT_ID(:t) AND c.name = 'c'`,
   oracle: "SELECT data_type AS name FROM user_tab_columns WHERE table_name = UPPER(:t) AND column_name = 'C'",
@@ -252,6 +259,13 @@ export const LEFT_OUT = {
   },
   yugabytedb: PG_LEFT_OUT,
   timescaledb: PG_LEFT_OUT,
+  cratedb: {
+    ...Object.fromEntries(["regclass", "regproc", "regtype"].map((n) => [n, PG_LEFT_OUT[n]])),
+    interval: "refused as a column: 'Type `interval` does not support storage' (measured)",
+    "time with time zone": "refused as a column: 'does not support storage' (measured)",
+    geo_point:
+      "a column type, but no bound value reaches it over the PostgreSQL protocol — WKT text, an array and a cast all fail with 'illegal syntax' (measured); only a literal in the SQL does",
+  },
   mssql: {},
   oracle: {
     // Dictionary spellings of catalogued types, which SQL never accepts as written.

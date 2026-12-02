@@ -105,6 +105,31 @@ export const QUICK_START = [
     types: PG,
   },
   {
+    product: "cratedb",
+    // CrateDB's default schema; the user `crate` has no password.
+    database: "doc",
+    user: "crate",
+    password: "",
+    // PostgreSQL and TimescaleDB have 5432 and 5434 in the combined flow.
+    port: 5435,
+    remark:
+      "CrateDB has no auto-increment (`gen_random_text_uuid()` makes the id) and no transactions. A written row shows up in a read only after the table refreshes — once a second, or at once with `REFRESH TABLE`, which the **refresh** node runs after every write.",
+    run: (image, port) =>
+      `docker run -d --name fromcubes-cratedb -p ${port}:5432 -e CRATE_HEAP_SIZE=1g ${image} -Cdiscovery.type=single-node`,
+    create: `CREATE TABLE IF NOT EXISTS ${TABLE} (
+  id         TEXT DEFAULT gen_random_text_uuid() PRIMARY KEY,
+  note       TEXT NOT NULL,
+  reading    DOUBLE PRECISION,
+  created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+)`,
+    select: `SELECT id, note, reading, created_at
+FROM ${TABLE}
+ORDER BY created_at DESC
+LIMIT 10`,
+    refresh: `REFRESH TABLE ${TABLE}`,
+    types: PG,
+  },
+  {
     product: "mysql",
     database: "test",
     user: "test",
@@ -366,6 +391,7 @@ function statements(entry) {
     insert: entry.insert || INSERT,
     select: entry.select,
     clear: entry.clear || CLEAR,
+    refresh: entry.refresh,
   };
 }
 
@@ -430,12 +456,18 @@ function single(entry) {
     query(id("create"), z, "create table", c, sql.create, [], "count", "payload", 340, 100, [[id("debug")]]),
     inject(id("go"), z, "insert a row", SAMPLE, "json", 150, 160, [[id("insert")]]),
     query(id("insert"), z, "insert", c, sql.insert, insertParams(entry), "count", "inserted", 340, 160, [
-      [id("select")],
+      [id(sql.refresh ? "refresh" : "select")],
     ]),
     inject(id("read"), z, "read", "", "date", 130, 220, [[id("select")]]),
     query(id("select"), z, "latest 10", c, sql.select, [], "rows", "payload", 540, 190, [[id("debug")]]),
     inject(id("wipe"), z, "clear", "", "date", 130, 280, [[id("clear")]]),
-    query(id("clear"), z, "clear table", c, sql.clear, [], "count", "payload", 340, 280, [[id("debug")]]),
+    query(id("clear"), z, "clear table", c, sql.clear, [], "count", "payload", 340, 280, [
+      [id(sql.refresh ? "refresh" : "debug")],
+    ]),
+    // A write becomes visible to the next read only after a refresh (CrateDB).
+    ...(sql.refresh
+      ? [query(id("refresh"), z, "refresh", c, sql.refresh, [], "count", "refreshed", 540, 250, [[id("select")]])]
+      : []),
     debug(id("debug"), z, label(entry), 760, 190),
     {
       id: id("catch"),
@@ -532,10 +564,29 @@ function combined() {
       },
       query(id(`${k}-create`), z, "create table", c, sql.create, [], "count", "payload", 290, y, out),
       query(id(`${k}-insert`), z, "insert", c, sql.insert, insertParams(entry), "count", "inserted", 450, y, [
-        [id(`${k}-select`)],
+        [id(`${k}-${sql.refresh ? "refresh" : "select"}`)],
       ]),
       query(id(`${k}-select`), z, "latest 10", c, sql.select, [], "rows", "payload", 610, y, out),
-      query(id(`${k}-clear`), z, "clear table", c, sql.clear, [], "count", "payload", 770, y, out),
+      query(
+        id(`${k}-clear`),
+        z,
+        "clear table",
+        c,
+        sql.clear,
+        [],
+        "count",
+        "payload",
+        770,
+        y,
+        sql.refresh ? [[id(`${k}-refresh`)]] : out,
+      ),
+      ...(sql.refresh
+        ? [
+            query(id(`${k}-refresh`), z, "refresh", c, sql.refresh, [], "count", "refreshed", 610, y + 30, [
+              [id(`${k}-select`)],
+            ]),
+          ]
+        : []),
       debug(id(`${k}-debug`), z, label(entry), 960, y),
       connectionNode(entry, c, hostPort(entry)),
     );

@@ -34,7 +34,7 @@ const SUPPORTED = [
   "timescaledb",
   "oceanbase",
 ];
-const UNSUPPORTED = ["tidb", "vitess", "sqlite", "firebird", "clickhouse"];
+const UNSUPPORTED = ["cratedb", "tidb", "vitess", "sqlite", "firebird", "clickhouse"];
 
 describe("parseSetNames", () => {
   it("an empty field means no names", () => {

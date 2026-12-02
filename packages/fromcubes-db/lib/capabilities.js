@@ -66,6 +66,12 @@ const CAPABILITIES = {
     resultSets: "TiDB has no stored procedures, so a statement returns one result set at most",
     outputs: "TiDB has no stored procedures, so nothing returns output parameters",
   },
+  cratedb: {
+    resultSets: "CrateDB has no stored procedures or cursors, so a statement returns one result set at most",
+    outputs: "CrateDB has no stored procedures, so nothing returns output parameters",
+    transactions:
+      "CrateDB has no transactions — it takes BEGIN and COMMIT and ignores them, and ROLLBACK is a syntax error; every statement is applied on its own",
+  },
   vitess: {
     resultSets:
       "Vitess cannot run CALL as a prepared statement, which is how this node binds every value — so no procedure hands back its result sets",

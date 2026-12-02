@@ -34,6 +34,8 @@ const VERSION_SQL = {
   yugabytedb: "SELECT version() AS v",
   // The PostgreSQL version: the catalogue it runs is PostgreSQL's.
   timescaledb: "SHOW server_version",
+  // "CrateDB 6.5.2 (built …)"
+  cratedb: "SELECT version() AS v",
   mssql: "SELECT CAST(SERVERPROPERTY('ProductVersion') AS varchar(32)) AS v",
   oracle: "SELECT version_full AS v FROM product_component_version",
   firebird: "SELECT rdb$get_context('SYSTEM', 'ENGINE_VERSION') AS v FROM rdb$database",
@@ -78,7 +80,28 @@ function col(row, name) {
  * @param {boolean} [spec.emptyStringIsNull]  Oracle stores '' as NULL. Nothing
  *   we can fix, so it is pinned here rather than discovered in a flow.
  */
+// The table a write names, for spec.refreshAfterWrite.
+const WRITTEN_TABLE = /^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+([A-Za-z_]\w*)/i;
+
 export function runContract(spec) {
+  /**
+   * CrateDB makes a write visible to other statements only after a refresh
+   * (once a second by default). A flow that reads right after writing runs
+   * REFRESH TABLE itself — its Quick Start does — and so does the suite, here.
+   * Test-only: the package never adds a statement of its own.
+   */
+  function refreshing(pool) {
+    if (!spec.refreshAfterWrite) return pool;
+    const query = pool.query.bind(pool);
+    pool.query = async (sql, values, options) => {
+      const result = await query(sql, values, options);
+      const m = WRITTEN_TABLE.exec(sql);
+      if (m) await query(`REFRESH TABLE ${m[1]}`, {});
+      return result;
+    };
+    return pool;
+  }
+
   // spec.name lets a product that reuses a dialect (MariaDB on mysql,
   // CockroachDB on postgres) show up under its own name.
   describe(`contract: ${spec.name || spec.dialect}`, () => {
@@ -91,7 +114,7 @@ export function runContract(spec) {
 
     beforeAll(async () => {
       const config = await spec.start();
-      pool = new ManagedPool({ dialect: spec.dialect, ...config });
+      pool = refreshing(new ManagedPool({ dialect: spec.dialect, ...config }));
       await pool.query(spec.dropTable, {}).catch(() => {});
       await pool.query(spec.createTable, {});
       await pool.query(spec.dropTypes, {}).catch(() => {});
@@ -641,7 +664,7 @@ export function runContract(spec) {
     });
 
     describe("a value read back without loss", () => {
-      const BIG = "9223372036854775807";
+      const BIG = spec.bigintMax || "9223372036854775807";
       const DECIMAL = "1234567890123456789012345678.0123456789";
       /** Per product: the column to use, or null where the product has none. */
       const COLUMNS = {
@@ -654,6 +677,14 @@ export function runContract(spec) {
         oceanbase: { big: "bigint", decimal: "decimal(38,10)", vector: null, binary: "varbinary(10)" },
         yugabytedb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
         timescaledb: { big: "bigint", decimal: "numeric(38,10)", vector: null, binary: "bytea" },
+        // No binary type at all; the vector type is float_vector.
+        cratedb: {
+          big: "bigint",
+          decimal: "numeric(38,10)",
+          vector: "float_vector(3)",
+          vectorType: "float_vector",
+          binary: null,
+        },
         mssql: { big: "bigint", decimal: "decimal(38,10)", vector: "vector(3)", binary: "varbinary(10)" },
         oracle: {
           big: "number(19)",
@@ -701,7 +732,7 @@ export function runContract(spec) {
       });
 
       it.skipIf(!COLUMNS.vector)("hands a vector over as an array of numbers", async (ctx) => {
-        if (!has(typesFor(product).vector)) return ctx.skip();
+        if (!has(typesFor(product)[COLUMNS.vectorType || "vector"])) return ctx.skip();
         const got = await roundTrip(COLUMNS.vector, [1, 2.5, -3]);
         if (LOSSY.includes("vector")) expect(Array.isArray(got)).toBe(false);
         else expect(got).toEqual([1, 2.5, -3]);
@@ -742,6 +773,7 @@ export function runContract(spec) {
         oceanbase: "CAST(c AS CHAR)",
         yugabytedb: "c::text",
         timescaledb: "c::text",
+        cratedb: "c::text",
         mssql: "CAST(c AS varchar(50))",
         oracle: "TO_CHAR(c)",
         sqlite: "CAST(c AS TEXT)",
@@ -933,12 +965,14 @@ export function runContract(spec) {
       await pool.query(clear, {});
       await expect(pool.query(insert, { name: "u", full: undefined, age: 1 })).rejects.toBeInstanceOf(DbError);
 
-      const lenient = new ManagedPool({
-        dialect: spec.dialect,
-        ...(await spec.start()),
-        poolMax: 2,
-        undefinedAsNull: true,
-      });
+      const lenient = refreshing(
+        new ManagedPool({
+          dialect: spec.dialect,
+          ...(await spec.start()),
+          poolMax: 2,
+          undefinedAsNull: true,
+        }),
+      );
       try {
         await lenient.query(insert, { name: "u", full: undefined, age: 1 });
         const read = await lenient.query("SELECT full_name FROM users WHERE name = :name", {
@@ -1017,16 +1051,23 @@ export function runContract(spec) {
         // Where this suite's server is; the rest exactly as the file has it.
         const live = { ...conn, host: config.host, port: config.port, database: config.database };
         const parts = ["create table", "insert", "latest 10", "clear table"].map(byName);
+        if (byName("refresh")) parts.push(byName("refresh"));
         await helper.load([connectionNode, queryNode], [live, ...parts.map(pick), { id: "out", type: "helper" }], {
           [conn.id]: { user: config.user, password: config.password || "" },
         });
         const [create, insert, select, clear] = parts;
+        // CrateDB's flow refreshes the table between a write and the next read.
+        const refresh = byName("refresh");
+        const settle = async () => {
+          if (refresh) await run(refresh.id, {});
+        };
         const sample = JSON.parse(nodes.find((n) => n.name === "insert a row").payload);
 
         await run(create.id, {});
         await run(create.id, {}); // every deploy runs it again
         await run(clear.id, {});
         await run(insert.id, { payload: sample });
+        await settle();
         let { payload: rows } = await run(select.id, {});
         expect(rows).toHaveLength(1);
         expect(Object.keys(rows[0]).sort()).toEqual(["created_at", "id", "note", "reading"]);
@@ -1038,6 +1079,7 @@ export function runContract(spec) {
         await expect(run(insert.id, { payload: { note: "x", reading: "abc" } })).rejects.toThrow(/:reading/);
 
         await run(clear.id, {});
+        await settle();
         ({ payload: rows } = await run(select.id, {}));
         expect(rows).toEqual([]);
       });

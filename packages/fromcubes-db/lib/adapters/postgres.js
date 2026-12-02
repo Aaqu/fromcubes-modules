@@ -123,8 +123,13 @@ function toPg(value) {
     const v = value.value;
     if (v === null || v === undefined) return v;
     if (value.spec.category === "json") return JSON.stringify(v);
-    if (value.spec.category === "vector") return `[${v.join(",")}]`;
-    if (value.spec.category === "date") return pgTimestamp(v);
+    // CrateDB's float_vector takes an array, not pgvector's text (bindAs).
+    if (value.spec.category === "vector") return value.spec.bindAs === "array" ? v : `[${v.join(",")}]`;
+    if (value.spec.category === "date") {
+      // CrateDB's DATE parses a bare day only.
+      if (value.spec.bindAs === "day" && v instanceof Date) return v.toISOString().slice(0, 10);
+      return pgTimestamp(v);
+    }
     return toPg(v);
   }
   if (value instanceof Date) return pgTimestamp(value);

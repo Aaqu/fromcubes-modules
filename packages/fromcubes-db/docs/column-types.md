@@ -22,6 +22,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | Firebird | `RDB$TYPES` for `RDB$FIELD_TYPE` — storage types by internal name (`TEXT`, `VARYING`, `INT64` …), mapped to SQL names |
 | ClickHouse | `system.data_type_families`, aliases included (`alias_to`); stored type from `system.columns` |
 | SQLite | none — any name is accepted and mapped to an affinity |
+| CrateDB | `pg_type` in `pg_catalog` — only the types CrateDB maps to PostgreSQL's; `byte`, `ip`, `geo_shape`, `float_vector` are missing from it (measured); stored type from `information_schema.columns` |
 
 Every listed name must be catalogued or left out with a written reason
 (system types such as `oid` and `regclass`, PL/SQL-only types, MariaDB's
@@ -49,6 +50,7 @@ LTS line.
 | CockroachDB | `cockroachdb/cockroach:v26.4.1` | 26.4 |
 | YugabyteDB | `yugabytedb/yugabyte:2026.1.3.1-b6` | 2026.1 STS (2025.2 is the LTS); YSQL on PostgreSQL 15 |
 | TimescaleDB | `timescale/timescaledb:2.32.2-pg18` | 2.32 on PostgreSQL 18, checked 2026-12-01 |
+| CrateDB | `crate:6.5.2` | 6.5, single node (`-Cdiscovery.type=single-node`), checked 2026-12-02 |
 | MySQL | `mysql:26.10` | 26.10 innovation (9.7 is the LTS) |
 | MariaDB | `mariadb:13.1` | 13.1 stable (12.3 is the LTS) |
 | TiDB | `pingcap/tidb:v8.5.8` | 8.5 LTS (9.0 is beta) |
@@ -316,6 +318,46 @@ types in `_timescaledb_*` schemas — internal, never a column a flow declares �
 so `pg_catalog` lists exactly PostgreSQL's (measured). A hypertable is an
 ordinary table to a statement; its one rule a flow meets is that a unique key
 must include the time column.
+
+## CrateDB
+
+Sources: [Data types](https://cratedb.com/docs/crate/reference/en/latest/general/ddl/data-types.html),
+[PostgreSQL wire protocol](https://cratedb.com/docs/crate/reference/en/latest/interfaces/postgres.html).
+
+CrateDB speaks PostgreSQL's wire protocol (the pg driver, the postgres engine)
+but is its own database with its own types:
+
+| Type | Aliases | Limit |
+| --- | --- | --- |
+| `boolean` | — | `bool` is "Cannot find data type" |
+| `text` | `string` | — |
+| `varchar(n)` | `character varying` | n ≤ 2147483647 (one more: "integer overflow", measured); stored as `text` |
+| `char(n)` | `character` | as varchar; bare = 1 |
+| `byte` | — | -128 … 127 |
+| `smallint`, `integer` | `short`/`int2`, `int`/`int4` | 16 / 32 bit |
+| `bigint` | `long`, `int8` | -9223372036854775807 … 9223372036854775806 — one short of int64 at both ends (measured) |
+| `real`, `double precision` | `float`/`float4`, `double`/`float8` | IEEE |
+| `numeric(p,s)` | `decimal` | p ≤ 38 ("Only up to 38 can be stored"); bare `NUMERIC` is refused as a column |
+| `date`, `timestamp`, `timestamp with time zone` | `timestamp without time zone`, `timestamptz` | milliseconds; from year 1 — earlier years go out as pg's "BC" text, which CrateDB cannot parse. `timestamptz` also takes year 0 (`acceptsBeyond`) |
+| `bit(n)` | — | 0/1 text |
+| `ip` | — | IPv4 or IPv6 text |
+| `uuid` | — | |
+| `object` | — | a JSON object |
+| `geo_shape` | — | GeoJSON |
+| `float_vector(n)` | — | n ≤ 2048, bound as an array (text is refused) |
+
+Left out, measured: `geo_point` (no bound value reaches it — WKT, an array and
+a cast all fail with "illegal syntax"; only a literal in the SQL does),
+`interval` and `time with time zone` ("does not support storage"), no binary
+type at all (`bytea` is "Cannot find data type"). DATE reads only `YYYY-MM-DD`,
+so the adapter sends a day there (`bindAs: "day"`). Arrays (`ARRAY(INTEGER)`)
+bind as JS arrays when undeclared.
+
+Not types, but met by every flow: no transactions (BEGIN and COMMIT are
+accepted and ignored, ROLLBACK is a syntax error — refused up front,
+`lib/capabilities.js`); no UNIQUE constraint (only PRIMARY KEY); no
+auto-increment (`gen_random_text_uuid()`); a write is seen by the next read
+only after the table refreshes (once a second, or `REFRESH TABLE`).
 
 ## Firebird
 

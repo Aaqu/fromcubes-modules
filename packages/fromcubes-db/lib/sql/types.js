@@ -822,6 +822,46 @@ TYPES.yugabytedb = {
 // statement). The contract runs the PostgreSQL list on its image.
 TYPES.timescaledb = { ...TYPES.postgres };
 
+// CrateDB speaks PostgreSQL's wire protocol but is its own database: its own
+// type list ("Data types" in its reference), checked column by column and
+// against its pg_type by the contract (tests/integration/cratedb.test.js).
+const CRATE_START = "0001-01-01T00:00:00.000Z";
+TYPES.cratedb = {
+  // `bool` is not a name here ("Cannot find data type: bool").
+  boolean: plain("boolean"),
+  text: text(undefined, "chars", ["string"]),
+  // A length is enforced ("'abcd' is too long for the text type of length: 3")
+  // and is a Java int: 2147483647 is taken, one more is "integer overflow".
+  // The dictionary reports varchar(n) as text.
+  varchar: text(2147483647, "chars", ["character varying"], { unboundedWhenBare: true }),
+  char: text(2147483647, "chars", ["character"], { defaultLength: 1 }),
+  byte: int(-128n, 127n),
+  smallint: int(...INT16, ["short", "int2"]),
+  integer: int(...INT32, ["int", "int4"]),
+  // One short of int64 at both ends: 9223372036854775807 and
+  // -9223372036854775808 are refused ("exceeds allowed range for column of
+  // type bigint", measured on 6.5).
+  bigint: int(INT64[0] + 1n, INT64[1] - 1n, ["long", "int8"]),
+  real: { ...plain("number", ["float", "float4"]), maxAbs: 3.4028235e38 },
+  "double precision": { ...plain("number", ["double", "float8"]), maxAbs: 1.7976931348623157e308 },
+  // "Only up to 38 can be stored"; a bare NUMERIC column is refused.
+  numeric: dec(38, 38, 0, ["decimal"], { exact: true }),
+  // Milliseconds; the range is far wider than a Date's, but a year before 1 goes
+  // out in PostgreSQL's "BC" spelling, which CrateDB cannot parse (measured).
+  // DATE reads only YYYY-MM-DD, not pg's timestamp text (bindAs).
+  date: { ...plain("date"), minDate: CRATE_START, bindAs: "day" },
+  timestamp: { ...plain("date", ["timestamp without time zone"]), minDate: CRATE_START },
+  "timestamp with time zone": { ...plain("date", ["timestamptz"]), minDate: CRATE_START },
+  bit: TYPES.postgres.bit,
+  ip: literal(/^[0-9A-Fa-f:.]+$/, "an IPv4 or IPv6 address"),
+  uuid: TYPES.postgres.uuid,
+  // A JSON object; GeoJSON for a shape.
+  object: plain("json"),
+  geo_shape: plain("json"),
+  // Up to 2048 float32 elements, sent as an array (it refuses "[1,2]" text).
+  float_vector: vec(2048, { maxAbs: FLOAT32_MAX, bindAs: "array" }),
+};
+
 // Firebird 5.0 Language Reference, chapter 3 "Data Types and Subtypes" (see
 // docs/column-types.md). Firebird 4.0 is the floor: INT128, DECFLOAT, the
 // time-zone types, BINARY/VARBINARY and 38-digit NUMERIC all arrived in 4.0.
