@@ -52,23 +52,27 @@ jobs:
       # skips what that version has not got (`since` in lib/sql/types.js).
       matrix:
         include:
-          - suite: postgres
-          - suite: cockroach
+          # Slowest first: at most max-parallel jobs run at once, so a heavy image
+          # (OceanBase ~3.4 GB, YugabyteDB, Oracle) queued last would stretch the run.
+          - suite: oceanbase
           - suite: yugabyte
+          - suite: oracle
+          - { suite: yugabyte, line: "2025.2 LTS", image: "FCDB_IMAGE_YUGABYTEDB=yugabytedb/yugabyte:2025.2.9.1-b3" }
+          - suite: vitess
+          - suite: spanner
+          - suite: mssql
+          - { suite: mssql, line: "2022", image: "FCDB_IMAGE_MSSQL=mcr.microsoft.com/mssql/server:2022-latest" }
+          - suite: cockroach
           - suite: timescaledb
           - suite: cratedb
+          - suite: postgres
           - suite: mysql
           - suite: mariadb
           - suite: tidb
-          - suite: vitess
-          - suite: oceanbase
-          - suite: mssql
-          - suite: oracle
           - suite: firebird
           - suite: clickhouse
           - suite: sqlite
           - suite: duckdb
-          - suite: spanner
           - suite: load
           - suite: flow
           - { suite: postgres, line: "15", image: "FCDB_IMAGE_POSTGRES=postgres:15-alpine" }
@@ -79,8 +83,6 @@ jobs:
           - { suite: mariadb, line: "11.4 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:11.4" }
           - { suite: mariadb, line: "11.8 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:11.8" }
           - { suite: mariadb, line: "12.3 LTS", image: "FCDB_IMAGE_MARIADB=mariadb:12.3" }
-          - { suite: mssql, line: "2022", image: "FCDB_IMAGE_MSSQL=mcr.microsoft.com/mssql/server:2022-latest" }
-          - { suite: yugabyte, line: "2025.2 LTS", image: "FCDB_IMAGE_YUGABYTEDB=yugabytedb/yugabyte:2025.2.9.1-b3" }
           - { suite: tidb, line: "8.1 LTS", image: "FCDB_IMAGE_TIDB=pingcap/tidb:v8.1.2" }
           # 4.0 is published for amd64 only — ubuntu-latest is amd64.
           - { suite: firebird, line: "4.0", image: "FCDB_IMAGE_FIREBIRD=firebirdsql/firebird:4.0.7" }
