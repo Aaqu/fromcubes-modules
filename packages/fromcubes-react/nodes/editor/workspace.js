@@ -922,8 +922,9 @@
 
   /**
    * The served URL of the portal an open file belongs to, or "" for files that
-   * are not part of one. `/fromcubes/` is hardcoded server-side; only the
-   * sub-path is per node, and `httpNodeRoot` may prefix the lot.
+   * are not part of one: `/<pathPrefix>/<subPath>` (prefix default
+   * `fromcubes`), and `httpNodeRoot` may prefix the lot. Empty while the
+   * prefix is invalid — the node cannot be served at all then.
    *
    * @param {string} key
    * @returns {string}
@@ -934,8 +935,11 @@
     const node = RED.nodes.node(entry.file.nodeId);
     const subPath = node && (node.subPath || "").trim();
     if (!subPath) return "";
+    const pp = window.__fcPathPrefix;
+    const urlPath = pp ? pp.portalPath(node.pathPrefix, subPath) : "/fromcubes/" + subPath;
+    if (!urlPath) return "";
     const root = (RED.settings.httpNodeRoot || "/").replace(/\/$/, "");
-    return root + "/fromcubes/" + subPath;
+    return root + urlPath;
   }
 
   /**

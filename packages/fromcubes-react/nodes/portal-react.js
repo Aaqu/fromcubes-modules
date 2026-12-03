@@ -18,7 +18,8 @@
 
 /**
  * @typedef {Object} PortalConfig
- * @property {string}  subPath           URL segment served under `/fromcubes/<subPath>`.
+ * @property {string}  subPath           URL segment served under `/<pathPrefix>/<subPath>`.
+ * @property {string}  [pathPrefix]      First URL part; empty/absent = `fromcubes` (lib: editor/path-prefix.js).
  * @property {string}  [endpoint]        Legacy field — hard-fails on deploy if subPath empty.
  * @property {string}  componentCode     User JSX entrypoint (must declare `function App`).
  * @property {string}  [pageTitle]       `<title>` for the served HTML page.
@@ -384,6 +385,7 @@ module.exports = function (RED) {
     removeRoute,
     isSafeName,
     validateSubPath,
+    validatePathPrefix,
     findMissingComponentRefs,
     extractImports,
     checkAppCode,
@@ -430,6 +432,9 @@ module.exports = function (RED) {
     }
   }
   const { buildPage, buildErrorPage, NR_HOOKS_SRC } = require("./lib/page-builder");
+  // Set by registerAdminApi at the end of this module, before any portal node
+  // is constructed: registers `/<prefix>/css/:hash.css` once per prefix.
+  let ensureCssRoute = () => {};
   const { createPortalPageHandler } = require("./lib/portal-page-route");
   const { extractUtilitySymbols, registerRegistryNodes } = require("./lib/registry-nodes");
   const hooks = require("./lib/hooks")(RED);
@@ -449,7 +454,8 @@ module.exports = function (RED) {
   // ── Main node: portal-react ───────────────────────────────────
 
   /**
-   * Main canvas node: serves a React app at `/fromcubes/<subPath>` and
+   * Main canvas node: serves a React app at `/<pathPrefix>/<subPath>` (prefix
+   * default `fromcubes`) and
    * bridges its WebSocket to Node-RED wires.
    *
    * Lifecycle (per deploy):
@@ -478,6 +484,9 @@ module.exports = function (RED) {
 
     // Config
     const subPathResult = validateSubPath(config.subPath);
+    // Flows written before prefixes existed have no `pathPrefix`: they keep
+    // the default and so the URL they always had.
+    const prefixResult = validatePathPrefix(config.pathPrefix);
     const legacyEndpoint =
       typeof config.endpoint === "string" && config.endpoint.trim().length > 0 ? config.endpoint.trim() : null;
 
@@ -487,7 +496,7 @@ module.exports = function (RED) {
       if (legacyEndpoint) {
         node.error(
           `Legacy 'endpoint' field detected ("${legacyEndpoint}"). ` +
-            "Open the node, set a Sub-path (served under /fromcubes/<sub-path>), and redeploy.",
+            "Open the node, set a Sub-path (served under /<path prefix>/<sub-path>), and redeploy.",
         );
         node.status({ fill: "red", shape: "ring", text: "legacy endpoint" });
       } else {
@@ -499,8 +508,17 @@ module.exports = function (RED) {
       });
       return;
     }
+    if (!prefixResult.ok) {
+      node.error("Invalid path prefix: " + prefixResult.error);
+      node.status({ fill: "red", shape: "ring", text: "bad path prefix" });
+      node.on("close", function (_removed, done) {
+        done();
+      });
+      return;
+    }
     const subPath = subPathResult.value;
-    const endpoint = "/fromcubes/" + subPath;
+    const prefix = prefixResult.value;
+    const endpoint = "/" + prefix + "/" + subPath;
 
     const componentCode = config.componentCode || "";
     const pageTitle = config.pageTitle || "Portal";
@@ -1218,6 +1236,7 @@ module.exports = function (RED) {
             wsPath,
             pageTitle,
             nodeRoot,
+            prefix,
             buildPage,
             buildErrorPage,
             resolveUser: providers.resolveUser,
@@ -1225,6 +1244,7 @@ module.exports = function (RED) {
         );
         registeredRoutes[endpoint] = true;
       }
+      ensureCssRoute(prefix);
 
       // ── WebSocket ─────────────────────────────────────────────
 
@@ -1617,6 +1637,9 @@ module.exports = function (RED) {
   }
 
   const { registerAdminApi, ASSET_BASE } = require("./lib/admin-api");
+  const pathPrefixes = require("./lib/path-prefixes").createPathPrefixes(RED, {
+    storeFile: require("path").join(userDir, "fromcubes", "paths.json"),
+  });
   RED.nodes.registerType("portal-react", PortalReactNode, {
     dynamicModuleList: "libs",
     // Read by portal-react.html to load the editor assets from their
@@ -1627,7 +1650,7 @@ module.exports = function (RED) {
   });
 
   const express = loadExpress();
-  registerAdminApi(RED, {
+  ({ ensureCssRoute } = registerAdminApi(RED, {
     express,
     permRead: PERM_READ,
     permWrite: PERM_WRITE,
@@ -1640,5 +1663,6 @@ module.exports = function (RED) {
     extractUtilitySymbols,
     providers,
     onProviderChange,
-  });
+    pathPrefixes,
+  }));
 };

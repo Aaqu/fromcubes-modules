@@ -14,7 +14,7 @@
     link.rel = "stylesheet";
     link.href = base + "editor/workspace.css";
     document.head.appendChild(link);
-    ["file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js"].forEach(
+    ["path-prefix.js", "file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js"].forEach(
       function (file) {
         const s = document.createElement("script");
         s.src = base + "editor/" + file;
@@ -1880,10 +1880,11 @@ function clamp(n, min, max) {
       <div class="form-row">
         <label for="node-input-subPath"><i class="fa fa-globe"></i> Sub-path</label>
         <div style="display:inline-flex;align-items:stretch;width:70%;">
-          <span
-            style="display:inline-flex;align-items:center;padding:0 8px;background:var(--red-ui-secondary-background,#f3f3f3);border:1px solid var(--red-ui-form-input-border-color,#ccc);border-right:none;border-radius:4px 0 0 4px;color:var(--red-ui-secondary-text-color,#888);font-family:monospace;user-select:none;"
-            >/fromcubes/</span
-          >
+          <select
+            id="node-input-pathPrefix"
+            title="Path prefix — the list is kept in Settings → Fromcubes"
+            style="width:auto;max-width:50%;margin:0;border-right:none;border-radius:4px 0 0 4px;background:var(--red-ui-secondary-background,#f3f3f3);font-family:monospace;"
+          ></select>
           <input type="text" id="node-input-subPath" placeholder="sensors" style="flex:1;border-radius:0 4px 4px 0;" />
         </div>
         <input type="hidden" id="node-input-endpoint" />
@@ -2023,6 +2024,15 @@ function clamp(n, min, max) {
             return true;
           },
         },
+        // Empty = the default prefix, `fromcubes`. Flows from before prefixes
+        // have no such field and get the same default, so their URL holds.
+        pathPrefix: {
+          value: "",
+          validate: function (v) {
+            const pp = window.__fcPathPrefix;
+            return !pp || pp.validatePathPrefix(v).ok;
+          },
+        },
         endpoint: { value: "" },
         pageTitle: { value: "fromcubes" },
         componentCode: {
@@ -2049,17 +2059,21 @@ function clamp(n, min, max) {
       inputLabels: ["broadcast / unicast msg → page"],
       outputLabels: ["UI event from page"],
       /**
-       * Canvas label — shows `name` or the deployed URL (`/fromcubes/<subPath>`).
+       * Canvas label — shows `name` or the deployed URL (`/<pathPrefix>/<subPath>`).
        * @returns {string}
        */
       label: function () {
-        return this.name || "/fromcubes/" + (this.subPath || "?");
+        if (this.name) return this.name;
+        const sub = this.subPath || "?";
+        const pp = window.__fcPathPrefix;
+        return (pp && pp.portalPath(this.pathPrefix, sub)) || "/" + (this.pathPrefix || "fromcubes") + "/" + sub;
       },
 
       /**
        * Editor lifecycle for the portal node. Heaviest of the three —
        * creates two Monaco editors (JSX + Head HTML), wires up:
-       *   - URL hint that previews `/fromcubes/<subPath>`
+       *   - Path-prefix picker (list from Settings → Fromcubes) + URL hint
+       *     that previews `/<pathPrefix>/<subPath>`
        *   - Legacy `endpoint` field migration warning
        *   - `RED.tabs` for JSX / Properties / Head HTML panels
        *   - Component picker dialog (`#fc-btn-components`)
@@ -2117,20 +2131,66 @@ function clamp(n, min, max) {
           }
         }
 
+        // Path prefix picker: the default, every prefix defined in Settings →
+        // Fromcubes, and — so an imported flow never silently changes URL —
+        // the node's own prefix even when this instance does not list it.
+        const pp = window.__fcPathPrefix;
+        const $prefix = $("#node-input-pathPrefix");
+        const own = (function () {
+          const r = pp ? pp.validatePathPrefix(node.pathPrefix) : { ok: true, value: node.pathPrefix || "" };
+          if (!r.ok) return { value: String(node.pathPrefix), bad: true };
+          return { value: r.isDefault ? "" : r.value, bad: false };
+        })();
+        function fillPrefixes(defined) {
+          const keep = $prefix.val() === null || $prefix.val() === undefined ? own.value : $prefix.val();
+          $prefix.empty();
+          $("<option>").val("").text("/fromcubes/ (default)").appendTo($prefix);
+          const listed = new Set();
+          (defined || []).forEach(function (p) {
+            listed.add(p.toLowerCase());
+            $("<option>")
+              .val(p)
+              .text("/" + p + "/")
+              .appendTo($prefix);
+          });
+          if (own.value && !listed.has(own.value.toLowerCase())) {
+            $("<option>")
+              .val(own.value)
+              .text("/" + own.value + "/ " + (own.bad ? "(invalid)" : "(not in Settings)"))
+              .appendTo($prefix);
+          }
+          $prefix.val(keep);
+          if ($prefix.val() === null) $prefix.val(own.value);
+          updateHint();
+        }
+        $.getJSON("fromcubes-react/paths", function (info) {
+          fillPrefixes((info && info.paths) || []);
+        }).fail(function () {
+          fillPrefixes([]);
+        });
+
         // URL hint
         function updateHint() {
           const sp = ($("#node-input-subPath").val() || "").trim();
+          const prefix = $prefix.val() || "";
           const root = (RED.settings.httpNodeRoot || "/").replace(/\/$/, "");
-          if (sp) {
+          const check = pp ? pp.validatePathPrefix(prefix) : { ok: true };
+          if (!check.ok) {
+            $("#fc-url-hint").css("color", "#c00").text(check.error);
+          } else if (sp) {
+            const urlPath = pp ? pp.portalPath(prefix, sp) : "/" + (prefix || "fromcubes") + "/" + sp;
             $("#fc-url-hint")
               .css("color", "")
-              .text("Page served at: http://<host>:1880" + root + "/fromcubes/" + sp);
+              .text("Page served at: http://<host>:1880" + root + urlPath);
           } else if (!node.endpoint || node.endpoint.indexOf("/fromcubes/") === 0) {
-            $("#fc-url-hint").css("color", "").text("Sub-path required (will be served under /fromcubes/<sub-path>)");
+            $("#fc-url-hint")
+              .css("color", "")
+              .text("Sub-path required (will be served under /" + (prefix || "fromcubes") + "/<sub-path>)");
           }
         }
         $("#node-input-subPath").on("input", updateHint);
-        updateHint();
+        $prefix.on("change", updateHint);
+        fillPrefixes([]);
 
         // Modules editableList (like function node's libs)
         const libsList = node.libs || [];
@@ -2257,7 +2317,10 @@ function clamp(n, min, max) {
         $("#fc-btn-preview").on("click", function () {
           const sp = ($("#node-input-subPath").val() || "").trim();
           const root = (RED.settings.httpNodeRoot || "/").replace(/\/$/, "");
-          if (sp) window.open(root + "/fromcubes/" + sp, "_blank");
+          const pp = window.__fcPathPrefix;
+          const prefix = $("#node-input-pathPrefix").val() || "";
+          const urlPath = pp ? pp.portalPath(prefix, sp) : "/" + (prefix || "fromcubes") + "/" + sp;
+          if (sp && urlPath) window.open(root + urlPath, "_blank");
         });
 
         $("#fc-btn-components").on("click", function () {
@@ -2665,7 +2728,7 @@ function clamp(n, min, max) {
      Help
      ============================================================ -->
 <script type="text/html" data-help-name="portal-react">
-  <p>A React page served at <code>/fromcubes/&lt;sub-path&gt;</code>, kept live with data from the flow.</p>
+  <p>A React page served at <code>/fromcubes/&lt;sub-path&gt;</code> (or under another path prefix), kept live with data from the flow.</p>
 
   <h3>Inputs</h3>
   <dl class="message-properties">
@@ -2718,7 +2781,12 @@ useNodeRedMessages((payload, { topic }) =&gt; {
   <h3>Properties</h3>
   <dl>
     <dt>Sub-path</dt>
-    <dd>Where the page lives: <code>sensors</code> → <code>/fromcubes/sensors</code>.</dd>
+    <dd>
+      Where the page lives: <code>sensors</code> → <code>/fromcubes/sensors</code>. The box in front picks the
+      path prefix — <code>fromcubes</code> by default, or one defined in <b>Settings → Fromcubes</b>:
+      <code>panel</code> + <code>sensors</code> → <code>/panel/sensors</code>. The prefix is saved with the node,
+      so removing it from Settings does not move the page.
+    </dd>
     <dt>Title</dt>
     <dd>The browser tab's title.</dd>
     <dt>Modules</dt>
