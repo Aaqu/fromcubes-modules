@@ -19,7 +19,7 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.8.0",
     "express": "^4.22.3",
-    "globals": "^16.0.0",
+    "globals": "^17.14.0",
     "jsdoc": "^4.0.5",
     "jsdoc-plugin-typescript": "^3.2.1",
     "node-red": "5.0.7",
