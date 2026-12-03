@@ -354,7 +354,7 @@ function checkDeclaration(name, type, declared) {
 
   // A type or a list in the brackets is the server's to read, not a size.
   if (spec.args === "type") return;
-  if (declared.problem) throw new ParameterError(declared.problem);
+  if (declared.problem) throw new ParameterError(`Parameter :${name} — ${declared.problem}`);
 
   if (declared.format !== undefined && !(spec.formats || []).includes(declared.format)) {
     throw new ParameterError(
@@ -898,7 +898,7 @@ function coerceParam(name, value, type, database) {
   // A column type wins over a plain JS one where both spellings exist: on
   // PostgreSQL `integer` then also checks the range, which the JS check never
   // could. Names the database does not have — 'string', 'buffer' — fall back.
-  const native = database ? findNative(type, database) : undefined;
+  const native = database ? findNative(type, database, name) : undefined;
   const isJson = native ? isWholeArray(native.type.spec) : type === "json";
 
   if (Array.isArray(value) && !isJson) {
@@ -933,7 +933,7 @@ function isWholeArray(spec) {
 function bindParam(name, value, type, database) {
   const coerced = coerceParam(name, value, type, database);
   if (!database || !type || type === "auto") return coerced;
-  const native = findNative(type, database);
+  const native = findNative(type, database, name);
   if (!native) return coerced;
   const wrap = (v) => new Bound(v, native.type.name, native.type.spec, native.declared);
   if (Array.isArray(coerced) && !isWholeArray(native.type.spec)) {
@@ -942,7 +942,19 @@ function bindParam(name, value, type, database) {
   return coerced === undefined ? coerced : wrap(coerced);
 }
 
-function findNative(spec, database) {
+function findNative(spec, database, name) {
+  if (name !== undefined) {
+    // The declaration's own problems (a missing bracket) are phrased without
+    // a parameter; with one to hand, the flow is told which row to fix.
+    try {
+      return findNative(spec, database);
+    } catch (err) {
+      if (err instanceof ParameterError && !err.message.startsWith("Parameter :")) {
+        throw new ParameterError(`Parameter :${name} — ${err.message}`, { dialect: database });
+      }
+      throw err;
+    }
+  }
   // Lenient here: whether the brackets must hold a size is the type's question.
   const declared = readTypeSpec(spec);
   const type = resolveType(database, declared.name);

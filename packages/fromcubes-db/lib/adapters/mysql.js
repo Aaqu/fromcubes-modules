@@ -12,6 +12,7 @@ const {
 
 const { Bound } = require("../bound");
 const { utcWallClock } = require("./time");
+const { byDatabase } = require("../sql/dialect");
 
 const DIALECT = "mysql";
 
@@ -50,8 +51,19 @@ function sessionTimeZone(timezone) {
   return m ? `${m[1]}${m[2]}:${m[3]}` : null;
 }
 
+/**
+ * How many prepared statements mysql2 keeps open per connection (its LRU
+ * closes the oldest past this). Every value is bound through a prepared
+ * statement, so a connection serving many query nodes collects one per
+ * distinct SQL text. OceanBase refuses the 51st on a session ("maximum open
+ * prepared statement handles exceeded" — its `open_cursors`, default 50,
+ * measured); mysql2's own default is 16000.
+ */
+const PREPARED_PER_CONNECTION = { oceanbase: 32 };
+
 async function createPool(config) {
   const mysql = require("mysql2/promise");
+  const prepared = config.dialect ? byDatabase(PREPARED_PER_CONNECTION, config.dialect) : undefined;
 
   const pool = mysql.createPool({
     host: config.host,
@@ -75,6 +87,7 @@ async function createPool(config) {
     // A BIGINT past 2^53 as text instead of a double that is a different
     // number; DECIMAL is text already.
     supportBigNumbers: true,
+    ...(prepared ? { maxPreparedStatements: prepared } : {}),
     ...config.options,
   });
 
@@ -188,4 +201,14 @@ function translateError(err) {
   return new QueryError(err.message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toMysql, sessionTimeZone, setsOf };
+module.exports = {
+  dialect: DIALECT,
+  PREPARED_PER_CONNECTION,
+  createPool,
+  execute,
+  closePool,
+  translateError,
+  toMysql,
+  sessionTimeZone,
+  setsOf,
+};

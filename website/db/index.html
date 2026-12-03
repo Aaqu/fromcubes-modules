@@ -622,8 +622,8 @@
     <header class="masthead">
       <h1 class="pkg"><span class="scope">@aaqu/</span>fromcubes-db</h1>
       <p class="thesis">
-        Query PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite, CockroachDB, YugabyteDB, TiDB, Firebird and
-        ClickHouse from Node-RED.
+        Query PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite, CockroachDB, YugabyteDB, TimescaleDB, CrateDB,
+        TiDB, Vitess, OceanBase, Firebird, ClickHouse, DuckDB and Spanner from Node-RED.
         <em>You write the SQL; values are always bound as parameters</em> — so no message can change what a statement
         does.
       </p>
@@ -692,6 +692,18 @@ npm install @aaqu/fromcubes-db</code></pre>
               <td><code>pg</code></td>
             </tr>
             <tr>
+              <td>TimescaleDB</td>
+              <td>TimescaleDB</td>
+              <td>5432</td>
+              <td><code>pg</code></td>
+            </tr>
+            <tr>
+              <td>CrateDB</td>
+              <td>CrateDB</td>
+              <td>5432</td>
+              <td><code>pg</code></td>
+            </tr>
+            <tr>
               <td>MySQL</td>
               <td>MySQL</td>
               <td>3306</td>
@@ -707,6 +719,18 @@ npm install @aaqu/fromcubes-db</code></pre>
               <td>TiDB</td>
               <td>TiDB</td>
               <td>4000</td>
+              <td><code>mysql2</code></td>
+            </tr>
+            <tr>
+              <td>Vitess</td>
+              <td>Vitess</td>
+              <td>3306</td>
+              <td><code>mysql2</code></td>
+            </tr>
+            <tr>
+              <td>OceanBase</td>
+              <td>OceanBase</td>
+              <td>2881</td>
               <td><code>mysql2</code></td>
             </tr>
             <tr>
@@ -739,6 +763,18 @@ npm install @aaqu/fromcubes-db</code></pre>
               <td>8123 (HTTP)</td>
               <td><code>@clickhouse/client</code></td>
             </tr>
+            <tr>
+              <td>DuckDB</td>
+              <td>DuckDB</td>
+              <td>— a file, in process</td>
+              <td><code>@duckdb/node-api</code></td>
+            </tr>
+            <tr>
+              <td>Spanner</td>
+              <td>Spanner</td>
+              <td>gRPC (emulator 9010)</td>
+              <td><code>@google-cloud/spanner</code></td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -747,16 +783,17 @@ npm install @aaqu/fromcubes-db</code></pre>
         <strong>Quick Start</strong> holds one for every database: it creates the table <code>fromcubes_demo</code> on
         deploy, and buttons insert a row, read the latest ten and clear it, with every result in the Debug sidebar and
         the Node-RED log. Each tab's info has the <code>docker run</code> line for a matching local server.
-        <em>All Databases</em> puts the same rows for all eleven on one tab.
+        <em>All Databases</em> puts the same rows for all seventeen on one tab.
         <em>SQLite Sensor Log With Portal</em> needs no server at all: a simulated sensor writes into the SQLite
         database <code>sensor-log</code> every three seconds, and a page at <code>/fromcubes/sensor-log</code> (built
         with <code>@aaqu/fromcubes-react</code>) shows the rows live, adds a reading and clears the table. A value the
         declared type refuses comes back to that page as a message instead of disappearing.
       </p>
       <p>
-        Each database is its own entry, not a shared one: CockroachDB and YugabyteDB are not filed under PostgreSQL, and
-        MariaDB and TiDB are not filed under MySQL. Two of them run on the same driver today, which is a fact about
-        today — picking the one you actually run means the day it needs its own handling, your flows already say so.
+        Each database is its own entry, not a shared one: CockroachDB, YugabyteDB, TimescaleDB and CrateDB are not filed
+        under PostgreSQL, and MariaDB, TiDB, Vitess and OceanBase are not filed under MySQL. Two of them run on the same
+        driver today, which is a fact about today — picking the one you actually run means the day it needs its own
+        handling, your flows already say so.
       </p>
     </section>
 
@@ -947,6 +984,16 @@ WHERE id = <span class="bind">:id</span></code></pre>
           <div class="compile-db">ClickHouse</div>
           <!-- prettier-ignore -->
           <div class="compile-sql">… WHERE id = <span class="bind">{p1:Nullable(String)}</span> AND name = <span class="bind">{p2:Nullable(String)}</span></div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">DuckDB</div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">$1</span> AND name = <span class="bind">$2</span></div>
+        </div>
+        <div class="compile-out">
+          <div class="compile-db">Spanner</div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">@p1</span> AND name = <span class="bind">@p2</span></div>
         </div>
       </div>
 
@@ -1153,10 +1200,10 @@ WHERE id = <span class="bind">:id</span></code></pre>
         >
         lists where each product documents its types and every limit collected from it. The integration suite creates a
         column of every type in the catalogue on a real server — PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1,
-        MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0, ClickHouse 26.11 — binds a
-        value of each through its declaration and reads it back, and sends every limit (which must land) and the value
-        just past it (which must be refused). A name in the picker is a name the database has, and a limit in the check
-        is the server's.
+        TimescaleDB 2.32, CrateDB 6.5, MySQL 26.10, MariaDB 13.1, TiDB 8.5, Vitess 24, OceanBase 4.4, SQL Server 2025,
+        Oracle 26ai, Firebird 5.0, ClickHouse 26.11, DuckDB 2.0, the Spanner emulator — binds a value of each through
+        its declaration and reads it back, and sends every limit (which must land) and the value just past it (which
+        must be refused). A name in the picker is a name the database has, and a limit in the check is the server's.
       </p>
       <p>
         It also asks each server for its own list of types — <code>pg_type</code>, <code>sys.types</code>,
@@ -1181,7 +1228,24 @@ WHERE id = <span class="bind">:id</span></code></pre>
       <p>
         <strong>SQL Editor</strong> in Node-RED's status bar opens every query node of the flow in one full-screen
         editor — or use the button above the SQL in a query node's dialog. The tree on the left lists the query nodes by
-        flow tab; the SQL opens in Monaco, served by this package.
+        flow tab; the SQL opens in Monaco, served by this package. The gear beside the filter groups the tree by
+        <strong>flow tab</strong> (the default), <strong>database</strong>, <strong>connection</strong> or
+        <strong>none</strong> — one list by name. The filter matches a query's name, flow, connection and database
+        whichever grouping is on.
+      </p>
+      <p>
+        <strong>Pasted SQL keeps working.</strong> Paste a statement written for another tool and its placeholders
+        become <code>:name</code>, each new one with a parameter row: <code>@name</code> and <code>?</code> on SQL
+        Server, <code>$1</code> on PostgreSQL, CockroachDB and YugabyteDB, <code>?</code> on MySQL, MariaDB, TiDB and
+        Firebird, <code>?</code>/<code>?NNN</code>/<code>@name</code>/<code>$name</code> on SQLite, <code>:1</code> and
+        <code>?</code> on Oracle. What is not a placeholder where it stands is left alone: strings, quoted names,
+        comments, <code>$$</code> bodies, <code>::</code> casts, <code>@@ROWCOUNT</code>, a <code>DECLARE</code>d
+        <code>@x</code> or a procedure's own <code>@params</code>, the <code>@arg</code> in
+        <code>EXEC p @arg = …</code>, MySQL's <code>@uservar</code>, PostgreSQL's <code>?</code> jsonb operator and
+        ClickHouse's <code>?</code> ternary. Positional placeholders take the node's k-th parameter name when nothing
+        else uses it, otherwise <code>p1</code>, <code>p2</code>, …. A note says what changed and
+        <kbd>Ctrl/Cmd+Z</kbd> gives back the pasted text. It works in the node's dialog too; switch it off under the
+        gear.
       </p>
       <p>
         Below the SQL sits <strong>Input</strong>: a sample message (typed, or captured from the next message the
@@ -1384,7 +1448,7 @@ msg.rowCount  = 6</code></pre>
               <td><code>EXEC dbo.proc @id = :id</code> — every SELECT in the procedure, or in a batch of SELECTs.</td>
             </tr>
             <tr>
-              <td>MySQL, MariaDB</td>
+              <td>MySQL, MariaDB, OceanBase</td>
               <td><code>CALL proc(:id)</code> — every SELECT in the procedure.</td>
             </tr>
             <tr>
@@ -1395,7 +1459,7 @@ msg.rowCount  = 6</code></pre>
               </td>
             </tr>
             <tr>
-              <td>PostgreSQL, CockroachDB, YugabyteDB</td>
+              <td>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB</td>
               <td>
                 <code>SELECT * FROM fn(:id)</code> for a function <code>RETURNS SETOF refcursor</code>, or
                 <code>CALL proc(:id)</code> with <code>INOUT … refcursor</code> parameters. The node reads every cursor
@@ -1403,10 +1467,11 @@ msg.rowCount  = 6</code></pre>
               </td>
             </tr>
             <tr>
-              <td>TiDB, SQLite, Firebird, ClickHouse</td>
+              <td>TiDB, Vitess, CrateDB, SQLite, Firebird, ClickHouse, DuckDB, Spanner</td>
               <td>
-                Not supported — none returns more than one set (TiDB has no stored procedures). The option is hidden for
-                these connections, and a node set to it shows a red status.
+                Not supported — none returns more than one set (TiDB and CrateDB have no stored procedures, Vitess
+                cannot prepare a <code>CALL</code>). The option is hidden for these connections, and a node set to it
+                shows a red status.
               </td>
             </tr>
           </tbody>
@@ -1445,6 +1510,39 @@ msg.rowCount  = 6</code></pre>
           <code>payload.returnValue</code> are both <code>msg.output.&lt;name&gt;</code> here.
         </li>
       </ul>
+      <p id="inout-parameters">
+        <strong>INOUT parameters.</strong> Tick <strong>out</strong> beside an input parameter (in the SQL Editor, the ⇄
+        button beside the source) and it goes both ways: the value comes from its source — <code>msg</code>, flow,
+        global, env, JSONata, a literal — is checked against the declared type like any input, and what the statement
+        leaves in it arrives in <code>msg.output.&lt;name&gt;</code>. The declared type is required and governs both
+        directions.
+      </p>
+      <pre><code>EXEC dbo.bump @counter = :counter OUTPUT      -- SQL Server
+BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER</code></pre>
+      <ul>
+        <li>
+          Every digit and the offset go in: a <code>datetime2(7)</code> or <code>TIMESTAMP(9)</code>, a
+          <code>datetimeoffset</code> or <code>TIMESTAMP WITH TIME ZONE</code> keeps what it was written with.
+        </li>
+        <li>
+          SQL Server's driver sends <code>decimal</code>, <code>numeric</code> and <code>money</code> as a double both
+          ways, so an INOUT value with more than 15 significant digits is refused rather than rounded.
+        </li>
+        <li>
+          On Oracle an IN OUT value is bound as text or <code>RAW</code> up to 32767 bytes; a longer one is refused
+          before the call. A PL/SQL <code>TIMESTAMP</code> parameter holds 6 fractional digits — declare it
+          <code>TIMESTAMP_UNCONSTRAINED</code> for 9.
+        </li>
+        <li>
+          Without <code>OUTPUT</code> after it, SQL Server never writes an INOUT argument back — what returns is what
+          was sent. The SQL Editor marks it.
+        </li>
+        <li>
+          PostgreSQL needs no flag: bind the value as a plain input and <code>CALL proc(:counter)</code> returns the
+          procedure's <code>INOUT</code> and <code>OUT</code> parameters as its row, under the procedure's own parameter
+          names. Mapping that row onto placeholder names would be a guess, so <strong>out</strong> is refused there.
+        </li>
+      </ul>
       <div class="tablewrap">
         <table>
           <thead>
@@ -1469,11 +1567,11 @@ msg.rowCount  = 6</code></pre>
               </td>
             </tr>
             <tr>
-              <td>PostgreSQL, CockroachDB, YugabyteDB, Firebird</td>
+              <td>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, Firebird</td>
               <td>Not needed — <code>CALL</code> and <code>EXECUTE PROCEDURE</code> return them as a row.</td>
             </tr>
             <tr>
-              <td>MySQL, MariaDB, TiDB, SQLite, ClickHouse</td>
+              <td>MySQL, MariaDB, TiDB, Vitess, OceanBase, CrateDB, SQLite, ClickHouse, DuckDB, Spanner</td>
               <td>
                 Not supported — MySQL keeps OUT parameters in session variables a pooled connection cannot promise to
                 keep (<code>SELECT</code> them inside the procedure instead); the others have no procedures. The node
@@ -1485,7 +1583,7 @@ msg.rowCount  = 6</code></pre>
       </div>
       <p>
         Import → Examples → <strong>SQL Server Output Parameters</strong> creates such a procedure on deploy and reads
-        its outputs and RETURN code.
+        its outputs, an INOUT page size it clamps, and its RETURN code.
       </p>
 
       <h3>Handle failures</h3>
@@ -1532,6 +1630,14 @@ msg.rowCount  = 6</code></pre>
               <td>SQLite</td>
               <td>database name or <code>:memory:</code>, read only, WAL journal, foreign keys, busy timeout</td>
             </tr>
+            <tr>
+              <td>DuckDB</td>
+              <td>database name or <code>:memory:</code>, read only</td>
+            </tr>
+            <tr>
+              <td>Spanner</td>
+              <td>project, instance, database, service-account key (kept as a credential), emulator host</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -1543,6 +1649,22 @@ msg.rowCount  = 6</code></pre>
         can name its own and the same flow finds the same file however Node-RED was started. Names are letters, digits
         and <code>. _ -</code>; a path, or a database file replaced by a link, is refused. Back up that one folder and
         every database is in it.
+      </p>
+      <p>
+        <strong>DuckDB names its database the same way</strong> — <code>analytics</code> is
+        <code>&lt;userDir&gt;/fromcubes-db/analytics.duckdb</code> — and runs inside Node-RED. DuckDB lets one process
+        hold a file for writing, so every connection naming the same database shares one DuckDB instance and must agree
+        on <strong>Read only</strong>; close the DuckDB CLI or another Node-RED on that file first. Its driver is a
+        prebuilt binary (Linux x64/arm64, macOS, Windows). Where there is none, only DuckDB connections fail, with
+        <code>DuckDB is not available on this platform (…)</code>.
+      </p>
+      <p>
+        <strong>Spanner</strong> takes a project, an instance and a database. The service-account key (the JSON from the
+        Google Cloud console) is kept in Node-RED's encrypted credentials and never logged; empty means Application
+        Default Credentials. With <strong>Emulator host</strong> set, that one connection talks to Google's Spanner
+        emulator — no login, and a missing instance or database is created there. A <code>SELECT</code> reads a
+        snapshot, DML runs in a committed read-write transaction (<code>THEN RETURN</code> rows come back), DDL is a
+        schema update without parameters. A <code>NULL</code> needs a type: declare it on the parameter.
       </p>
 
       <p>
@@ -1675,8 +1797,19 @@ msg.rowCount  = 6</code></pre>
       </div>
 
       <p>
-        The database's own code stays on <code>msg.error.driverCode</code> — a SQLSTATE, an <code>ORA-</code> number, a
-        SQL Server number — and the original driver error on <code>msg.error.cause</code>, for when you need the detail.
+        The original driver error is on <code>msg.error.cause</code>, for when you need the detail, and the database's
+        own code with it on <code>msg.error.cause.driverCode</code> — a SQLSTATE, an <code>ORA-</code> number, a SQL
+        Server number. (The Catch node copies only <code>message</code>, <code>code</code>, <code>stack</code> and
+        <code>cause</code> into <code>msg.error</code>; <code>err.driverCode</code> is there for use outside Node-RED.)
+      </p>
+      <p>
+        A message names parameters the way your SQL does. Drivers speak of the placeholder they were handed —
+        <code>$2</code> on PostgreSQL, CockroachDB and YugabyteDB, <code>@p2</code> on SQL Server, <code>:p2</code> on
+        Oracle, <code>{p2:…}</code> on ClickHouse, a position on SQLite — so
+        <code>could not determine data type of parameter $2</code> arrives as <code>… parameter :total</code> (an item
+        of a <code>:...ids</code> list as <code>:...ids[1]</code>). The driver's own words stay on
+        <code>msg.error.cause.message</code> (<code>err.driverMessage</code> outside Node-RED). MySQL, MariaDB, TiDB and
+        Firebird name no parameter in their messages, so theirs arrive unchanged.
       </p>
     </section>
 
@@ -1767,6 +1900,16 @@ msg.rowCount  = 6</code></pre>
         elsewhere — so they are stated plainly rather than buried.
       </p>
 
+      <h3>A statement the database cannot run is refused up front</h3>
+      <p>
+        Each database carries a list of what it can do: result sets, output parameters, and statements some of them do
+        not have — transaction control, <code>DELETE</code>, <code>UPDATE</code>, <code>RETURNING</code>. The edit
+        dialog lists the chosen database's gaps under the SQL, the SQL Editor marks the statement, and a deployed node
+        shows a red status such as <em>Transactions not supported on CrateDB</em> and refuses every message with the
+        reason, before anything reaches the server. CrateDB, for one, accepts <code>BEGIN</code> and
+        <code>COMMIT</code> and ignores them, and has no <code>ROLLBACK</code>.
+      </p>
+
       <h3>SQL cannot come from a message</h3>
       <p>
         There is no “run <code>msg.topic</code> as SQL” option. That switch is precisely how injection reaches a
@@ -1817,7 +1960,15 @@ msg.rowCount  = 6</code></pre>
       <ul>
         <li>Ten query nodes sharing one connection open <strong>one</strong> pool, not ten.</li>
         <li>A connection nothing uses never connects at all.</li>
-        <li>On redeploy, queries in flight are awaited, then the pool closes — inside Node-RED's own timeout.</li>
+        <li>
+          The pool belongs to the connection node and lives exactly as long as it does. Deploying only modified nodes,
+          replacing or deleting every query node on a connection, or importing other flows leaves it open and connected.
+        </li>
+        <li>
+          When the connection node itself is redeployed, queries in flight are awaited, then the pool closes — inside
+          Node-RED's own timeout — and the new pool connects only after the old one has closed, so one connection node
+          never holds two pools. Queries sent meanwhile wait (within their timeout) rather than fail.
+        </li>
         <li>
           If the server goes away, reconnection backs off instead of hammering it, and every node on that connection
           turns red with the reason — without waiting for a message to find out.
@@ -1826,11 +1977,13 @@ msg.rowCount  = 6</code></pre>
       </ul>
       <p>
         Tests hold it to that. One loads and unloads a flow twenty times and asserts twenty pools opened, twenty closed,
-        nothing left behind. Another starts a 118-node flow spread over all nine databases with none of them reachable,
-        and requires start-up to be immediate — pools connect on the first query, never at deploy. A third deploys the
-        real nodes against a real PostgreSQL and counts the server's own
+        nothing left behind. Another starts a 222-node flow spread over all seventeen databases with none of them
+        reachable, and requires start-up to be immediate — pools connect on the first query, never at deploy. A third
+        deploys the real nodes against a real PostgreSQL and counts the server's own
         <code>pg_stat_activity</code> across five restarts, because our own counters cannot prove the server got its
-        connections back.
+        connections back. And one replaces nodes every way Node-RED does — modified nodes, modified flows, a full
+        deploy, Restart flows, an imported tab, deleted query nodes, the connection changed mid-query — and counts the
+        pools open at once: never two for one connection, never a closed one under a running node.
       </p>
     </section>
 

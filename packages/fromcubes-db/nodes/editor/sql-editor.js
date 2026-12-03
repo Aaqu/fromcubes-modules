@@ -21,7 +21,24 @@
   const CAPTURE_POLL_MS = 1000;
   const SAMPLES_KEY = "fcdbSqlEditorSamples";
   const SETTINGS_KEY = "fcdbSqlEditorSettings";
-  const DEFAULT_SETTINGS = { treeWidth: 250, panelHeight: 300, panelTab: "input" };
+  /**
+   * Everything the editor remembers, in ONE localStorage object — add keys
+   * here rather than minting new storage keys. groupBy: how the tree groups
+   * (sql-model.js GROUPINGS); convertPaste: turn pasted @x / $1 / ? into :name.
+   */
+  const DEFAULT_SETTINGS = {
+    treeWidth: 250,
+    panelHeight: 300,
+    panelTab: "input",
+    groupBy: "flow",
+    convertPaste: true,
+  };
+  const GROUP_OPTIONS = [
+    ["flow", "Flow tab", "One group per flow tab, as on the canvas"],
+    ["product", "Database", "One group per database product (PostgreSQL, SQL Server, …)"],
+    ["connection", "Connection", "One group per connection node"],
+    ["none", "None — flat list", "Every query in one list, by name"],
+  ];
   /** Value sources — the typedInput types a query node accepts, in words a user reads at a glance. */
   const SOURCES = [
     { id: "msg", label: "msg", value: "path", prefix: "msg.", initial: "payload", placeholder: "payload.value" },
@@ -92,6 +109,11 @@
   let selfEmitting = false;
   let captureTimer = null;
   const columnTypes = {};
+  /** product id → { label, engine, lexis }, from GET fromcubes-db/products */
+  let products = {};
+  let productsLoading = null;
+  let settingsPanel = null;
+  let gearEl = null;
 
   // ── Settings and samples (localStorage, never the flow) ────
 
@@ -118,9 +140,106 @@
     if (Number(s.treeWidth) >= 150) settings.treeWidth = Number(s.treeWidth);
     if (Number(s.panelHeight) >= 120) settings.panelHeight = Number(s.panelHeight);
     if (s.panelTab === "input" || s.panelTab === "receives") settings.panelTab = s.panelTab;
+    if (M.GROUPINGS.indexOf(s.groupBy) !== -1) settings.groupBy = s.groupBy;
+    if (typeof s.convertPaste === "boolean") settings.convertPaste = s.convertPaste;
     // A sample is the user's test data, kept in this browser only: it may hold
     // things that do not belong in flows.json.
     samples = loadJson(SAMPLES_KEY, {});
+  }
+
+  /** Persist the settings object; storage that throws only costs persistence. */
+  function saveSettings() {
+    saveJson(SETTINGS_KEY, settings);
+  }
+
+  // ── Products: labels for the tree, lexis for pasted placeholders ──
+
+  function loadProducts() {
+    if (productsLoading) return productsLoading;
+    productsLoading = $.getJSON("fromcubes-db/products").then(
+      function (list) {
+        const map = {};
+        (list || []).forEach(function (p) {
+          if (p && p.id) map[p.id] = { label: p.label || p.id, engine: p.engine || p.id, lexis: p.lexis || null };
+        });
+        products = map;
+        if (overlay && !overlay.attr("hidden")) renderTree();
+        return map;
+      },
+      function () {
+        productsLoading = null; // try again next time
+        return {};
+      },
+    );
+    return productsLoading;
+  }
+
+  function productLabels() {
+    const out = {};
+    Object.keys(products).forEach(function (id) {
+      out[id] = products[id].label;
+    });
+    return out;
+  }
+
+  /**
+   * Read fresh on every paste: the node dialog shares the setting and may
+   * sit in another tab of the same browser.
+   */
+  function pasteEnabled() {
+    const s = loadJson(SETTINGS_KEY, {});
+    return typeof s.convertPaste === "boolean" ? s.convertPaste : settings.convertPaste;
+  }
+
+  /**
+   * Pasted `@x`, `$1`, `?`, `:1` become `:name` — one Monaco edit after the
+   * paste, between undo stops, so Ctrl+Z gives back the text as pasted. Used by
+   * the overlay and by the node's own dialog (its Monaco from RED.editor).
+   *
+   * @param {object} ed   a Monaco editor
+   * @param {{ product: () => string, paramNames: () => string[], addParams: (names: string[]) => void }} ctx
+   * @returns {object|null} the listener (dispose() to detach), null when `ed` is not Monaco
+   */
+  function attachPasteConversion(ed, ctx) {
+    if (!ed || typeof ed.onDidPaste !== "function" || typeof ed.executeEdits !== "function") return null;
+    loadProducts();
+    return ed.onDidPaste(function (ev) {
+      try {
+        if (!pasteEnabled() || !ev || !ev.range || !window.__fcdbSqlPaste || !window.monaco) return;
+        const model = ed.getModel();
+        const info = products[ctx.product()];
+        if (!model || !info || !info.lexis) return;
+        const range = {
+          start: model.getOffsetAt(ev.range.getStartPosition()),
+          end: model.getOffsetAt(ev.range.getEndPosition()),
+        };
+        const result = window.__fcdbSqlPaste.convertPasted(model.getValue(), range, {
+          engine: info.engine,
+          lexis: info.lexis,
+          params: ctx.paramNames(),
+        });
+        if (!result.edits.length) return;
+        const ops = result.edits.map(function (e) {
+          return {
+            range: monaco.Range.fromPositions(model.getPositionAt(e.start), model.getPositionAt(e.end)),
+            text: e.text,
+          };
+        });
+        ed.pushUndoStop();
+        ed.executeEdits("fcdb-paste", ops);
+        ed.pushUndoStop();
+        if (result.newParams.length) ctx.addParams(result.newParams);
+        RED.notify(
+          window.__fcdbSqlPaste.describeConversions(result.conversions) + ". Ctrl+Z restores the pasted text.",
+          {
+            type: "success",
+            timeout: 6000,
+          },
+        );
+      } catch (err) {
+        console.warn(PREFIX, "paste conversion failed", err);
+      }
+    });
   }
 
   // ── Nodes ──────────────────────────────────────────────────
@@ -169,6 +288,12 @@
   }
 
   // ── Entries: what is being edited, per node ────────────────
+
+  function entryOfModel(model) {
+    if (!model) return null;
+    for (const id in entries) if (entries[id].model === model) return entries[id];
+    return null;
+  }
 
   function modelGone(entry) {
     return !entry.model || (entry.model.isDisposed && entry.model.isDisposed());
@@ -280,7 +405,7 @@
     const wasDirty = RED.nodes.dirty();
     const wasChanged = node.changed;
     if ("sql" in changes) node.sql = entry.sql;
-    if ("params" in changes) node.params = M.normalizeParams(entry.params);
+    if ("params" in changes) node.params = M.paramsForSave(entry.params, node.params);
     if ("connection" in changes) moveUser(node, changes.connection, entry.connection);
     node.changed = true;
     node.dirty = true;
@@ -477,6 +602,28 @@
         },
       });
       registerCompletion();
+      attachPasteConversion(editor, {
+        product: function () {
+          return productOf(entryOfModel(editor.getModel()));
+        },
+        paramNames: function () {
+          const entry = entryOfModel(editor.getModel());
+          return entry
+            ? entry.params.map(function (p) {
+                return p.name;
+              })
+            : [];
+        },
+        addParams: function (names) {
+          const entry = entryOfModel(editor.getModel());
+          if (!entry) return;
+          const fields = M.messageFields(entry.sampleMsg);
+          names.forEach(function (name) {
+            entry.params.push(M.newParam(name, fields));
+          });
+          paramsChanged(entry, entry.id === activeId);
+        },
+      });
       monacoReady = true;
       Object.keys(entries).forEach(function (id) {
         ensureModel(entries[id]);
@@ -499,13 +646,7 @@
     monaco.languages.registerCompletionItemProvider("sql", {
       triggerCharacters: [":"],
       provideCompletionItems: function (model, position) {
-        const entry = Object.keys(entries)
-          .map(function (id) {
-            return entries[id];
-          })
-          .filter(function (e) {
-            return e.model === model;
-          })[0];
+        const entry = entryOfModel(model);
         if (!entry) return { suggestions: [] };
         const line = model.getLineContent(position.lineNumber).slice(0, position.column - 1);
         const m = /(?:^|[^:\w])(:(?:\.\.\.)?)([A-Za-z_]\w*)?$/.exec(line);
@@ -746,6 +887,29 @@
       .appendTo(field);
   }
 
+  /** INOUT toggle: the value goes in from its source and also comes back in msg.output. */
+  function renderInoutToggle(entry, p, wrap) {
+    wrap.empty();
+    if (p.type === "out") return;
+    const on = p.inout === true;
+    $('<button type="button" class="fcdb-inout"><i class="fa fa-exchange"></i></button>')
+      .toggleClass("fcdb-inout--on", on)
+      .attr("aria-pressed", on ? "true" : "false")
+      .attr(
+        "title",
+        on
+          ? "INOUT: the value is sent and read back into msg.output." + (p.name || "name") + " — click for input only"
+          : "Input only — click to also return it in msg.output (INOUT); needs a declared type",
+      )
+      .on("click", function () {
+        if (p.inout === true) delete p.inout;
+        else p.inout = true;
+        renderInoutToggle(entry, p, wrap);
+        paramsChanged(entry, false);
+      })
+      .appendTo(wrap);
+  }
+
   function renderParams() {
     const entry = entries[activeId];
     paramsEl.empty();
@@ -797,7 +961,9 @@
       });
       if (!sourceOf(p.type)) source.append($("<option/>", { value: p.type }).text(p.type));
       source.val(p.type || "msg");
+      const inoutWrap = $('<span class="fcdb-inout-wrap"></span>').appendTo(sourceWrap);
       renderValueInput(entry, p, valueWrap);
+      renderInoutToggle(entry, p, inoutWrap);
       source.on("change", function () {
         const prev = sourceOf(p.type);
         const next = sourceOf(source.val());
@@ -806,7 +972,9 @@
         if (!prev || !next || prev.value !== next.value || next.value === "bool" || next.value === "date") {
           p.value = next ? next.initial : "";
         }
+        if (p.type === "out") delete p.inout;
         renderValueInput(entry, p, valueWrap);
+        renderInoutToggle(entry, p, inoutWrap);
         paramsChanged(entry, false);
       });
       const typeWrap = $('<span class="fcdb-param-type"></span>').appendTo(el);
@@ -909,7 +1077,11 @@
     if (v.kind === "undefined") return "undefined";
     if (v.kind === "out") return v.text + (v.as ? "  · " + v.as : "");
     const text = v.kind === "string" ? JSON.stringify(v.text) : v.text;
-    return (text.length > 60 ? text.slice(0, 60) + "…" : text) + (v.as ? "  · " + v.as : "");
+    return (
+      (text.length > 60 ? text.slice(0, 60) + "…" : text) +
+      (v.as ? "  · " + v.as : "") +
+      (v.inout ? "  ⇄ read back into msg.output" : "")
+    );
   }
 
   // ── Rendering ──────────────────────────────────────────────
@@ -917,25 +1089,44 @@
   function renderTree() {
     if (!treeEl) return;
     treeEl.empty();
-    const groups = M.groupByFlow(queries, filterText);
+    const labels = productLabels();
+    const groups = M.groupQueries(queries, { groupBy: settings.groupBy, filter: filterText, productLabels: labels });
     if (!groups.length) {
       $('<div class="fcdb-empty"></div>')
         .text(queries.length ? "No query matches the filter." : "No db query nodes yet — drop one on the canvas.")
         .appendTo(treeEl);
       return;
     }
+    const groupIcon = { flow: "fa-sitemap", product: "fa-server", connection: "fa-plug" };
     groups.forEach(function (g) {
-      const head = $('<div class="fcdb-row fcdb-row--flow"></div>').appendTo(treeEl);
-      $('<i class="fa fa-sitemap fcdb-icon"></i>').appendTo(head);
-      $('<span class="fcdb-name"></span>').text(g.flowLabel).appendTo(head);
-      if (g.disabled) head.addClass("fcdb-off").attr("title", "This flow is disabled");
+      if (g.kind !== "none") {
+        const head = $('<div class="fcdb-row fcdb-row--flow"></div>').appendTo(treeEl);
+        $('<i class="fa fcdb-icon"></i>').addClass(groupIcon[g.kind]).appendTo(head);
+        // The " #<id prefix>" of a disambiguated label is an id: shown as typed, not upper-cased.
+        const cut = / #[^ ]+$/.exec(g.label);
+        const name = $('<span class="fcdb-name"></span>')
+          .text(cut ? g.label.slice(0, cut.index) : g.label)
+          .attr("title", g.label)
+          .appendTo(head);
+        if (cut) $('<span class="fcdb-group-id"></span>').text(cut[0]).appendTo(name);
+        if (g.disabled) head.addClass("fcdb-off").attr("title", "This flow is disabled");
+      }
       g.items.forEach(function (q) {
-        const row = $('<div class="fcdb-row fcdb-row--query"></div>').attr("data-id", q.id).appendTo(treeEl);
+        const row = $('<div class="fcdb-row fcdb-row--query"></div>')
+          .toggleClass("fcdb-row--flat", g.kind === "none")
+          .attr("data-id", q.id)
+          .attr(
+            "title",
+            [q.flowLabel, q.connectionLabel || "no connection", q.product ? labels[q.product] || q.product : ""]
+              .filter(Boolean)
+              .join(" · "),
+          )
+          .appendTo(treeEl);
         if (q.id === activeId) row.addClass("fcdb-active");
         $('<i class="fa fa-database fcdb-icon"></i>').appendTo(row);
         $('<span class="fcdb-name"></span>').text(q.label).appendTo(row);
         $('<span class="fcdb-conn"></span>')
-          .text(q.connectionLabel ? q.product || q.connectionLabel : "no connection")
+          .text(M.detailFor(q, settings.groupBy, labels))
           .appendTo(row);
         const node = RED.nodes.node(q.id);
         const entry = entries[q.id];
@@ -966,6 +1157,7 @@
 
   function previewHasProblem(p) {
     if (p.error) return p.error.kind === "sql";
+    if (p.statement) return true;
     if (p.resultSets && (!p.resultSets.supported || p.resultSets.problems.length)) return true;
     return (
       (p.missing && p.missing.length > 0) ||
@@ -1061,6 +1253,8 @@
       $('<div class="fcdb-problem"></div>').text(c.error).appendTo(receivesEl);
       return;
     }
+    // A statement this database cannot honour: the node refuses it at deploy.
+    if (p.statement) $('<div class="fcdb-problem"></div>').text(p.statement.message).appendTo(receivesEl);
     $('<div class="fcdb-cap"></div>').text("Statement — the same text whatever the values are").appendTo(receivesEl);
     $('<pre class="fcdb-sql"></pre>').text(c.text).appendTo(receivesEl);
     $('<div class="fcdb-cap"></div>')
@@ -1304,6 +1498,11 @@
       // Esc inside a typedInput menu or Monaco's suggest list closes that, not the editor.
       if ($(".red-ui-typedInput-options:visible").length) return;
       if ($(ev.target).closest(".monaco-editor").length && $(".suggest-widget.visible").length) return;
+      if (settingsPanel && settingsPanel.is(":visible")) {
+        ev.preventDefault();
+        toggleSettingsPanel(false);
+        return;
+      }
       ev.preventDefault();
       ev.stopPropagation();
       close();
@@ -1407,12 +1606,29 @@
     const treePane = $('<div class="fcdb-tree-pane"></div>')
       .css("width", settings.treeWidth + "px")
       .appendTo(body);
+    const filterRow = $('<div class="fcdb-filter-row"></div>').appendTo(treePane);
     filterEl = $('<input type="text" class="fcdb-filter" placeholder="Filter queries…">')
+      .attr("title", "Matches the name, flow, connection and database")
       .on("input", function () {
         filterText = this.value;
         renderTree();
       })
-      .appendTo($('<div class="fcdb-filter-row"></div>').appendTo(treePane));
+      .appendTo(filterRow);
+    gearEl = $(
+      '<button type="button" class="fcdb-gear" title="Settings" aria-label="Settings" aria-haspopup="true"><i class="fa fa-cog"></i></button>',
+    )
+      .on("click", function (ev) {
+        ev.stopPropagation();
+        toggleSettingsPanel();
+      })
+      .appendTo(filterRow);
+    settingsPanel = buildSettingsPanel().appendTo(treePane);
+    // Any click outside closes it — the panel is a menu, not a mode.
+    overlay.on("mousedown.fcdb-settings", function (ev) {
+      if (!settingsPanel.is(":visible")) return;
+      if ($(ev.target).closest(".fcdb-settings, .fcdb-gear").length) return;
+      toggleSettingsPanel(false);
+    });
     treeEl = $('<div class="fcdb-tree"></div>').appendTo(treePane);
 
     dragSplitter(
@@ -1528,6 +1744,56 @@
     renderPanelTab();
   }
 
+  /** The menu under the gear: how the tree groups, and what a paste does. */
+  function buildSettingsPanel() {
+    const panel = $('<div class="fcdb-settings" role="menu"></div>').hide();
+    $('<div class="fcdb-settings-title"></div>').text("Group by").appendTo(panel);
+    GROUP_OPTIONS.forEach(function (opt) {
+      const row = $('<label class="fcdb-settings-row"></label>').attr("title", opt[2]);
+      $('<input type="radio" name="fcdb-groupby">')
+        .val(opt[0])
+        .prop("checked", settings.groupBy === opt[0])
+        .on("change", function () {
+          settings.groupBy = opt[0];
+          saveSettings();
+          renderTree();
+        })
+        .appendTo(row);
+      $("<span>").text(opt[1]).appendTo(row);
+      row.appendTo(panel);
+    });
+    $('<div class="fcdb-settings-title"></div>').text("Paste").appendTo(panel);
+    const row = $('<label class="fcdb-settings-row"></label>').attr(
+      "title",
+      "Pasted @name, $1, ? (and Oracle :1) become :name placeholders with a parameter row each — " +
+        "not inside strings, comments or quoted names. Ctrl+Z restores the pasted text. Also in the node's dialog.",
+    );
+    $('<input type="checkbox" class="fcdb-setting-paste">')
+      .prop("checked", settings.convertPaste)
+      .on("change", function () {
+        settings.convertPaste = this.checked;
+        saveSettings();
+      })
+      .appendTo(row);
+    $("<span>").text("Convert pasted placeholders to :name").appendTo(row);
+    row.appendTo(panel);
+    return panel;
+  }
+
+  function toggleSettingsPanel(show) {
+    if (!settingsPanel) return;
+    const showing = typeof show === "boolean" ? show : !settingsPanel.is(":visible");
+    if (showing) {
+      // Another tab of this browser (or the dialog) may have changed them.
+      settingsPanel.find('input[name="fcdb-groupby"]').each(function () {
+        this.checked = this.value === settings.groupBy;
+      });
+      settingsPanel.find(".fcdb-setting-paste").prop("checked", pasteEnabled());
+    }
+    settingsPanel.toggle(showing);
+    if (gearEl) gearEl.toggleClass("fcdb-on", showing).attr("aria-expanded", showing ? "true" : "false");
+  }
+
   function dragSplitter(el, axis, onMove, measure) {
     el.on("mousedown", function (ev) {
       ev.preventDefault();
@@ -1636,7 +1902,15 @@
     RED.events.on("deploy", function () {
       if (overlay && !overlay.attr("hidden")) renderAll();
     });
-    window.__fcdbSqlEditor = { open: open, openNode: openNode, close: close, refresh: resync };
+    loadProducts();
+    window.__fcdbSqlEditor = {
+      open: open,
+      openNode: openNode,
+      close: close,
+      refresh: resync,
+      // The node dialog converts pasted placeholders under the same setting.
+      attachPasteConversion: attachPasteConversion,
+    };
   }
 
   init();

@@ -4,7 +4,7 @@
  * Engines: the SQL behaviours this package actually implements — lexis,
  * placeholder binding, driver, settings builder.
  */
-const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird", "clickhouse"];
+const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird", "clickhouse", "duckdb", "spanner"];
 
 /**
  * Products: what the user picks in the dialog. Each one is its own choice with
@@ -31,14 +31,20 @@ const PRODUCTS = {
   postgres: { engine: "postgres", label: "PostgreSQL", defaultPort: 5432 },
   cockroachdb: { engine: "postgres", label: "CockroachDB", defaultPort: 26257 },
   yugabytedb: { engine: "postgres", label: "YugabyteDB", defaultPort: 5433 },
+  timescaledb: { engine: "postgres", label: "TimescaleDB", defaultPort: 5432 },
+  cratedb: { engine: "postgres", label: "CrateDB", defaultPort: 5432 },
   mysql: { engine: "mysql", label: "MySQL", defaultPort: 3306 },
   mariadb: { engine: "mysql", label: "MariaDB", defaultPort: 3306 },
   tidb: { engine: "mysql", label: "TiDB", defaultPort: 4000 },
+  vitess: { engine: "mysql", label: "Vitess", defaultPort: 3306 },
+  oceanbase: { engine: "mysql", label: "OceanBase", defaultPort: 2881 },
   mssql: { engine: "mssql", label: "SQL Server", defaultPort: 1433 },
   oracle: { engine: "oracle", label: "Oracle", defaultPort: 1521 },
   sqlite: { engine: "sqlite", label: "SQLite" },
   firebird: { engine: "firebird", label: "Firebird", defaultPort: 3050 },
   clickhouse: { engine: "clickhouse", label: "ClickHouse", defaultPort: 8123 },
+  duckdb: { engine: "duckdb", label: "DuckDB" },
+  spanner: { engine: "spanner", label: "Spanner" },
 };
 
 const PRODUCT_IDS = Object.keys(PRODUCTS);
@@ -88,6 +94,9 @@ function byDatabase(table, value) {
  * @property {boolean} nestedBlockComments       block comments nest
  * @property {boolean} doubleColonCast           `::` is an operator (a cast, a T-SQL
  *                                               static call), never a placeholder
+ * @property {boolean} [googleSqlStrings]        "double" quotes a string, not a name;
+ *                                               '''triple''' and """triple""" strings;
+ *                                               a backslash escapes in every one of them
  * @property {[string, string]} identifierQuote
  */
 
@@ -172,6 +181,35 @@ const LEXIS = {
     hashLineComments: true,
     nestedBlockComments: true,
     doubleColonCast: true,
+    identifierQuote: ["`", "`"],
+  },
+  // DuckDB: PostgreSQL's grammar — "double" identifiers, 'strings' without
+  // backslash escapes (E'…' aside), $$dollar$$ strings, nesting block comments
+  // and `::` casts (measured on 2.0).
+  duckdb: {
+    bracketQuotedIdentifiers: false,
+    backtickQuotedIdentifiers: false,
+    dollarQuotedStrings: true,
+    backslashEscapes: false,
+    hashLineComments: false,
+    nestedBlockComments: true,
+    doubleColonCast: true,
+    identifierQuote: ['"', '"'],
+  },
+  // Spanner (GoogleSQL): `backtick` identifiers; 'single', "double",
+  // '''triple''' and """triple""" strings, each with backslash escapes and
+  // optional r/b prefixes (a raw string's backslash still keeps the quote
+  // after it inside); `--` and `#` line comments; block comments that do not
+  // nest; no `::`. Its own parameters are @name — this package emits @pN.
+  spanner: {
+    bracketQuotedIdentifiers: false,
+    backtickQuotedIdentifiers: true,
+    dollarQuotedStrings: false,
+    backslashEscapes: true,
+    hashLineComments: true,
+    nestedBlockComments: false,
+    doubleColonCast: false,
+    googleSqlStrings: true,
     identifierQuote: ["`", "`"],
   },
 };

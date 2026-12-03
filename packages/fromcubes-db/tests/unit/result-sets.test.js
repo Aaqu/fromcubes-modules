@@ -5,7 +5,6 @@ import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const {
-  SUPPORT,
   SET_NAME,
   RESERVED,
   resultSetSupport,
@@ -14,6 +13,7 @@ const {
   shapeResultSets,
 } = require("../../lib/result-sets");
 const { PRODUCT_IDS } = require("../../lib/sql/dialect");
+const { CAPABILITIES } = require("../../lib/capabilities");
 const { ManagedPool } = require("../../lib/pool");
 const { ResultSetCountError, QueryError, ParameterError, DbError } = require("../../lib/errors");
 const errorsFromIndex = require("../../index.js");
@@ -23,8 +23,18 @@ const postgres = require("../../lib/adapters/postgres");
 const oracle = require("../../lib/adapters/oracle");
 const { preview, resultSetsOf } = require("../../lib/editor-preview");
 
-const SUPPORTED = ["mssql", "mysql", "mariadb", "oracle", "postgres", "cockroachdb", "yugabytedb"];
-const UNSUPPORTED = ["tidb", "sqlite", "firebird", "clickhouse"];
+const SUPPORTED = [
+  "mssql",
+  "mysql",
+  "mariadb",
+  "oracle",
+  "postgres",
+  "cockroachdb",
+  "yugabytedb",
+  "timescaledb",
+  "oceanbase",
+];
+const UNSUPPORTED = ["cratedb", "tidb", "vitess", "sqlite", "firebird", "clickhouse", "duckdb", "spanner"];
 
 describe("parseSetNames", () => {
   it("an empty field means no names", () => {
@@ -157,8 +167,8 @@ describe("which databases return result sets", () => {
   });
 
   it("is decided per product, not per engine: TiDB is refused although MySQL works", () => {
-    expect(SUPPORT.tidb.supported).toBe(false);
-    expect(SUPPORT.mysql.supported).toBe(true);
+    expect(CAPABILITIES.tidb.resultSets).toMatch(/no stored procedures/);
+    expect(CAPABILITIES.mysql.resultSets).toBe(true);
   });
 
   it("refuses an unknown product", () => {

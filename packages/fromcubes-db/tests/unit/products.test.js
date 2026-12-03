@@ -27,7 +27,11 @@ const SHARED = [
   ["mariadb", "mysql"],
   ["cockroachdb", "postgres"],
   ["yugabytedb", "postgres"],
+  ["timescaledb", "postgres"],
+  ["cratedb", "postgres"],
   ["tidb", "mysql"],
+  ["vitess", "mysql"],
+  ["oceanbase", "mysql"],
 ];
 
 describe("products and engines", () => {
@@ -36,14 +40,20 @@ describe("products and engines", () => {
       "postgres",
       "cockroachdb",
       "yugabytedb",
+      "timescaledb",
+      "cratedb",
       "mysql",
       "mariadb",
       "tidb",
+      "vitess",
+      "oceanbase",
       "mssql",
       "oracle",
       "sqlite",
       "firebird",
       "clickhouse",
+      "duckdb",
+      "spanner",
     ]);
   });
 

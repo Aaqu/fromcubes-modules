@@ -1,9 +1,10 @@
 "use strict";
 
 const { ManagedPool } = require("../lib/pool");
-const { isProduct, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
+const { isProduct, engineFor, lexisFor, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { resultSetSupport } = require("../lib/result-sets");
 const { outputSupport } = require("../lib/output-params");
+const { capabilitiesOf } = require("../lib/capabilities");
 const { typesFor } = require("../lib/sql/types");
 const { driverConfigFor } = require("../lib/settings");
 const { listDatabases } = require("../lib/sqlite-files");
@@ -24,6 +25,11 @@ module.exports = function (RED) {
         resultSets: resultSetSupport(id).supported,
         outputs: outputSupport(id).supported,
         outputsReason: outputSupport(id).reason,
+        // The SQL Editor converts pasted placeholders with the same lexis the
+        // parser uses, so lib/sql/dialect.js stays the only copy of it.
+        lexis: lexisFor(id),
+        // Every capability with its reason, for the dialogs' hints.
+        capabilities: capabilitiesOf(id),
       })),
     );
   });
@@ -55,17 +61,22 @@ module.exports = function (RED) {
     );
   });
 
-  // The SQLite databases already in <userDir>/fromcubes-db, for the dialog's
-  // picker. Names and sizes only — never a file's contents, never a path
-  // outside that folder.
-  RED.httpAdmin.get("/fromcubes-db/sqlite/databases", RED.auth.needsPermission("nodes.read"), function (req, res) {
-    try {
-      res.json(listDatabases(RED.settings.userDir));
-    } catch (err) {
-      RED.log.warn(`fromcubes-db: cannot list SQLite databases: ${err.message}`);
-      res.status(500).json({ error: "Cannot list SQLite databases" });
-    }
-  });
+  // The SQLite and DuckDB databases already in <userDir>/fromcubes-db, for
+  // the dialog's picker. Names and sizes only — never a file's contents, never
+  // a path outside that folder.
+  for (const [kind, label] of [
+    ["sqlite", "SQLite"],
+    ["duckdb", "DuckDB"],
+  ]) {
+    RED.httpAdmin.get(`/fromcubes-db/${kind}/databases`, RED.auth.needsPermission("nodes.read"), function (req, res) {
+      try {
+        res.json(listDatabases(RED.settings.userDir, kind));
+      } catch (err) {
+        RED.log.warn(`fromcubes-db: cannot list ${label} databases: ${err.message}`);
+        res.status(500).json({ error: `Cannot list ${label} databases` });
+      }
+    });
+  }
 
   /**
    * Holds one connection pool shared by every query node that points at it.
@@ -143,6 +154,9 @@ module.exports = function (RED) {
     }
 
     node.pool = new ManagedPool({
+      // One pool per connection node at a time: a redeployed node's pool waits
+      // for its predecessor to close before it connects.
+      key: node.id,
       dialect: config.dialect,
       host: config.host,
       port: config.port === "" || config.port === undefined ? undefined : Number(config.port),
@@ -157,9 +171,12 @@ module.exports = function (RED) {
       queueMax: config.queueMax,
       undefinedAsNull: config.undefinedAsNull === true,
       ...driverConfig,
+      // The service-account key (JSON) lives in the encrypted credentials
+      // only; it is handed to Spanner's client and never logged.
+      ...(engineFor(config.dialect) === "spanner" ? { serviceAccount: credentials.serviceAccount } : {}),
     });
 
-    /** Query nodes call this so the pool lives exactly as long as it is used. */
+    /** Query nodes call this; the pool itself lives exactly as long as this connection node. */
     node.acquire = function acquire() {
       node.pool.retain();
       return node.pool;
@@ -180,6 +197,7 @@ module.exports = function (RED) {
     credentials: {
       user: { type: "text" },
       password: { type: "password" },
+      serviceAccount: { type: "password" },
     },
   });
 };

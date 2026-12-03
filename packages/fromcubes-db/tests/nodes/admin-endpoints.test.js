@@ -55,6 +55,13 @@ describe("the admin endpoints the edit dialog reads", () => {
     });
   });
 
+  it("hands the SQL Editor each product's lexis, straight from lib/sql/dialect.js", async () => {
+    const { lexisFor } = require("../../lib/sql/dialect.js");
+    const res = await helper.request().get("/fromcubes-db/products").expect(200);
+    for (const p of res.body) expect(p.lexis, p.id).toEqual(lexisFor(p.id));
+    expect(res.body.find((p) => p.id === "mssql").lexis.bracketQuotedIdentifiers).toBe(true);
+  });
+
   it("lists the column types of one product, with what the brackets hold", async () => {
     const res = await helper.request().get("/fromcubes-db/types/mssql").expect(200);
     const byName = Object.fromEntries(res.body.map((t) => [t.name, t]));

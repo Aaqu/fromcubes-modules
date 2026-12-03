@@ -10,7 +10,7 @@
 </p>
 
 Node-RED modules: React portals — write JSX in the editor, deploy, open the URL; the page talks to your flow over
-WebSocket, no build step, no browser compiler — and SQL nodes for eleven databases that never put a value into a
+WebSocket, no build step, no browser compiler — and SQL nodes for seventeen databases that never put a value into a
 statement.
 
 ## Packages
@@ -21,7 +21,7 @@ statement.
 | [`@aaqu/fromcubes-tailwind`](packages/fromcubes-tailwind) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-tailwind?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-tailwind) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-tailwind?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-tailwind) | Tailwind CSS 4 for portals, with editor class completion |
 | [`@aaqu/fromcubes-auth-headers`](packages/fromcubes-auth-headers) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-auth-headers?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-auth-headers?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers) | Portal users from `x-portal-user-*` headers set by a reverse proxy |
 | [`@aaqu/fromcubes-assets`](packages/fromcubes-assets) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-assets?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-assets) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-assets?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-assets) | Static files for portals, managed from a sidebar tab |
-| [`@aaqu/fromcubes-db`](packages/fromcubes-db) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-db?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-db) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-db?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-db) | Standalone SQL nodes — PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server, Oracle, SQLite, Firebird, ClickHouse — with injection-safe `:name` parameters. [Guide](https://aaqu.github.io/fromcubes-modules/db/) |
+| [`@aaqu/fromcubes-db`](packages/fromcubes-db) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-db?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-db) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-db?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-db) | Standalone SQL nodes — PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, CrateDB, MySQL, MariaDB, TiDB, Vitess, OceanBase, SQL Server, Oracle, SQLite, Firebird, ClickHouse, DuckDB, Spanner — with injection-safe `:name` parameters. [Guide](https://aaqu.github.io/fromcubes-modules/db/) |
 
 ```bash
 cd ~/.node-red

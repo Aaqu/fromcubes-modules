@@ -1,7 +1,11 @@
 <style>
-  /* The connection badge drawn above each query node. Node-RED's own theme
-     variables carry it through light and dark; the fallbacks keep it legible
-     on themes that do not define them. */
+  /* The connection badge drawn above each query node. It sits on the
+     workspace, not on the node body, so it takes the colour Node-RED gives the
+     status text under a node (--red-ui-secondary-text-color), which every
+     theme sets against its own canvas. --red-ui-node-label-color is for text
+     ON a node and stays dark on dark themes (dark-modern, Node-RED's own dark),
+     which is what made the badge unreadable there. The fallback is a mid grey
+     that reads on a white and on a black canvas alike. */
   .fromcubes-db-conn-badge div {
     font-size: 10px;
     line-height: 16px;
@@ -11,8 +15,7 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--red-ui-node-label-color, #666);
-    opacity: 0.75;
+    color: var(--red-ui-secondary-text-color, #888);
   }
 </style>
 
@@ -26,7 +29,7 @@
     link.rel = "stylesheet";
     link.href = base + "editor/sql-editor.css";
     document.head.appendChild(link);
-    ["sql-model.js", "sql-editor.js"].forEach(function (file) {
+    ["sql-model.js", "sql-paste.js", "sql-editor.js"].forEach(function (file) {
       const s = document.createElement("script");
       s.src = base + "editor/" + file;
       s.async = false;
@@ -282,6 +285,34 @@
           value: node.sql || "",
         });
 
+        // Pasted @name / $1 / ? become :name with a parameter row each — the
+        // SQL Editor's code and its setting (fcdbSqlEditorSettings.convertPaste).
+        // Only on Monaco (Node-RED's default editor): Ace has no paste range
+        // to undo separately, so there the paste stays as it is.
+        if (window.__fcdbSqlEditor && window.__fcdbSqlEditor.attachPasteConversion) {
+          window.__fcdbSqlEditor.attachPasteConversion(node.editor, {
+            product: selectedProduct,
+            paramNames: function () {
+              return $("#node-input-params-container")
+                .editableList("items")
+                .map(function () {
+                  return $(this).find(".node-input-param-name").val();
+                })
+                .get();
+            },
+            addParams: function (names) {
+              const M = window.__fcdbSqlModel;
+              names.forEach(function (name) {
+                $("#node-input-params-container").editableList(
+                  "addItem",
+                  M ? M.newParam(name, []) : { name: name, type: "msg", value: "payload." + name, as: "auto" },
+                );
+              });
+              updateHint();
+            },
+          });
+        }
+
         // --- parameter type picker -------------------------------------
         // The list of column types depends on the connection, so it is built
         // from the product the connection node carries and rebuilt when that
@@ -405,6 +436,23 @@
           }
         }
 
+        // What this database cannot do with a statement (DELETE on QuestDB,
+        // transactions on CrateDB): said here, up front — the node refuses
+        // such a statement at deploy, with the same reason.
+        function refreshCapsHint(entry) {
+          const caps = (entry && entry.capabilities) || {};
+          const lines = ["transactions", "delete", "update", "returning"]
+            .filter(function (name) {
+              return caps[name] && caps[name].supported === false;
+            })
+            .map(function (name) {
+              return caps[name].reason;
+            });
+          $("#fcdb-caps-hint")
+            .text(lines.length ? entry.label + ": " + lines.join(" — ") : "")
+            .toggle(lines.length > 0);
+        }
+
         function refreshSetsSupport() {
           const product = selectedProduct();
           loadProducts().then(function (products) {
@@ -414,6 +462,7 @@
             // Unknown until a connection is picked: offer it, the node checks.
             setsSupported = !entry || entry.resultSets !== false;
             outputsProblem = entry && entry.outputs === false ? entry.outputsReason : "";
+            refreshCapsHint(entry);
             refreshSets();
             updateHint();
           });
@@ -475,6 +524,30 @@
               });
             value.typedInput("type", data.type || "msg");
             value.typedInput("value", data.value === undefined ? "" : data.value);
+
+            // INOUT: the value goes in from its source AND comes back in
+            // msg.output. A flag beside the source, not a source of its own —
+            // where the value comes from and whether it returns are separate
+            // questions. Saved only when ticked, so older rows stay as they were.
+            const inoutLabel = $("<label/>", {
+              class: "node-input-param-inout-label",
+              title: "INOUT: also return the value the statement leaves here, in msg.output",
+              style: "flex:none; margin:0; white-space:nowrap; width:auto;",
+            }).appendTo(row);
+            const inout = $("<input/>", {
+              class: "node-input-param-inout",
+              type: "checkbox",
+              style: "width:auto; margin:0 3px 0 0; vertical-align:middle;",
+            })
+              .prop("checked", data.inout === true)
+              .appendTo(inoutLabel);
+            $("<span/>").text("out").appendTo(inoutLabel);
+            function showInout() {
+              inoutLabel.toggle(value.typedInput("type") !== "out");
+            }
+            showInout();
+            value.on("change", showInout);
+            inout.on("change", updateHint);
 
             // Declared type. "auto" binds whatever arrives; anything else is
             // checked before the value reaches the driver.
@@ -539,7 +612,11 @@
             // parameters, and without a declared type the driver cannot
             // receive the value.
             const outs = list.editableList("items").filter(function () {
-              return $(this).find(".node-input-param-value").typedInput("type") === "out";
+              const row = $(this);
+              return (
+                row.find(".node-input-param-value").typedInput("type") === "out" ||
+                row.find(".node-input-param-inout").prop("checked")
+              );
             });
             const untyped = outs
               .filter(function () {
@@ -578,7 +655,7 @@
             const name = row.find(".node-input-param-name").val();
             if (!name) return;
             const value = row.find(".node-input-param-value");
-            params.push({
+            const param = {
               name: name.trim(),
               type: value.typedInput("type"),
               value: value.typedInput("value"),
@@ -586,9 +663,14 @@
               // generic placeholder the picker shows meanwhile.
               as: row.find(".node-input-param-as").data("want") || row.find(".node-input-param-as").val() || "auto",
               asArgs: (row.find(".node-input-param-as-args").val() || "").trim(),
-            });
+            };
+            if (param.type !== "out" && row.find(".node-input-param-inout").prop("checked")) param.inout = true;
+            params.push(param);
           });
-        node.params = params;
+        // Rows keep the keys they were saved with, so opening an older node
+        // and pressing Done changes nothing (sql-model.js, paramsForSave).
+        const M = window.__fcdbSqlModel;
+        node.params = M && typeof M.paramsForSave === "function" ? M.paramsForSave(params, node.params) : params;
       },
       oneditcancel: function () {
         if (this.editor) {
@@ -656,6 +738,7 @@
         Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
         pasted into the statement.
       </div>
+      <div id="fcdb-caps-hint" class="form-tips" style="display: none; margin-bottom: 10px; color: #8a6d3b"></div>
 
       <div class="form-row">
         <label><i class="fa fa-list"></i> Parameters</label>
@@ -724,6 +807,12 @@
     <dt>:...name</dt>
     <dd>An array expanded into a value list, for <code>IN (:...ids)</code>. An empty array matches nothing.</dd>
   </dl>
+  <p>
+    Pasted SQL from another tool has its placeholders converted to <code>:name</code>, each new one with a parameter row
+    — <code>@name</code> on SQL Server, <code>$1</code> on PostgreSQL, <code>?</code> on MySQL and others, never inside
+    strings, comments or quoted names, never a <code>DECLARE</code>d <code>@x</code>. <kbd>Ctrl+Z</kbd> gives back the
+    pasted text; the SQL Editor's settings (the gear) switch it off.
+  </p>
   <h3>Parameter types</h3>
   <p>
     The select next to each parameter declares what the value must be. With
@@ -821,19 +910,19 @@
   <dl class="message-properties">
     <dt>SQL Server</dt>
     <dd><code>EXEC dbo.load @id = :id</code> — every SELECT the procedure (or the batch) runs.</dd>
-    <dt>MySQL, MariaDB</dt>
+    <dt>MySQL, MariaDB, OceanBase</dt>
     <dd><code>CALL load(:id)</code> — every SELECT inside the procedure.</dd>
     <dt>Oracle</dt>
     <dd>
       <code>BEGIN load(:id); END;</code> — the cursors the procedure hands to <code>DBMS_SQL.RETURN_RESULT</code>.
     </dd>
-    <dt>PostgreSQL, CockroachDB, YugabyteDB</dt>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB</dt>
     <dd>
       <code>SELECT * FROM load(:id)</code> for a function <code>RETURNS SETOF refcursor</code>, or
       <code>CALL load(:id, NULL, NULL)</code> for a procedure with <code>INOUT … refcursor</code> parameters — each
       cursor is read in the same transaction that opened it.
     </dd>
-    <dt>TiDB, SQLite, Firebird, ClickHouse</dt>
+    <dt>TiDB, Vitess, CrateDB, SQLite, Firebird, ClickHouse</dt>
     <dd>Not supported — none of them returns more than one set; the node shows a red status and refuses messages.</dd>
   </dl>
   <p>A plain SELECT under this shape is one set; a statement that returns no rows, none.</p>
@@ -862,14 +951,23 @@
       <code>BEGIN :rc := f(:id); END;</code> for a function. Text and binary outputs stop at 32767 bytes — return a
       longer CLOB with a SELECT.
     </dd>
-    <dt>PostgreSQL, CockroachDB, YugabyteDB, Firebird</dt>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, Firebird</dt>
     <dd>Not needed — <code>CALL</code> and <code>EXECUTE PROCEDURE</code> return the output parameters as a row.</dd>
-    <dt>MySQL, MariaDB, TiDB, SQLite, ClickHouse</dt>
+    <dt>MySQL, MariaDB, TiDB, Vitess, OceanBase, CrateDB, SQLite, ClickHouse</dt>
     <dd>
       Not supported — MySQL keeps OUT parameters in session variables a pooled connection cannot promise; SELECT them
       inside the procedure instead.
     </dd>
   </dl>
+  <p>
+    <b>INOUT:</b> tick <b>out</b> beside an input parameter and its value goes both ways — read from its source and
+    checked like any input, then what the statement leaves in it is in <code>msg.output</code> too (<code
+      >EXEC dbo.bump @counter = :counter OUTPUT</code
+    >, <code>BEGIN bump(:counter); END;</code>). It needs a declared type, which governs both directions. On SQL Server
+    a <code>decimal</code>/<code>money</code> INOUT value past 15 significant digits is refused (the driver sends it as
+    a double); on Oracle one past 32767 bytes. PostgreSQL needs no flag: bind the value as a plain input and
+    <code>CALL</code> returns the changed one as its row.
+  </p>
 
   <h3>On the canvas</h3>
   <p>
@@ -888,5 +986,9 @@
     Failures are reported through <code>done()</code>, so a Catch node picks them up. Constraint violations arrive as
     recognisable errors (<code>UniqueViolationError</code>, <code>ForeignKeyViolationError</code>, ...) regardless of
     which database raised them.
+  </p>
+  <p>
+    A message names parameters as the SQL does: where the driver said <code>$2</code> or <code>@p2</code>, the flow
+    reads <code>:total</code>. The driver's own text stays on <code>msg.error.cause.message</code>.
   </p>
 </script>

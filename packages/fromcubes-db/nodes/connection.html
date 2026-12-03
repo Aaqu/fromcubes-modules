@@ -56,11 +56,12 @@
     }
 
     /**
-     * SQLite is a file, and Oracle in descriptor mode carries host, port and
-     * service in one string — neither shows the host/port/database fields.
+     * SQLite and DuckDB are files, Spanner is named by project, instance and
+     * database, and Oracle in descriptor mode carries host, port and service in
+     * one string — none shows the host/port/database fields.
      */
     function usesHostFields(node) {
-      if (node.dialect === "sqlite") return false;
+      if (node.dialect === "sqlite" || node.dialect === "duckdb" || node.dialect === "spanner") return false;
       return !(node.dialect === "oracle" && node.oraMode === "descriptor");
     }
 
@@ -155,6 +156,43 @@
         sqliteForeignKeys: { value: true },
         sqliteBusyTimeoutMs: { value: 5000, validate: RED.validators.number(true) },
 
+        // DuckDB: a name like SQLite's (lib/sqlite-files.js), `.duckdb` added.
+        duckdbFile: {
+          value: "",
+          validate: function (v) {
+            if (this.dialect !== "duckdb") return true;
+            const name = (v || "").trim();
+            if (name === ":memory:") return true;
+            return (
+              /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/.test(name) &&
+              name.indexOf("..") === -1 &&
+              !/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name)
+            );
+          },
+        },
+        duckdbReadOnly: { value: false },
+
+        // Spanner
+        spannerProject: {
+          value: "",
+          validate: function (v) {
+            return this.dialect !== "spanner" || (v || "").trim() !== "";
+          },
+        },
+        spannerInstance: {
+          value: "",
+          validate: function (v) {
+            return this.dialect !== "spanner" || (v || "").trim() !== "";
+          },
+        },
+        spannerDatabase: {
+          value: "",
+          validate: function (v) {
+            return this.dialect !== "spanner" || (v || "").trim() !== "";
+          },
+        },
+        spannerEmulatorHost: { value: "" },
+
         // Oracle
         oraMode: { value: "easy" },
         oraConnectString: {
@@ -190,10 +228,15 @@
       credentials: {
         user: { type: "text" },
         password: { type: "password" },
+        serviceAccount: { type: "password" },
       },
       label: function () {
         if (this.name) return this.name;
         if (this.dialect === "sqlite") return "sqlite:" + (this.sqliteFile || "?");
+        if (this.dialect === "duckdb") return "duckdb:" + (this.duckdbFile || "?");
+        if (this.dialect === "spanner") {
+          return "spanner://" + (this.spannerInstance || "?") + "/" + (this.spannerDatabase || "?");
+        }
         if (this.dialect === "oracle" && this.oraMode === "descriptor") {
           return "oracle://" + (this.oraConnectString || "?");
         }
@@ -203,31 +246,36 @@
       oneditprepare: function () {
         const node = this;
 
-        // SQLite: offer the databases already in <userDir>/fromcubes-db and say
-        // where the one typed will live. Typing a new name creates it.
-        let sqliteDir = "";
-        function showSqliteTarget() {
-          const name = ($("#node-config-input-sqliteFile").val() || "").trim();
-          let text = "";
-          if (name === ":memory:") text = "In memory — gone on every redeploy and restart.";
-          else if (name && sqliteDir) {
-            const file = /\.(db|sqlite|sqlite3)$/i.test(name) ? name : name + ".db";
-            text = sqliteDir + "/" + file;
-          } else if (sqliteDir) text = "Databases live in " + sqliteDir;
-          $("#fromcubes-db-sqlite-target").text(text);
-        }
-        $.getJSON("fromcubes-db/sqlite/databases")
-          .done(function (list) {
-            sqliteDir = list.directory || "";
-            const options = $("#fromcubes-db-sqlite-list").empty();
-            (list.databases || []).forEach(function (db) {
-              const kb = Math.max(1, Math.round(db.size / 1024));
-              options.append($("<option/>", { value: db.name }).text(db.file + " — " + kb + " KB"));
-            });
-            showSqliteTarget();
-          })
-          .fail(showSqliteTarget);
-        $("#node-config-input-sqliteFile").on("input change", showSqliteTarget);
+        // SQLite and DuckDB: offer the databases already in
+        // <userDir>/fromcubes-db and say where the one typed will live. Typing a
+        // new name creates it. Extensions mirror KINDS in lib/sqlite-files.js.
+        [
+          { kind: "sqlite", kept: /\.(db|sqlite|sqlite3)$/i, added: ".db" },
+          { kind: "duckdb", kept: /\.duckdb$/i, added: ".duckdb" },
+        ].forEach(function (k) {
+          let dir = "";
+          const input = $("#node-config-input-" + k.kind + "File");
+          function showTarget() {
+            const name = (input.val() || "").trim();
+            let text = "";
+            if (name === ":memory:") text = "In memory — gone on every redeploy and restart.";
+            else if (name && dir) text = dir + "/" + (k.kept.test(name) ? name : name + k.added);
+            else if (dir) text = "Databases live in " + dir;
+            $("#fromcubes-db-" + k.kind + "-target").text(text);
+          }
+          $.getJSON("fromcubes-db/" + k.kind + "/databases")
+            .done(function (list) {
+              dir = list.directory || "";
+              const options = $("#fromcubes-db-" + k.kind + "-list").empty();
+              (list.databases || []).forEach(function (db) {
+                const kb = Math.max(1, Math.round(db.size / 1024));
+                options.append($("<option/>", { value: db.name }).text(db.file + " — " + kb + " KB"));
+              });
+              showTarget();
+            })
+            .fail(showTarget);
+          input.on("input change", showTarget);
+        });
 
         fillPicker(node.dialect);
         // The list may still be in flight on the first dialog after a reload.
@@ -247,12 +295,14 @@
             $(this).toggle($(this).attr("data-dialect") === engine);
           });
 
-          const file = engine === "sqlite";
+          const file = engine === "sqlite" || engine === "duckdb";
+          // Spanner names project/instance/database and logs in with a key, in its own block.
+          const ownLogin = engine === "spanner";
           const descriptor = engine === "oracle" && $("#node-config-input-oraMode").val() === "descriptor";
-          $("#fromcubes-db-host-fields").toggle(!descriptor && !file);
+          $("#fromcubes-db-host-fields").toggle(!descriptor && !file && !ownLogin);
           $("#fromcubes-db-descriptor-fields").toggle(descriptor);
           // A local file has no login.
-          $("#fromcubes-db-credentials").toggle(!file);
+          $("#fromcubes-db-credentials").toggle(!file && !ownLogin);
           // Each of the two logins shows either its value or the name of the
           // environment variable it is read from, never both.
           const userEnv = $("#node-config-input-userSource").val() === "env";
@@ -560,6 +610,77 @@
     </div>
   </div>
 
+  <!-- Spanner -->
+  <div data-dialect="spanner" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-spannerProject"><i class="fa fa-cloud"></i> Project</label>
+      <input type="text" id="node-config-input-spannerProject" placeholder="my-project" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-spannerInstance">Instance</label>
+      <input type="text" id="node-config-input-spannerInstance" placeholder="my-instance" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-spannerDatabase"><i class="fa fa-database"></i> Database</label>
+      <input type="text" id="node-config-input-spannerDatabase" placeholder="my-database" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-serviceAccount"><i class="fa fa-key"></i> Service key</label>
+      <input
+        type="password"
+        id="node-config-input-serviceAccount"
+        placeholder="paste the key's JSON — empty: Application Default Credentials"
+        autocomplete="off"
+      />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-spannerEmulatorHost">Emulator host</label>
+      <input
+        type="text"
+        id="node-config-input-spannerEmulatorHost"
+        placeholder="localhost:9010 — empty for Google Cloud"
+      />
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        With an emulator host there is no login, and a missing instance or database is created there.
+      </span>
+    </div>
+  </div>
+
+  <!-- DuckDB -->
+  <div data-dialect="duckdb" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-duckdbFile"><i class="fa fa-database"></i> Database</label>
+      <input
+        type="text"
+        id="node-config-input-duckdbFile"
+        list="fromcubes-db-duckdb-list"
+        placeholder="analytics or :memory:"
+        autocomplete="off"
+      />
+      <datalist id="fromcubes-db-duckdb-list"></datalist>
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" id="fromcubes-db-duckdb-target" style="display: inline-block; max-width: 70%"></span>
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-duckdbReadOnly">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-duckdbReadOnly" style="width: auto; vertical-align: top" />
+      <span>Read only</span>
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        Runs inside Node-RED. One process holds a database file for writing: stop other programs using it first.
+      </span>
+    </div>
+  </div>
+
   <!-- shared -->
   <div data-dialect="postgres">
     <div class="form-row">
@@ -605,15 +726,16 @@
   <p>Connection pool shared by every query node that selects it.</p>
   <p>
     Pick the database first — the dialog then shows only the settings that database accepts. The pool opens on the first
-    query and closes when the last node using it is removed or redeployed, so a redeploy does not leave sessions behind
-    on the server.
+    query and closes when this connection node is removed or redeployed — not when its query nodes change — so a
+    redeploy does not leave sessions behind on the server. A redeployed connection's new pool connects only after the
+    old one has closed.
   </p>
   <p>
-    Every database is listed on its own: <code>CockroachDB</code> and <code>YugabyteDB</code> are not filed under
-    PostgreSQL, and <code>MariaDB</code> and <code>TiDB</code> are not filed under MySQL. Some of them share a driver
-    today, which is a fact about today — picking the one you actually run means your flows already say so when that
-    changes. The field groups below are named after the driver they belong to, so two databases sharing one show up
-    together there.
+    Every database is listed on its own: <code>CockroachDB</code>, <code>YugabyteDB</code>, <code>TimescaleDB</code> and
+    <code>CrateDB</code> are not filed under PostgreSQL, and <code>MariaDB</code>, <code>TiDB</code>,
+    <code>Vitess</code> and <code>OceanBase</code> are not filed under MySQL. Some of them share a driver today, which
+    is a fact about today — picking the one you actually run means your flows already say so when that changes. The
+    field groups below are named after the driver they belong to, so two databases sharing one show up together there.
   </p>
   <p>
     The checkbox under the database picker writes the database name — <code>PostgreSQL</code>, <code>SQLite</code> — in
@@ -676,6 +798,54 @@
     Uses <code>node:sqlite</code>, built into Node itself, so nothing has to be compiled at install time. Queries are
     synchronous: a slow one blocks the whole Node-RED event loop, which is fine for local data and wrong for a
     multi-gigabyte table.
+  </p>
+
+  <h3>Spanner</h3>
+  <dl class="message-properties">
+    <dt>Project, Instance, Database</dt>
+    <dd>
+      The ids from the Google Cloud console. Spanner's GoogleSQL dialect; a PostgreSQL-dialect database is not
+      supported.
+    </dd>
+    <dt>Service key</dt>
+    <dd>
+      The JSON key of a service account with the Cloud Spanner Database User role, pasted whole. It is kept in
+      Node-RED's encrypted credentials, never in the flow, and never logged. Empty: Application Default Credentials
+      (<code>GOOGLE_APPLICATION_CREDENTIALS</code>, or the machine's own account on Google Cloud).
+    </dd>
+    <dt>Emulator host</dt>
+    <dd>
+      <code>host:port</code> of Google's Spanner emulator (<code>gcr.io/cloud-spanner-emulator/emulator</code>, port
+      9010). It takes no login, and the instance and database are created there on the first query. Only this connection
+      uses it — <code>SPANNER_EMULATOR_HOST</code> is not read.
+    </dd>
+  </dl>
+  <p>
+    A <code>SELECT</code> runs in a read-only snapshot; <code>INSERT</code>/<code>UPDATE</code>/<code>DELETE</code> in a
+    read-write transaction committed before the node answers (<code>THEN RETURN</code> rows come back like a
+    <code>SELECT</code>'s); <code>CREATE</code>/<code>ALTER</code>/<code>DROP</code> as a schema update, without
+    parameters. A <code>NULL</code> needs a type: declare the column's type on the parameter, or it is sent as a STRING.
+  </p>
+
+  <h3>DuckDB</h3>
+  <dl class="message-properties">
+    <dt>Database</dt>
+    <dd>
+      A name, as for SQLite: <code>analytics</code> is <code>&lt;userDir&gt;/fromcubes-db/analytics.duckdb</code>,
+      created on the first query. <code>:memory:</code> is a throwaway database. There is no host and no login.
+    </dd>
+    <dt>Read only</dt>
+    <dd>
+      Opens the file without the write lock. Every connection naming the same database must agree: they share one DuckDB
+      instance in Node-RED.
+    </dd>
+  </dl>
+  <p>
+    Runs in the Node-RED process through <code>@duckdb/node-api</code>, a prebuilt binary for Linux (x64, arm64), macOS
+    and Windows. Where there is none (32-bit ARM, or an install without optional packages) only DuckDB connections fail,
+    saying why. DuckDB takes one writing process per file: close the DuckDB CLI or another Node-RED on it first. Queries
+    run off the event loop; <b>Pool max</b> is the number of connections to the one instance, which run in parallel. The
+    query timeout interrupts the statement.
   </p>
 
   <h3>Oracle</h3>

@@ -26,12 +26,18 @@ const UNSUPPORTED = [
   "postgres",
   "cockroachdb",
   "yugabytedb",
+  "timescaledb",
+  "cratedb",
   "mysql",
   "mariadb",
   "tidb",
+  "vitess",
+  "oceanbase",
   "sqlite",
   "firebird",
   "clickhouse",
+  "duckdb",
+  "spanner",
 ];
 
 const declared = (p) => (!p.as || p.as === "auto" ? p.as : p.asArgs ? `${p.as}(${p.asArgs})` : p.as);

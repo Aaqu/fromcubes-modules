@@ -13,14 +13,18 @@ types (`tests/integration/type-inventory.js`, never shipped):
 
 | Product | Where the server lists its types |
 | --- | --- |
-| PostgreSQL, CockroachDB, YugabyteDB | `pg_type` in `pg_catalog` (base, range, multirange) |
-| MySQL, MariaDB | the HELP tables, category "Data Types" (root) |
+| PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB | `pg_type` in `pg_catalog` (base, range, multirange) |
+| MySQL, MariaDB, Vitess | the HELP tables, category "Data Types" (root; on Vitess those of the MySQL behind vtgate) |
 | SQL Server | `sys.types`, built-in |
 | Oracle | `dba_types` without an owner (DBA) |
 | TiDB | none — no HELP tables (`mysql.help_category` does not exist); its reference is the list |
+| OceanBase | none — `mysql.help_topic` exists but is empty (measured); its reference is the list |
 | Firebird | `RDB$TYPES` for `RDB$FIELD_TYPE` — storage types by internal name (`TEXT`, `VARYING`, `INT64` …), mapped to SQL names |
 | ClickHouse | `system.data_type_families`, aliases included (`alias_to`); stored type from `system.columns` |
 | SQLite | none — any name is accepted and mapped to an affinity |
+| CrateDB | `pg_type` in `pg_catalog` — only the types CrateDB maps to PostgreSQL's; `byte`, `ip`, `geo_shape`, `float_vector` are missing from it (measured); stored type from `information_schema.columns` |
+| DuckDB | `duckdb_types()` (built-in, aliases included); stored type from `information_schema.columns` |
+| Spanner | none — `INFORMATION_SCHEMA.COLUMNS.SPANNER_TYPE` gives a column's type, but nothing lists them; the reference is the list |
 
 Every listed name must be catalogued or left out with a written reason
 (system types such as `oid` and `regclass`, PL/SQL-only types, MariaDB's
@@ -47,14 +51,20 @@ LTS line.
 | PostgreSQL | `postgres:19.0-alpine` | 19, released 2026-11-19 |
 | CockroachDB | `cockroachdb/cockroach:v26.4.1` | 26.4 |
 | YugabyteDB | `yugabytedb/yugabyte:2026.1.3.1-b6` | 2026.1 STS (2025.2 is the LTS); YSQL on PostgreSQL 15 |
+| TimescaleDB | `timescale/timescaledb:2.32.2-pg18` | 2.32 on PostgreSQL 18, checked 2026-12-01 |
+| CrateDB | `crate:6.5.2` | 6.5, single node (`-Cdiscovery.type=single-node`), checked 2026-12-02 |
 | MySQL | `mysql:26.10` | 26.10 innovation (9.7 is the LTS) |
 | MariaDB | `mariadb:13.1` | 13.1 stable (12.3 is the LTS) |
 | TiDB | `pingcap/tidb:v8.5.8` | 8.5 LTS (9.0 is beta) |
+| OceanBase | `oceanbase/oceanbase-ce:4.4.2-lts` | 4.4.2 LTS Community Edition, MySQL mode, `MODE=slim`, checked 2026-12-01 |
+| Vitess | `vitess/vttestserver:v24.0.5-mysql84` | 24.0 on MySQL 8.4, checked 2026-12-01 (amd64 only) |
 | SQL Server | `mcr.microsoft.com/mssql/server:2025-latest` | 2025 |
 | Oracle | `gvenzl/oracle-free:23.26.4-slim-faststart` | 26ai Free |
 | Firebird | `firebirdsql/firebird:5.0.3` | 5.0 (4.0 still maintained) |
 | ClickHouse | `clickhouse/clickhouse-server:26.11` | 26.11 (26.8, 26.3 and 25.8 are LTS) |
 | SQLite | `node:sqlite` in Node 24 | — |
+| DuckDB | `@duckdb/node-api` 2.0.1-r.1, in process | 2.0 |
+| Spanner | `gcr.io/cloud-spanner-emulator/emulator:1.5.59` | the emulator, GoogleSQL dialect |
 
 Older lines still supported and widely run are a job each in
 `.github/workflows/db-integration.yml`: PostgreSQL 15, CockroachDB 25.4, MySQL
@@ -87,6 +97,8 @@ older server refuses the type itself.
 | Oracle | <https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Data-Types.html> | **yes — Table 2-1, codes and limits in one place** | **yes** |
 | SQLite | <https://www.sqlite.org/datatype3.html> | yes — 5 storage classes, 5 affinities | n/a — the engine ignores limits |
 | ClickHouse | <https://clickhouse.com/docs/sql-reference/data-types> | no — an index; `system.data_type_families` is the list | no — one page per type |
+| DuckDB | <https://duckdb.org/docs/stable/sql/data_types/overview> | yes — general-purpose and nested types, with aliases | partly — numeric, timestamp and interval pages |
+| Spanner | <https://cloud.google.com/spanner/docs/reference/standard-sql/data-types> | yes — one page, GoogleSQL | yes |
 
 Three things follow from that table, and they shape the catalogue:
 
@@ -258,6 +270,36 @@ float32, n ≤ 16 383) takes `[1,2.5]` text, not the float32 bytes MySQL takes
 LONGTEXT, so it reads back as that text. Like MySQL it stores years 0 … 999
 its reference does not promise.
 
+## OceanBase
+
+Sources: [Data types (MySQL mode)](https://en.oceanbase.com/docs/common-oceanbase-database-10000000001719944).
+
+The Community Edition runs in MySQL mode only (Oracle mode is the enterprise
+edition's), reports itself as `5.7.25-OceanBase_CE-v4.4.2.1` and documents
+MySQL's types, so the catalogue is MySQL's; the contract reads OceanBase's own
+number. Measured differences: `CHAR BYTE` is a syntax error; `TIMESTAMP` holds
+DATETIME's range — 9999-12-31 23:59:59.999999 is stored, year 10 000 refused,
+1969 and 2039 stored — so the catalogue gives it 1000 … 9999 rather than MySQL's
+1970 … 2038; years 0 … 999 are stored in DATE, DATETIME and TIMESTAMP although
+not promised (`acceptsBeyond`). Not a type, but met by every flow: a session may
+hold 50 open prepared statements (`open_cursors`), and every value is bound
+through one, so the mysql adapter keeps at most 32 per connection there
+(`PREPARED_PER_CONNECTION`). `mysql.help_topic` is empty: no dictionary
+inventory. `CALL` returns its result sets as MySQL's does.
+
+## Vitess
+
+Sources: [MySQL compatibility](https://vitess.io/docs/reference/compatibility/mysql-compatibility/).
+
+Vitess routes statements to MySQL servers (its tablets) and stores nothing
+itself, so the column types are those of the MySQL behind it — 8.0 or 8.4 — and
+the catalogue is MySQL's. Its HELP tables answer through vtgate and list
+exactly MySQL's (measured). The version the contract reads is MySQL's
+(`8.4.6-Vitess`), so `VECTOR` (MySQL 9.0) is skipped. One measured difference
+that is not a type: `CALL` cannot be prepared ("unrecognized prepare
+statement"), so no stored procedure runs through this node — result sets and
+output parameters are refused for Vitess.
+
 ## YugabyteDB
 
 Sources: [Data types (YSQL)](https://docs.yugabyte.com/stable/api/ysql/datatypes/).
@@ -268,6 +310,60 @@ PostgreSQL's does not. One measured difference: `numeric` refuses `NaN` and
 `±Infinity` ("DECIMAL does not support NaN yet"), so the catalogue refuses them
 before the server does. `xml` values need 2026.1: 2025.2 creates the column but
 refuses any value ("unsupported XML feature" — built without libxml).
+
+## TimescaleDB
+
+Sources: [TimescaleDB is PostgreSQL](https://docs.timescale.com/use-timescale/latest/schema-management/),
+[hypertables](https://docs.timescale.com/use-timescale/latest/hypertables/).
+
+TimescaleDB is an extension loaded into PostgreSQL, not a server of its own: the
+column types are PostgreSQL's, so the catalogue is the PostgreSQL table above,
+checked against the PostgreSQL version its image ships (18 in 2.32). The
+extension adds functions (`time_bucket`, `create_hypertable`) and keeps its own
+types in `_timescaledb_*` schemas — internal, never a column a flow declares —
+so `pg_catalog` lists exactly PostgreSQL's (measured). A hypertable is an
+ordinary table to a statement; its one rule a flow meets is that a unique key
+must include the time column.
+
+## CrateDB
+
+Sources: [Data types](https://cratedb.com/docs/crate/reference/en/latest/general/ddl/data-types.html),
+[PostgreSQL wire protocol](https://cratedb.com/docs/crate/reference/en/latest/interfaces/postgres.html).
+
+CrateDB speaks PostgreSQL's wire protocol (the pg driver, the postgres engine)
+but is its own database with its own types:
+
+| Type | Aliases | Limit |
+| --- | --- | --- |
+| `boolean` | — | `bool` is "Cannot find data type" |
+| `text` | `string` | — |
+| `varchar(n)` | `character varying` | n ≤ 2147483647 (one more: "integer overflow", measured); stored as `text` |
+| `char(n)` | `character` | as varchar; bare = 1 |
+| `byte` | — | -128 … 127 |
+| `smallint`, `integer` | `short`/`int2`, `int`/`int4` | 16 / 32 bit |
+| `bigint` | `long`, `int8` | -9223372036854775807 … 9223372036854775806 — one short of int64 at both ends (measured) |
+| `real`, `double precision` | `float`/`float4`, `double`/`float8` | IEEE |
+| `numeric(p,s)` | `decimal` | p ≤ 38 ("Only up to 38 can be stored"); bare `NUMERIC` is refused as a column |
+| `date`, `timestamp`, `timestamp with time zone` | `timestamp without time zone`, `timestamptz` | milliseconds; from year 1 — earlier years go out as pg's "BC" text, which CrateDB cannot parse. `timestamptz` also takes year 0 (`acceptsBeyond`) |
+| `bit(n)` | — | 0/1 text |
+| `ip` | — | IPv4 or IPv6 text |
+| `uuid` | — | |
+| `object` | — | a JSON object |
+| `geo_shape` | — | GeoJSON |
+| `float_vector(n)` | — | n ≤ 2048, bound as an array (text is refused) |
+
+Left out, measured: `geo_point` (no bound value reaches it — WKT, an array and
+a cast all fail with "illegal syntax"; only a literal in the SQL does),
+`interval` and `time with time zone` ("does not support storage"), no binary
+type at all (`bytea` is "Cannot find data type"). DATE reads only `YYYY-MM-DD`,
+so the adapter sends a day there (`bindAs: "day"`). Arrays (`ARRAY(INTEGER)`)
+bind as JS arrays when undeclared.
+
+Not types, but met by every flow: no transactions (BEGIN and COMMIT are
+accepted and ignored, ROLLBACK is a syntax error — refused up front,
+`lib/capabilities.js`); no UNIQUE constraint (only PRIMARY KEY); no
+auto-increment (`gen_random_text_uuid()`); a write is seen by the next read
+only after the table refreshes (once a second, or `REFRESH TABLE`).
 
 ## Firebird
 
@@ -340,6 +436,78 @@ parameter (bytes that are not UTF-8 are refused — send hex and write
 `VALUES` is stored as its own placeholder text), `AggregateFunction`,
 `SimpleAggregateFunction` (declare the type inside), `Nested` (flattened into
 arrays), `Nothing` and the deprecated `Object`.
+
+## DuckDB
+
+Sources: [Data Types overview](https://duckdb.org/docs/stable/sql/data_types/overview),
+[Numeric Types](https://duckdb.org/docs/stable/sql/data_types/numeric),
+[Timestamp Types](https://duckdb.org/docs/stable/sql/data_types/timestamp),
+[Interval Type](https://duckdb.org/docs/stable/sql/data_types/interval),
+and `duckdb_types()` for the aliases. Version 2.0 (`@duckdb/node-api` 2.0.1-r.1).
+
+| Type | Limit |
+| --- | --- |
+| `tinyint`, `smallint`, `integer`, `bigint`, `hugeint` (`int1` … `int128`, `int`, `long`, `short`, `signed`, `oid`) | 8 / 16 / 32 / 64 / 128-bit signed |
+| `utinyint` … `uhugeint` (`uint8` … `uint128`) | 0 … 2⁸−1 / … / 2¹²⁸−1 |
+| `bignum` (`varint`) | variable length, about ±4.27e20201778 — nothing a flow can reach |
+| `decimal(p,s)` (`numeric`, `dec`) | p 1 … 38, s 0 … p; bare `DECIMAL` is (18,3), `DECIMAL(p)` is scale 0 |
+| `float` (`float4`, `real`), `double` (`float8`) | IEEE single / double; `NaN`, `Infinity` accepted (not in `decimal`) |
+| `boolean` (`bool`, `logical`) | — |
+| `varchar` (`char`, `bpchar`, `text`, `string`, `nvarchar`) | no limit; `VARCHAR(n)` is accepted and **not enforced** (measured) — a declared length is our check only |
+| `blob` (`bytea`, `binary`, `varbinary`) | no length; `BLOB(n)` refused |
+| `bit` (`bitstring`) | a string of 0 and 1 |
+| `uuid` (`guid`), `json` | — |
+| `date`, `timestamp` (`datetime`), `timestamp_s`, `timestamp_ms`, `timestamp with time zone` (`timestamptz`) | 5877642 BC … 294247 AD, past a JS Date both ways; `timestamp` keeps microseconds (text past three digits) |
+| `timestamp_ns`, `timestamptz_ns` | 1677-09-21 00:12:43.145224194 … 2262-04-11 23:47:16.854775806 UTC (int64 nanoseconds, the ends reserved for ±infinity — measured; the catalogue's ends are rounded inwards to milliseconds) |
+| `time`, `time_ns`, `time with time zone` (`timetz`) | a time of day as text; 24:00:00 accepted; `TIME(p)` refused |
+| `interval` | DuckDB's text: `1 day 2 hours`, `01:02:03`, `2 days ago`; ISO 8601 `P1DT2H` refused (measured) |
+| `struct` (`row`), `map`, `union`, `tuple`, `enum` | a declaration names what is inside: `STRUCT(a INTEGER)`, `MAP(VARCHAR, INTEGER)`, `ENUM('a', 'b')` |
+| `variant`, `geometry` | any value / WKT text |
+
+A list is declared `INTEGER[]` and an array `INTEGER[3]` — the element type,
+not a type name, so they are not in the catalogue (an `auto` parameter binds a
+JS array). Left out, each measured: `null` and `type` (refused as columns),
+`parquet_variant` (the Parquet reader's internal form of `variant`).
+
+Every value is bound through DuckDB's prepared-statement API (`$n`), typed by
+what the statement expects at that position: an exact number into `decimal`,
+`hugeint` or `bignum` goes as its own digits and DuckDB's cast — strict,
+refusing a value that does not fit — makes it the column's type. `TIMESTAMP`
+drops an offset in text without applying it, so date text is rewritten as its
+UTC wall clock first; the instance's `TimeZone` is UTC.
+
+## Spanner
+
+Sources: [GoogleSQL data types](https://cloud.google.com/spanner/docs/reference/standard-sql/data-types),
+[DDL reference](https://cloud.google.com/spanner/docs/reference/standard-sql/data-definition-language).
+Measured on the emulator, `gcr.io/cloud-spanner-emulator/emulator:1.5.59`.
+
+| Type | Limit |
+| --- | --- |
+| `BOOL` | — |
+| `INT64` | −2⁶³ … 2⁶³−1 |
+| `FLOAT32`, `FLOAT64` | IEEE single / double; `NaN`, `±Infinity` accepted |
+| `NUMERIC` | fixed precision 38, scale 9: ±(10²⁹ − 10⁻⁹); `NUMERIC(p,s)` is a syntax error, a tenth fractional digit is refused ("Could not parse") |
+| `STRING(n)` | n 1 … 2621440 **characters**, or `STRING(MAX)`; bare `STRING` refused as a column (measured) |
+| `BYTES(n)` | n 1 … 10485760 bytes, or `BYTES(MAX)` |
+| `DATE` | 0001-01-01 … 9999-12-31 |
+| `TIMESTAMP` | 0001-01-01 00:00:00 … 9999-12-31 23:59:59.999999999 UTC, nanoseconds — text keeps them past milliseconds |
+| `JSON`, `UUID` | — |
+
+No aliases: `INTEGER`, `INT`, `BIGINT`, `DOUBLE`, `REAL`, `DECIMAL`, `BIGNUMERIC`,
+`DATETIME`, `TIME`, `GEOGRAPHY` are all refused as column types (measured).
+Left out of the catalogue: `ARRAY<T>` (the element type sits in angle
+brackets, which a declaration here cannot hold — an `auto` parameter binds a
+JS array as an ARRAY of what its elements are), `STRUCT` and `INTERVAL` (query
+values, not column types — the emulator refuses both as a column),
+`TOKENLIST` (only a hidden generated search column), `PROTO`/`ENUM` (need a
+proto bundle in the schema), `PG_*` (PostgreSQL-dialect databases only).
+
+Every value goes as a query parameter with its type in `param_types`: the
+declared type, or the JS value's own. Spanner coerces a STRING parameter to
+DATE and TIMESTAMP only, and a NULL must carry a type (the emulator refuses an
+untyped one), so an undeclared NULL is sent as a STRING — declare the column's
+type for a NULL into any other column.
 
 ## SQL Server
 

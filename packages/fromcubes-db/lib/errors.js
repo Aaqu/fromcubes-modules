@@ -16,6 +16,9 @@ class DbError extends Error {
     this.dialect = options.dialect;
     /** Native driver code, verbatim (SQLSTATE, ORA-number, mssql number...). */
     this.driverCode = options.driverCode;
+    // `driverMessage` — the driver's own text, set by ManagedPool.query() on a
+    // statement's error, whose `message` names parameters as the SQL does
+    // (`:total`) rather than as the driver was handed them (`@p3`, `$2`).
     if (Error.captureStackTrace) Error.captureStackTrace(this, new.target);
   }
 }

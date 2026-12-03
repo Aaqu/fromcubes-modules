@@ -394,6 +394,67 @@ SAMPLES.yugabytedb = {
   numeric: SAMPLES.postgres.numeric.filter((s) => s.value !== "NaN"),
 };
 
+// Vitess: MySQL's list, stored by MySQL behind it.
+SAMPLES.vitess = SAMPLES.mysql;
+
+// OceanBase: MySQL's list; the differences are set where the run showed them.
+SAMPLES.oceanbase = {
+  ...SAMPLES.mysql,
+  // No ST_NumGeometries; ST_AsText spells each point in brackets.
+  multipoint: [
+    {
+      value: "MULTIPOINT(0 0,1 1)",
+      expr: "ST_GeomFromText(:v)",
+      read: "ST_AsText(c)",
+      back: "MULTIPOINT((0 0),(1 1))",
+    },
+  ],
+};
+
+// TimescaleDB: PostgreSQL's list, on PostgreSQL itself.
+SAMPLES.timescaledb = SAMPLES.postgres;
+
+// CrateDB: its own list. A timestamp's text form is epoch milliseconds, so
+// those are read as values (a Date) rather than as text.
+SAMPLES.cratedb = {
+  boolean: [{ value: true, back: "true" }],
+  text: [{ value: "żółć 🙈", back: "żółć 🙈" }],
+  varchar: [{ value: "żółw", decl: "varchar(10)", back: "żółw" }],
+  char: [{ value: "ab", decl: "char(4)", back: "ab" }],
+  byte: [{ value: -7 }],
+  smallint: [{ value: 42 }],
+  integer: [{ value: 42 }],
+  bigint: [{ value: "9007199254740993", read: "c::text", back: "9007199254740993" }],
+  real: [{ value: 1.5, read: "c::text", back: "1.5" }],
+  "double precision": [{ value: 0.1, read: "c::text", back: "0.1" }],
+  numeric: [
+    {
+      value: "1234567890123456789012345678.0123456789",
+      decl: "numeric(38,10)",
+      read: "c::text",
+      back: "1234567890123456789012345678.0123456789",
+    },
+  ],
+  date: [
+    { value: DAY, back: "2026-11-28T00:00:00.000Z" },
+    { value: new Date("2026-11-28T00:00:00.000Z"), back: "2026-11-28T00:00:00.000Z" },
+  ],
+  timestamp: [{ value: STAMP, back: STAMP }],
+  "timestamp with time zone": [
+    { value: STAMP, back: STAMP },
+    { value: "2026-11-28T12:20:30.123+02:00", back: STAMP },
+  ],
+  bit: [{ value: "101", decl: "bit(3)", back: "101" }],
+  ip: [
+    { value: "192.168.0.1", back: "192.168.0.1" },
+    { value: "::1", back: "::1" },
+  ],
+  uuid: [{ value: UUID, back: UUID }],
+  object: [{ value: { a: 1, b: [1, 2] }, back: '{"a":1,"b":[1,2]}' }],
+  geo_shape: [{ value: { type: "Point", coordinates: [1, 2] }, back: '{"coordinates":[1,2],"type":"Point"}' }],
+  float_vector: [{ value: [1, 2.5, -3], decl: "float_vector(3)", back: "[1,2.5,-3]" }],
+};
+
 for (const spatial of [
   "geometry",
   "point",
@@ -654,4 +715,117 @@ SAMPLES.clickhouse = {
   Polygon: [{ value: "[[(0,0),(1,0),(1,1),(0,0)]]", read: CH, back: "[[(0,0),(1,0),(1,1),(0,0)]]" }],
   MultiPolygon: [{ value: "[[[(0,0),(1,0),(1,1),(0,0)]]]", read: CH, back: "[[[(0,0),(1,0),(1,1),(0,0)]]]" }],
   Geometry: [{ value: "(1,2)", read: CH }],
+};
+
+// DuckDB: CAST(c AS VARCHAR) is its own text form.
+const DK = "CAST(c AS VARCHAR)";
+SAMPLES.duckdb = {
+  tinyint: [{ value: 42, read: DK, back: "42" }],
+  smallint: [{ value: 42, read: DK, back: "42" }],
+  integer: [{ value: 42, read: DK, back: "42" }],
+  bigint: [{ value: "9223372036854775807", read: DK, back: "9223372036854775807" }],
+  hugeint: [{ value: CH_BIG, read: DK, back: CH_BIG }],
+  utinyint: [{ value: 255, read: DK, back: "255" }],
+  usmallint: [{ value: 65535, read: DK, back: "65535" }],
+  uinteger: [{ value: "4294967295", read: DK, back: "4294967295" }],
+  ubigint: [{ value: "18446744073709551615", read: DK, back: "18446744073709551615" }],
+  uhugeint: [
+    { value: "340282366920938463463374607431768211455", read: DK, back: "340282366920938463463374607431768211455" },
+  ],
+  bignum: [{ value: `${CH_BIG}${CH_BIG}`, read: DK, back: `${CH_BIG}${CH_BIG}` }],
+  decimal: [
+    {
+      value: "1234567890123456789012345678.0123456789",
+      decl: "decimal(38,10)",
+      read: DK,
+      back: "1234567890123456789012345678.0123456789",
+    },
+    // A number goes as its own digits, never through a double's rounding.
+    { value: 0.1, decl: "decimal(10,2)", read: DK, back: "0.10" },
+  ],
+  float: [
+    { value: 1.5, read: DK, back: "1.5" },
+    { value: "NaN", read: DK },
+  ],
+  double: [{ value: 0.1, read: DK, back: "0.1" }],
+  boolean: [{ value: true, read: DK, back: "true" }],
+  varchar: [{ value: "żółć 🙈 ' \\ $1", decl: "varchar", back: "żółć 🙈 ' \\ $1" }],
+  blob: [{ value: BYTES, read: "hex(c)", back: "00017F80FF" }],
+  bit: [{ value: "101", read: DK, back: "101" }],
+  uuid: [{ value: `{${UUID.toUpperCase()}}`, read: DK, back: UUID }],
+  json: [
+    { value: { a: 1, b: [1, 2] }, read: DK, back: '{"a":1,"b":[1,2]}' },
+    { value: [1, "two"], read: DK, back: '[1,"two"]' },
+  ],
+  date: [
+    { value: DAY, read: DK, back: DAY },
+    { value: new Date("2026-11-28T00:00:00.000Z"), read: DK, back: DAY },
+  ],
+  time: [{ value: "10:20:30.123456", read: DK, back: "10:20:30.123456" }],
+  time_ns: [{ value: "10:20:30.123456789", read: DK, back: "10:20:30.123456789" }],
+  "time with time zone": [{ value: "10:20:30+02:00", read: DK, back: "10:20:30+02" }],
+  interval: [{ value: "1 day 2 hours", read: DK, back: "1 day 02:00:00" }],
+  timestamp: [
+    { value: STAMP, read: DK, back: "2026-11-28 10:20:30.123" },
+    // Six fractional digits are what the column keeps; a Date would drop three.
+    { value: "2026-11-28T10:20:30.123456", read: DK, back: "2026-11-28 10:20:30.123456" },
+    // DuckDB's own cast would drop the offset unapplied; the adapter applies it.
+    { value: "2026-11-28T12:20:30.123456+02:00", read: DK, back: "2026-11-28 10:20:30.123456" },
+  ],
+  timestamp_s: [{ value: "2026-11-28T10:20:30Z", read: DK, back: "2026-11-28 10:20:30" }],
+  timestamp_ms: [{ value: STAMP, read: DK, back: "2026-11-28 10:20:30.123" }],
+  timestamp_ns: [{ value: "2026-11-28T10:20:30.123456789", read: DK, back: "2026-11-28 10:20:30.123456789" }],
+  "timestamp with time zone": [
+    { value: STAMP, read: DK, back: "2026-11-28 10:20:30.123+00" },
+    { value: "2026-11-28T12:20:30.123456+02:00", read: DK, back: "2026-11-28 10:20:30.123456+00" },
+  ],
+  timestamptz_ns: [
+    { value: "2026-11-28T12:20:30.123456789+02:00", read: DK, back: "2026-11-28 10:20:30.123456789+00" },
+  ],
+  struct: [{ value: { a: 1, b: "x" }, decl: "STRUCT(a INTEGER, b VARCHAR)", read: DK, back: "{'a': 1, 'b': x}" }],
+  map: [{ value: { a: 1 }, decl: "MAP(VARCHAR, INTEGER)", read: DK, back: "{a=1}" }],
+  union: [{ value: 5, decl: "UNION(i INTEGER, s VARCHAR)", read: DK, back: "5" }],
+  enum: [{ value: "b", decl: "ENUM('a', 'b')", read: DK, back: "b" }],
+  tuple: [{ value: [1, "x"], decl: "TUPLE(INTEGER, VARCHAR)", read: DK }],
+  variant: [{ value: "x", read: DK, back: "x" }],
+  geometry: [{ value: "POINT (1 2)", read: DK, back: "POINT (1 2)" }],
+};
+
+// Spanner (GoogleSQL): CAST(c AS STRING) is its own text form.
+const SP = "CAST(c AS STRING)";
+// CAST of a TIMESTAMP prints it in America/Los_Angeles; this prints UTC, every digit kept.
+const SPT = "FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%E*SZ', c, 'UTC')";
+SAMPLES.spanner = {
+  bool: [{ value: true, read: SP, back: "true" }],
+  int64: [{ value: "9223372036854775807", read: SP, back: "9223372036854775807" }],
+  float32: [{ value: 1.5, read: SP, back: "1.5" }],
+  float64: [
+    { value: 0.1, read: SP, back: "0.1" },
+    { value: "NaN", read: SP, back: "nan" },
+  ],
+  numeric: [
+    {
+      value: "12345678901234567890123456789.123456789",
+      read: SP,
+      back: "12345678901234567890123456789.123456789",
+    },
+    // A number goes as its own digits, never through a double's rounding.
+    { value: 0.1, read: SP, back: "0.1" },
+  ],
+  string: [{ value: "żółć 🙈 ' \\ @p1", decl: "string(max)", back: "żółć 🙈 ' \\ @p1" }],
+  bytes: [{ value: BYTES, decl: "bytes(max)", read: "TO_HEX(c)", back: "00017f80ff" }],
+  json: [
+    { value: { a: 1, b: [1, 2] }, read: "TO_JSON_STRING(c)", back: '{"a":1,"b":[1,2]}' },
+    { value: [1, "two"], read: "TO_JSON_STRING(c)", back: '[1,"two"]' },
+  ],
+  date: [
+    { value: DAY, read: SP, back: DAY },
+    { value: new Date("2026-11-28T00:00:00.000Z"), read: SP, back: DAY },
+  ],
+  timestamp: [
+    { value: STAMP, read: SPT, back: "2026-11-28T10:20:30.123Z" },
+    // Nine fractional digits are what the column keeps; a Date would drop six.
+    { value: "2026-11-28T12:20:30.123456789+02:00", read: SPT, back: "2026-11-28T10:20:30.123456789Z" },
+  ],
+  uuid: [{ value: `{${UUID.toUpperCase()}}`, read: SP, back: UUID }],
 };

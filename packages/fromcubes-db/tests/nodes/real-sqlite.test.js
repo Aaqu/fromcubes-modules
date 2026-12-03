@@ -273,6 +273,47 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
     expect((await read).payload).toEqual([{ name: "abcde" }]);
   });
 
+  it("keeps its pool when a deploy of modified nodes replaces every query node", async () => {
+    const db = await freshDatabase();
+    const ins = (name) => ({ id: "ins", name, ...INSERT });
+    await helper.load(NODES, flow(db, [ins("first")]));
+    const pool = helper.getNode("c1").pool;
+
+    let received = nextMessage(helper.getNode("out"));
+    helper.getNode("ins").receive({ payload: "before" });
+    expect((await received).rowCount).toBe(1);
+
+    // Only the query node changed: Node-RED stops it, starts its new version
+    // and leaves the connection node — and its pool — running.
+    await helper.setFlows(flow(db, [ins("second")]), "nodes");
+    expect(helper.getNode("c1").pool).toBe(pool);
+    expect(pool.state).toBe("ready");
+
+    const errors = captureErrors(helper.getNode("ins"));
+    received = nextMessage(helper.getNode("out"));
+    helper.getNode("ins").receive({ payload: "after" });
+    expect((await received).rowCount).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  it("keeps its pool when every query node is deleted and new ones are added", async () => {
+    const db = await freshDatabase();
+    await helper.load(NODES, flow(db, [{ id: "ins", ...INSERT }]));
+    const pool = helper.getNode("c1").pool;
+    let received = nextMessage(helper.getNode("out"));
+    helper.getNode("ins").receive({ payload: "one" });
+    await received;
+
+    await helper.setFlows(flow(db, []), "nodes");
+    expect(pool.state).toBe("ready");
+
+    await helper.setFlows(flow(db, [{ id: "ins2", ...INSERT }]), "nodes");
+    received = nextMessage(helper.getNode("out"));
+    helper.getNode("ins2").receive({ payload: "two" });
+    expect((await received).rowCount).toBe(1);
+    expect(helper.getNode("c1").pool).toBe(pool);
+  });
+
   it("keeps working across redeploys, holding one pool per deploy", async () => {
     const db = await freshDatabase();
 

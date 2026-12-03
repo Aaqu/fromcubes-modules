@@ -1,6 +1,6 @@
 /**
- * SQL Editor — the logic, without a DOM: which query nodes the tree lists, how
- * the parameter rows line up with the SQL's placeholders, which fields a sample
+ * SQL Editor — the logic, without a DOM: which query nodes the tree lists and
+ * how it groups them, how the parameter rows line up with the SQL's placeholders, which fields a sample
  * message offers, and which field a new placeholder most likely means.
  *
  * UMD: require() in tests, window.__fcdbSqlModel in the browser.
@@ -40,22 +40,113 @@
     return out;
   }
 
-  /** Grouped by flow; a filter matches the node's name, its flow or its SQL-less label. */
-  function groupByFlow(queries, filter) {
-    const f = String(filter || "")
+  /** The ways the tree can be grouped; the first is the default. */
+  const GROUPINGS = ["flow", "product", "connection", "none"];
+
+  function productLabelOf(q, productLabels) {
+    if (!q.product) return "";
+    return (productLabels && productLabels[q.product]) || q.product;
+  }
+
+  function byLabel(a, b) {
+    return a.label.localeCompare(b.label) || a.flowLabel.localeCompare(b.flowLabel) || a.id.localeCompare(b.id);
+  }
+
+  /**
+   * The tree's groups. `groupBy`:
+   *   - "flow" (default) — one group per flow tab, in collectQueries' order;
+   *   - "product" — per database product (`q.product`, labelled from GET
+   *     fromcubes-db/products), queries without one last;
+   *   - "connection" — per connection node, unconnected queries last;
+   *   - "none" — one group with no heading, every query by name.
+   * The filter matches the name, flow, connection and product (id and label),
+   * whichever grouping is shown. Two groups sharing a label (two tabs both
+   * called "Flow 1") get ` #<id prefix>` so they never read as one.
+   *
+   * @param {Array<object>} queries   collectQueries' result
+   * @param {{ groupBy?: string, filter?: string, productLabels?: Object<string,string> }} [opts]
+   * @returns {Array<{ key: string, label: string, kind: string, disabled: boolean, items: Array<object> }>}
+   */
+  function groupQueries(queries, opts) {
+    const o = opts || {};
+    const groupBy = GROUPINGS.indexOf(o.groupBy) === -1 ? "flow" : o.groupBy;
+    const labels = o.productLabels || {};
+    const f = String(o.filter || "")
       .trim()
       .toLowerCase();
+    const shown = queries.filter(function (q) {
+      if (!f) return true;
+      const hay = [q.label, q.flowLabel, q.connectionLabel, q.product, productLabelOf(q, labels)].join(" ");
+      return hay.toLowerCase().indexOf(f) !== -1;
+    });
+
+    if (groupBy === "none") {
+      if (!shown.length) return [];
+      return [{ key: "", label: "", kind: "none", disabled: false, items: shown.slice().sort(byLabel) }];
+    }
+
     const groups = [];
-    const byFlow = {};
-    queries.forEach(function (q) {
-      if (f && (q.label + " " + q.flowLabel + " " + q.connectionLabel).toLowerCase().indexOf(f) === -1) return;
-      if (!byFlow[q.flowId]) {
-        byFlow[q.flowId] = { flowId: q.flowId, flowLabel: q.flowLabel, disabled: q.disabled === "flow", items: [] };
-        groups.push(byFlow[q.flowId]);
+    const byKey = {};
+    shown.forEach(function (q) {
+      let key;
+      let label;
+      if (groupBy === "flow") {
+        key = q.flowId;
+        label = q.flowLabel;
+      } else if (groupBy === "product") {
+        key = q.product;
+        label = q.product ? productLabelOf(q, labels) : "No database";
+      } else {
+        key = q.connectionLabel ? q.connection : "";
+        label = key ? q.connectionLabel : "No connection";
       }
-      byFlow[q.flowId].items.push(q);
+      if (!Object.prototype.hasOwnProperty.call(byKey, key)) {
+        byKey[key] = {
+          key: key,
+          label: label,
+          kind: groupBy,
+          disabled: groupBy === "flow" && q.disabled === "flow",
+          items: [],
+        };
+        groups.push(byKey[key]);
+      }
+      byKey[key].items.push(q);
+    });
+
+    if (groupBy !== "flow") {
+      // Flow order is collectQueries' (tabs by name); the others sort by their
+      // own label, with "nothing chosen" at the bottom.
+      groups.sort(function (a, b) {
+        return (
+          (a.key === "" ? 1 : 0) - (b.key === "" ? 1 : 0) ||
+          a.label.localeCompare(b.label) ||
+          a.key.localeCompare(b.key)
+        );
+      });
+      groups.forEach(function (g) {
+        g.items.sort(byLabel);
+      });
+    }
+
+    const counts = {};
+    groups.forEach(function (g) {
+      counts[g.label] = (counts[g.label] || 0) + 1;
+    });
+    groups.forEach(function (g) {
+      if (counts[g.label] > 1 && g.key) g.label += " #" + String(g.key).slice(0, 6);
     });
     return groups;
+  }
+
+  /**
+   * The grey text at the end of a query row: what the grouping does not say.
+   * By flow it is the database; by database, the connection; by connection
+   * or flat, the flow.
+   */
+  function detailFor(q, groupBy, productLabels) {
+    if (groupBy === "product") return q.connectionLabel || "no connection";
+    if (groupBy === "connection" || groupBy === "none") return q.flowLabel;
+    return q.connectionLabel ? productLabelOf(q, productLabels) || q.connectionLabel : "no connection";
   }
 
   /**
@@ -179,19 +270,51 @@
 
   function normalizeParams(list) {
     return (list || []).map(function (p) {
-      return {
+      const out = {
         name: String(p.name || "").trim(),
         type: p.type || "msg",
         value: p.value === undefined ? "" : p.value,
         as: p.as || "auto",
         asArgs: String(p.asArgs || "").trim(),
       };
+      // INOUT ("also return as output"): only when set, and never on an "out"
+      // row, so a row without it saves exactly as it always did.
+      if (p.inout === true && out.type !== "out") out.inout = true;
+      return out;
+    });
+  }
+
+  /**
+   * The parameter list to write onto the node. A row the node already had
+   * keeps the keys it had: `as` and `asArgs` are written only when the saved
+   * row carried them or they now mean something (a declared type, a length).
+   * Node-RED compares the old and new list as JSON, so a flow saved before
+   * `asArgs` existed would otherwise read as changed after an untouched
+   * Done. Rows are paired by name; a new or renamed row gets the full shape.
+   */
+  function paramsForSave(edited, saved) {
+    const before = {};
+    (saved || []).forEach(function (p) {
+      const name = p && String(p.name || "").trim();
+      if (name && !Object.prototype.hasOwnProperty.call(before, name)) before[name] = p;
+    });
+    return normalizeParams(edited).map(function (p) {
+      const old = Object.prototype.hasOwnProperty.call(before, p.name) ? before[p.name] : null;
+      const out = { name: p.name, type: p.type, value: p.value };
+      const had = function (key) {
+        return !old || Object.prototype.hasOwnProperty.call(old, key);
+      };
+      if (had("as") || p.as !== "auto") out.as = p.as;
+      if (had("asArgs") || p.asArgs !== "") out.asArgs = p.asArgs;
+      return out;
     });
   }
 
   return {
     collectQueries: collectQueries,
-    groupByFlow: groupByFlow,
+    GROUPINGS: GROUPINGS,
+    groupQueries: groupQueries,
+    detailFor: detailFor,
     rowsFor: rowsFor,
     messageFields: messageFields,
     nameFor: nameFor,
@@ -199,5 +322,6 @@
     newParam: newParam,
     sameParams: sameParams,
     normalizeParams: normalizeParams,
+    paramsForSave: paramsForSave,
   };
 });

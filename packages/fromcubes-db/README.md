@@ -8,10 +8,11 @@
 [![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/KYzsfKkYxX)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Aaqu)
 
-Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, Microsoft SQL
-Server, Oracle, SQLite, Firebird and ClickHouse** behind one connection node and one query node.
-Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, MySQL 26.10, MariaDB 13.1, TiDB
-8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0 and ClickHouse 26.11.
+Node-RED nodes for **PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, CrateDB, MySQL, MariaDB, TiDB,
+Vitess, OceanBase, Microsoft SQL Server, Oracle, SQLite, Firebird, ClickHouse, DuckDB and Spanner** behind one
+connection node and one query node. Tested against PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1, TimescaleDB
+2.32, CrateDB 6.5, MySQL 26.10, MariaDB 13.1, TiDB 8.5, Vitess 24, OceanBase 4.4, SQL Server 2025, Oracle
+26ai, Firebird 5.0, ClickHouse 26.11, DuckDB 2.0 and the Spanner emulator.
 
 **[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — installing, the first query, parameters, declared
 types, every database's connection settings.
@@ -24,23 +25,31 @@ where two of them currently run on the same engine and the same driver:
 | PostgreSQL           | `postgres`    | `postgres`   | `pg`                           |
 | CockroachDB          | `cockroachdb` | `postgres`   | `pg` — Postgres wire protocol  |
 | YugabyteDB           | `yugabytedb`  | `postgres`   | `pg` — YSQL, port 5433         |
+| TimescaleDB          | `timescaledb` | `postgres`   | `pg` — PostgreSQL + extension  |
+| CrateDB              | `cratedb`     | `postgres`   | `pg` — Postgres wire protocol  |
 | MySQL                | `mysql`       | `mysql`      | `mysql2`                       |
 | MariaDB              | `mariadb`     | `mysql`      | `mysql2`                       |
 | TiDB                 | `tidb`        | `mysql`      | `mysql2` — MySQL protocol, 4000 |
+| Vitess               | `vitess`      | `mysql`      | `mysql2` — through vtgate      |
+| OceanBase            | `oceanbase`   | `mysql`      | `mysql2` — MySQL mode, 2881    |
 | Microsoft SQL Server | `mssql`       | `mssql`      | `mssql` / tedious              |
 | Oracle               | `oracle`      | `oracle`     | `oracledb`, Thin mode          |
 | SQLite               | `sqlite`      | `sqlite`     | `node:sqlite`, built into Node |
 | Firebird             | `firebird`    | `firebird`   | `node-firebird`, pure JS, 3050 |
 | ClickHouse           | `clickhouse`  | `clickhouse` | `@clickhouse/client`, HTTP, 8123 |
+| DuckDB               | `duckdb`      | `duckdb`     | `@duckdb/node-api`, in process |
+| Spanner              | `spanner`     | `spanner`    | `@google-cloud/spanner`, gRPC  |
 
 "Today" is the point: MariaDB is not MySQL and CockroachDB is not PostgreSQL, they merely
 behave alike for now. Keeping them apart means the day one needs its own driver, settings or
 binding rule, it gets one — without unpicking the choice from every saved flow first.
 
 Every one of them has its own integration suite running the same contract against a real
-server — CockroachDB, YugabyteDB, MariaDB and TiDB included, so "it speaks the same protocol" is
+server — every product on a shared engine included, so "it speaks the same protocol" is
 tested, not assumed. It is also how their differences were found: TiDB has no spatial types and
-takes a vector as `[1,2.5]` text; YugabyteDB's `numeric` refuses `NaN` and `Infinity`.
+takes a vector as `[1,2.5]` text; YugabyteDB's `numeric` refuses `NaN` and `Infinity`; Vitess cannot
+prepare a `CALL`; OceanBase allows 50 open prepared statements per session; CrateDB has its own types,
+no transactions, and shows a write only after `REFRESH TABLE`.
 
 Two things this package is strict about:
 
@@ -63,7 +72,10 @@ npm install @aaqu/fromcubes-db
 
 All drivers ship with the package, so nothing else needs installing. Oracle runs in Thin mode —
 no Oracle Instant Client required — and SQLite uses `node:sqlite` from Node itself, so there is
-no native build step anywhere.
+no native build step anywhere. DuckDB is the one native driver: a prebuilt binary per platform
+(Linux x64/arm64, macOS, Windows), installed as an optional package and loaded on the first DuckDB
+query. Where there is none — 32-bit ARM, or `npm install --omit=optional` — only DuckDB
+connections fail, with `DuckDB is not available on this platform (…)`; everything else works.
 
 **Node 24 or newer, Node-RED 5 or newer.** That is what CI runs and the only combination the
 suites are executed against.
@@ -112,6 +124,8 @@ Each database gets its own binding syntax automatically:
 | Oracle     | `WHERE id = :p1 AND name = :p2`              |
 | MySQL      | `WHERE id = ? AND name = ?`                  |
 | SQLite     | `WHERE id = ? AND name = ?`                  |
+| DuckDB     | `WHERE id = $1 AND name = $2`                |
+| Spanner    | `WHERE id = @p1 AND name = @p2`              |
 
 An empty `:...list` renders as `IN (NULL)` — valid SQL that matches nothing.
 
@@ -160,9 +174,9 @@ digit budgets, date ranges (`datetime` on SQL Server starts in 1753, MySQL's `TI
 2038 — and a fraction the column rounds away is checked as rounded), and the shapes of `uuid`,
 `inet`, `macaddr`, `bit`, ranges and SQL Server's `time`.
 
-**Vectors** are a column type on seven of the eleven: `vector(3)` on CockroachDB, MySQL 9, TiDB 8.4+
+**Vectors** are a column type on several products: `vector(3)` on CockroachDB, MySQL 9, TiDB 8.4+
 and MariaDB 11.7+, `vector(3, float32)` on SQL Server 2025 and Oracle 23ai+, `QBit(Float32, 3)` on
-ClickHouse 25.10+
+ClickHouse 25.10+, `float_vector(3)` on CrateDB
 (the second argument is the storage format, checked against what that product has). The value is
 an array of numbers, a typed array or its JSON text; a declared length must match exactly.
 
@@ -252,8 +266,9 @@ msg.rowCount  = 6
 | SQL Server                           | `EXEC dbo.proc @id = :id` — every SELECT in the procedure, or in a batch of SELECTs                                  |
 | MySQL, MariaDB                       | `CALL proc(:id)` — every SELECT in the procedure                                                                     |
 | Oracle                               | `BEGIN proc(:id); END;` — the cursors the procedure passes to `DBMS_SQL.RETURN_RESULT`                                |
-| PostgreSQL, CockroachDB, YugabyteDB  | `SELECT * FROM fn(:id)` for a function `RETURNS SETOF refcursor`, or `CALL proc(:id)` with `INOUT … refcursor` parameters |
-| TiDB, SQLite, Firebird, ClickHouse   | not supported — none returns more than one set (TiDB has no stored procedures); the node shows a red status          |
+| PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB | `SELECT * FROM fn(:id)` for a function `RETURNS SETOF refcursor`, or `CALL proc(:id)` with `INOUT … refcursor` parameters |
+| OceanBase                            | `CALL proc(:id)`, as on MySQL                                                                                        |
+| TiDB, Vitess, CrateDB, SQLite, Firebird, ClickHouse, DuckDB, Spanner | not supported — none returns more than one set (TiDB and CrateDB have no stored procedures, Vitess cannot prepare a `CALL`); the node shows a red status |
 
 On PostgreSQL the cursors live only inside the transaction that opened them, so the node runs the
 call and a `FETCH ALL` per cursor between one `BEGIN` and `COMMIT` on one connection; a function
@@ -288,16 +303,53 @@ msg.output = { rc: 0, total: 42 }
 - node-red-contrib-mssql-plus put the values in `msg.queryParams[i].value` and the return code
   in `payload.returnValue` (with *Driver output*); here both are `msg.output.<name>`.
 
+**INOUT parameters.** Tick **out** beside an input parameter (the SQL Editor: the ⇄ button
+beside the source) and it goes both ways: the value comes from its source — `msg`, flow, global,
+env, JSONata, a literal — is checked against the declared type like any input, and what the
+statement leaves in it arrives in `msg.output.<name>`. A declared type is required and governs
+both directions.
+
+```sql
+EXEC dbo.bump @counter = :counter OUTPUT      -- SQL Server
+BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER
+```
+
+With `:counter` from `msg.payload.counter` (`7`), out ticked, type `int`: `msg.output = { counter: 8 }`.
+
+- Every digit and the offset go in: a `datetime2(7)` or `TIMESTAMP(9)`, a `datetimeoffset` or
+  `TIMESTAMP WITH TIME ZONE` keeps what it was written with.
+- SQL Server's driver sends `decimal`, `numeric` and `money` as a double both ways, so an INOUT
+  value with more than 15 significant digits is refused rather than rounded — send it as a plain
+  input and return the result through an output.
+- On Oracle an IN OUT value is bound as text or `RAW` up to 32767 bytes; a longer one is refused
+  before the call. A PL/SQL `TIMESTAMP` parameter holds 6 fractional digits — declare it
+  `TIMESTAMP_UNCONSTRAINED` for 9.
+- Without `OUTPUT` after it, SQL Server never writes an INOUT argument back: what returns is what
+  was sent. The SQL Editor marks it.
+- PostgreSQL needs no flag: bind the value as a plain input and `CALL proc(:counter)` returns the
+  procedure's `INOUT` (and `OUT`) parameters as its row, under the procedure's own parameter names.
+  Mapping that row onto placeholder names would be a guess, so the node refuses **out** there.
+
 | Database                                       | Output parameters                                                                                   |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | SQL Server                                     | `EXEC :rc = dbo.proc @id = :id, @total = :total OUTPUT`, or `SET :n = (SELECT COUNT(*) FROM t)`       |
 | Oracle                                         | `BEGIN proc(:id, :total); END;` for `OUT` parameters, `BEGIN :rc := fn(:id); END;` for a function     |
-| PostgreSQL, CockroachDB, YugabyteDB, Firebird  | not needed — `CALL` and `EXECUTE PROCEDURE` return a procedure's output parameters as a row           |
-| MySQL, MariaDB                                 | not supported — OUT parameters land in session variables a pooled connection cannot promise to keep; `SELECT` them inside the procedure |
-| TiDB, SQLite, ClickHouse                       | not supported — no stored procedures                                                                 |
+| PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, Firebird | not needed — `CALL` and `EXECUTE PROCEDURE` return a procedure's output parameters as a row |
+| MySQL, MariaDB, OceanBase, Vitess              | not supported — OUT parameters land in session variables a pooled connection cannot promise to keep; `SELECT` them inside the procedure (Vitess cannot prepare a `CALL` at all) |
+| TiDB, CrateDB, SQLite, ClickHouse, DuckDB, Spanner | not supported — no stored procedures                                                                 |
 
 Where they are not supported the node shows a red status and refuses every message, as it does for
 an output without a type.
+
+### What a database cannot do
+
+Each product carries a table of what it can do (`lib/capabilities.js`): result sets, output
+parameters, and the statements some databases do not have — transaction control, `DELETE`,
+`UPDATE`, `RETURNING`. A statement the chosen database cannot run is caught from the SQL text
+before anything is sent: the edit dialog lists the product's gaps under the SQL, the SQL Editor
+marks the statement, the deployed node shows a red status such as *Transactions not supported on
+CrateDB* and refuses every message with the reason. Today that is CrateDB's transaction control
+(it accepts `BEGIN` and `COMMIT` and ignores them, and has no `ROLLBACK`).
 
 ### Values read back
 
@@ -314,6 +366,9 @@ the same way from every database:
 - **Binary** is a `Buffer` everywhere, SQLite included; **CLOB** is text, not a stream object.
 - **SQLite** reads an `INTEGER` past 2⁵³ (which used to fail the whole row) and parses columns
   declared `JSON`.
+- **DuckDB** follows the exact-number rule for `BIGINT`, `HUGEINT`, the unsigned integers and
+  `DECIMAL`; `TIMESTAMP_NS` arrives as ISO text with all nine digits, `±infinity` as `±Infinity`,
+  lists and structs as arrays and objects, `JSON` parsed.
 
 Two the drivers give no way to fix — cast in the SQL when it matters:
 
@@ -343,7 +398,26 @@ database picker on the connection turns that off for every node using it.
 
 A full-screen editor for every query node in the flow: **SQL Editor** in Node-RED's status bar,
 or the button above the SQL in a query node's dialog. Every query node sits in a tree by flow
-tab; the SQL opens in Monaco (served from this package, no CDN).
+tab; the SQL opens in Monaco (served from this package, no CDN). The gear beside the filter
+groups the tree by **flow tab** (default), **database**, **connection** or **none** (one list
+by name); the filter matches a query's name, flow, connection and database in every grouping.
+
+**Pasting SQL from elsewhere** converts its placeholders to `:name` and adds a parameter row
+for each new one (on by default; the same gear switches it off, for the node's dialog too):
+
+| Database                              | Converted                    | Left alone                                                                               |
+| ------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------- |
+| SQL Server                            | `@name`, `?`                 | `@@ROWCOUNT`, `DECLARE`d `@x`, a procedure's own `@params`, `@arg` in `EXEC p @arg = …` |
+| PostgreSQL, CockroachDB, YugabyteDB   | `$1`, `$2` (same number, same name) | `?` (a jsonb operator), `@`                                                       |
+| MySQL, MariaDB, TiDB, Firebird        | `?`                          | `@uservar`, `??`                                                                         |
+| SQLite                                | `?`, `?NNN`, `@name`, `$name` |                                                                                         |
+| Oracle                                | `:1`, `?`                    | `table@dblink`                                                                           |
+| ClickHouse                            | nothing                      | `?` (the ternary operator)                                                               |
+
+Text inside strings, quoted names, comments and `$$` bodies is never touched, and only the
+pasted text is converted. Positional placeholders take the node's k-th parameter name when the
+rest of the SQL does not use it, otherwise `p1`, `p2`, …. A note lists what changed; Ctrl/Cmd+Z
+gives back the text as pasted (the added rows stay, marked "not in the SQL").
 
 Under the SQL is the **Input** panel:
 
@@ -367,12 +441,12 @@ manual: the header button or Ctrl/Cmd+S. Esc closes without losing anything.
 
 Import → Examples → `@aaqu/fromcubes-db`:
 
-- **Quick Start → one per database** (PostgreSQL, CockroachDB, YugabyteDB, MySQL, MariaDB, TiDB, SQL Server,
-  Oracle, SQLite, Firebird, ClickHouse) — creates the table `fromcubes_demo` on deploy, then buttons insert a row
+- **Quick Start → one per database** (PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, CrateDB, MySQL, MariaDB,
+  TiDB, Vitess, OceanBase, SQL Server, Oracle, SQLite, Firebird, ClickHouse, DuckDB, Spanner) — creates the table `fromcubes_demo` on deploy, then buttons insert a row
   with declared types, read the latest ten and clear the table. Every result goes to the Debug sidebar and to the
   Node-RED log. The tab's info has the `docker run` line for a matching local server and the user to enter (an
   example cannot carry credentials).
-- **Quick Start → All Databases** — the same rows for all eleven on one tab, driven by four buttons at once; a
+- **Quick Start → All Databases** — the same rows for all seventeen on one tab, driven by four buttons at once; a
   server that is not running only fails its own row. MariaDB is on 3307 there, beside MySQL.
 
 The Quick Start files are generated by `tools/build-examples.mjs` from one table of statements, so the combined
@@ -382,8 +456,8 @@ server.
 - **SQL Server Result Sets** — a procedure returning three sets read as `msg.payload.site`,
   `.cabinets`, `.ports`; the procedure is created on deploy. The SQL Server suite deploys this file
   against a real server.
-- **SQL Server Output Parameters** — a procedure handing back two `OUTPUT` parameters and its
-  `RETURN` code in `msg.output`, next to its rows; the procedure is created on deploy. The SQL Server
+- **SQL Server Output Parameters** — a procedure handing back two `OUTPUT` parameters, an INOUT
+  page size it clamps, and its `RETURN` code in `msg.output`, next to its rows; the procedure is created on deploy. The SQL Server
   suite deploys this file against a real server.
 - **Select With Parameters** — a typed `SELECT`, then an audit `INSERT` (PostgreSQL; edit the connection first).
 - **SQLite Sensor Log With Portal** — no server needed. A simulated sensor writes into the SQLite database
@@ -404,6 +478,8 @@ expecting you to know each driver's config shape.
 | SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
 | Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
 | SQLite     | database name (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |
+| DuckDB     | database name (or `:memory:`), read only                                     |
+| Spanner    | project, instance, database, service-account key (credential), emulator host |
 
 ### SQLite databases
 
@@ -414,6 +490,28 @@ connections can each use their own. Names are letters, digits and `. _ -`; `.sql
 `.sqlite3` are kept, anything else gets `.db`. A path is refused, as is a database file replaced by
 a link — nothing a connection names can be outside that folder. Back up the folder, back up every
 database. Used as a library (below), `file` is still a plain path of your choosing.
+
+A DuckDB connection names its database the same way: `analytics` is
+`<userDir>/fromcubes-db/analytics.duckdb`. DuckDB runs inside Node-RED and lets one process hold a
+file for writing, so every connection naming the same database shares one DuckDB instance (and
+must agree on **Read only**); close the DuckDB CLI or another Node-RED on that file first.
+**Pool max** is the number of connections to that instance — they run queries in parallel, off
+the event loop. The query timeout interrupts the statement.
+
+### Spanner
+
+A Spanner connection names a project, an instance and a database (GoogleSQL dialect). The
+service-account key — the JSON file from the Google Cloud console, pasted whole — is kept in
+Node-RED's encrypted credentials and never logged; left empty, the client uses Application Default
+Credentials. **Emulator host** (`localhost:9010`) points this connection, and only this one, at
+Google's Spanner emulator: no login, and a missing instance or database is created there.
+
+A `SELECT` runs in a read-only snapshot, `INSERT`/`UPDATE`/`DELETE` in a read-write transaction
+committed before the node answers (`THEN RETURN` rows come back as rows, `rowCount` is Spanner's
+exact count), and `CREATE`/`ALTER`/`DROP` as a schema update — which takes no parameters. A `NULL`
+needs a type on Spanner: declare the column's type on the parameter, or it goes as a `STRING`.
+`INT64` past 2⁵³ and `NUMERIC` arrive as text, a `TIMESTAMP` with more than milliseconds as ISO
+text with all nine digits.
 
 ### User and password
 
@@ -451,8 +549,10 @@ merged key by key over the fields above. Adding one option does not discard the 
 A Node-RED redeploy tears every node down and builds it again. Without care that leaves open
 sockets behind until the server runs out of connections. What this package does:
 
-- **One pool per connection node**, reference counted. Ten query nodes on one connection share
-  one pool.
+- **One pool per connection node**, living exactly as long as that node. Ten query nodes on one
+  connection share one pool; a deploy of modified nodes that replaces or deletes every query node
+  leaves it open. When the connection node is redeployed, the new pool connects only after the old
+  one closed — never two at once — and queries sent meanwhile wait instead of failing.
 - **Lazy connect** — an unused connection node costs nothing.
 - **Drain on close**: in-flight queries are awaited (up to 10 s, under Node-RED's 15 s limit),
   then the pool closes and `done()` is called.
@@ -477,7 +577,16 @@ same type whichever database raised them:
 (a `QueryError`: the statement returned a different number of result sets than the node names;
 `err.expected` and `err.actual` hold both counts).
 
-The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number).
+The native code stays available on `err.driverCode` (SQLSTATE, `ORA-` number, SQL Server number). In a flow
+it is `msg.error.cause.driverCode`: the Catch node copies only `message`, `code`, `stack` and `cause` into `msg.error`.
+
+A message names parameters the way the SQL does. Drivers speak of the placeholder they were handed —
+`$2` on PostgreSQL, CockroachDB and YugabyteDB, `@p2` on SQL Server, `:p2` on Oracle, `{p2:…}` on
+ClickHouse, a position on SQLite — so `could not determine data type of parameter $2` reaches the
+flow as `… parameter :total` (an item of a `:...ids` list as `:...ids[1]`). The driver's own words
+stay on `err.driverMessage` (in a flow, `msg.error.cause.message`). MySQL, MariaDB, TiDB and Firebird bind `?` and name no parameter in
+their messages, so theirs arrive unchanged. Errors from the node's own type checks were already
+written as `Parameter :total — …`.
 
 ## Using it outside Node-RED
 
@@ -512,19 +621,19 @@ Integration tests start one container per database (images in `tests/integration
 `FCDB_IMAGE_MYSQL=mysql:8.4` and the like swap one). CI runs the newest line of each product and
 the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7, MariaDB
 10.11, 11.4, 11.8 and 12.3, SQL Server 2022 — where types a version lacks (MySQL `VECTOR` before 9.0,
-SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite needs none, it runs against a temp
+SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite and DuckDB need none, they run against a temp
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.
 
-All eleven products run the same contract suite: binding and injection, spread lists, nulls and
+All seventeen products run the same contract suite: binding and injection, spread lists, nulls and
 empty strings, unicode, dates, binary, decimals, booleans, generated keys, and the fact that each
 statement commits on its own. It also creates a column of every type in `lib/sql/types.js` on the
-running server — 62 on ClickHouse, 54 on PostgreSQL and YugabyteDB, 43 on MariaDB, 39 on MySQL,
-38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 28 on Oracle, 23 on Firebird, 11 on SQLite — so the picker cannot offer a type the database does not
+running server — 62 on ClickHouse, 54 on PostgreSQL, YugabyteDB and TimescaleDB, 43 on MariaDB, 39 on
+MySQL, Vitess and OceanBase, 38 on CockroachDB, 36 on SQL Server, 31 on TiDB, 20 on CrateDB, 28 on Oracle, 23 on Firebird, 11 on SQLite, 38 on DuckDB, 11 on Spanner — so the picker cannot offer a type the database does not
 have — then binds a value of each type through its declaration, reads it back and compares, sends
-every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables, `RDB$TYPES`, `system.data_type_families`): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
+every catalogued limit (which must land) and the value just past it (which must be refused). And it reads each server's own list of its types (`pg_type`, `sys.types`, `dba_types`, MySQL's HELP tables, `RDB$TYPES`, `system.data_type_families`, `duckdb_types()`): every type listed there must be catalogued or left out with a written reason, and every alias must be stored by the server as the type it claims to be. On top of that, `flow.test.js` deploys real Node-RED nodes against a
 real server and counts connections through `pg_stat_activity` — including across restarts — and
-`tests/nodes/startup.test.js` starts a 144-node flow with eleven unreachable servers to prove that
+`tests/nodes/startup.test.js` starts a 222-node flow with sixteen unreachable servers and a DuckDB file to prove that
 start-up never waits for a database.
 
 GitHub Actions runs them on every push and pull request touching the package, one job per

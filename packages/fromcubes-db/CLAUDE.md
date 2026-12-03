@@ -1,7 +1,8 @@
 # @aaqu/fromcubes-db
 
-Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
-CockroachDB, plus YugabyteDB (postgres engine) and TiDB (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
+Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite,
+Firebird, ClickHouse, DuckDB, Spanner and CockroachDB, plus YugabyteDB, TimescaleDB and CrateDB
+(postgres engine) and TiDB, Vitess and OceanBase (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
 (`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
 
 Lives in the `fromcubes-modules` monorepo (`packages/fromcubes-db`; history
@@ -49,7 +50,7 @@ lib/sql/types.js     column types per database, with their limits
 lib/params.js        optional per-parameter type checking; bindParam wraps a
                      checked value in a Bound (lib/bound.js) for the adapter
 lib/adapters/time.js UTC wall clock in, UTC wall clock out — shared by adapters
-lib/pool.js          ManagedPool: refcount, drain, backoff, timeouts,
+lib/pool.js          ManagedPool: lifetime, drain, backoff, timeouts,
                      admission control (poolMax slots + queueMax waiters)
 lib/settings.js      per-dialect dialog fields -> driver config
 lib/adapters/        one per driver
@@ -63,6 +64,18 @@ tests/               unit/ (offline), nodes/ (Node-RED), integration/ (Docker)
 
 ## Invariants that are easy to break
 
+**The pool belongs to the connection node, never to its query nodes.**
+`release()` only drops `refs`; only the connection node's `close` handler
+closes the pool. Closing on the last release broke a "modified nodes" deploy
+that replaced every query node of a connection: the connection node was not
+rebuilt, so the new query nodes got a CLOSED pool and every message failed with
+`PoolClosedError` until a full deploy. Idle connections are returned by the
+driver's `idleTimeoutMs`. A redeployed connection's pool (`key` = node id)
+awaits its predecessor's close (`closingPools` in `lib/pool.js`) before
+`createPool`, so one connection node never has two driver pools; the driver's
+`closePool` is bounded by `closeTimeoutMs` so a hung driver cannot block the
+next pool forever. `key` is never passed to an adapter.
+
 **Admission control lives here, not in the drivers.** Only mysql2 and oracledb
 take a queue limit; pg has none at all, and mssql and node:sqlite have none
 either. `_acquireSlot` is what makes "bounded queue" true on every dialect, so
@@ -73,6 +86,18 @@ statement.
 only for errors that are not already a `DbError`. A driver's translator does not
 recognise our own TimeoutError or QueueOverflowError and downgrades them to
 QueryError, silently losing the type the flow branches on.
+
+**Error messages name parameters as the SQL does.** `compile()` records
+`placeholders` (bind key `p3`, or position `3` → `:total`, a list item as
+`:...ids[1]`); `query()` runs the translator's result — never an error already a
+`DbError`, the rule above — through `nameParams` (`MENTIONS` in
+`lib/sql/compile.js`, per engine), keeping the driver's text on
+`err.driverMessage` (in a flow: `msg.error.cause.message`; Node-RED's Catch
+copies only message/code/stack/cause). Rules match whole placeholders only
+(`@p3` not in `@p30`, `$1` not in `$10`) and a bare `p3` only quoted after
+`parameter`/`bind`/`placeholder`/`substitution` — a column may be called p3.
+MySQL/TiDB/Firebird messages name no `?`, so they pass unchanged. The contract
+pins real messages for PostgreSQL, CockroachDB, YugabyteDB, SQL Server, SQLite.
 
 **The connection's query timeout is a ceiling.** On PostgreSQL and Oracle it is
 applied to the connection (`statement_timeout`, `callTimeout`), so a per-node
@@ -200,14 +225,30 @@ pinned in the contract's "read back without loss" (`LOSSY`): SQL Server decimal
 (tedious computes a double) and json/vector (arrive as varchar), MariaDB vector
 (plain binary on the wire). Values only — column names stay untouched.
 
-**Result sets are decided per product, in `lib/result-sets.js` (`SUPPORT`).**
+**What a product can do lives in one table, `lib/capabilities.js`
+(`CAPABILITIES`).** Keyed by engine with product overrides (each capability
+falls back on its own), values `true` or a reason string. `resultSets` and
+`outputs` are opt-in; the statement capabilities (`transactions`, `delete`,
+`update`, `returning`) default to `true` and are refused only where measured.
+Whether a statement needs one is decided from the SQL text (`statementNeeds`,
+over `parseSql(...).code` — comments, strings, quoted identifiers and
+placeholders blanked), never from a value. Refused in four places with the same
+words: the pool (`assertStatementSupported`, a `ParameterError` before
+connecting), the node at start (`statementProblem` → red status "… not
+supported on <Label>", every message refused), the SQL Editor preview
+(`statement`) and the edit dialog (`#fcdb-caps-hint`, from
+`GET fromcubes-db/products` → `capabilities`). Today only CrateDB refuses
+one: transaction control. Add a product's gap there, never a parallel table.
+
+**Result sets are decided per product (`resultSets` in `lib/capabilities.js`; `lib/result-sets.js` reads it).**
 Measured on real servers: SQL Server `recordsets`; MySQL/MariaDB `CALL` (an
 array per SELECT plus a trailing `ResultSetHeader`, dropped — `setsOf`);
 Oracle `implicitResults` from `DBMS_SQL.RETURN_RESULT`; PostgreSQL, CockroachDB
 and YugabyteDB refcursors (`SETOF refcursor` function or `INOUT` procedure),
 read by `executeSets` between `BEGIN` and `COMMIT` on one client — a cursor dies
-with its transaction. Not supported: TiDB (no stored procedures, measured),
-SQLite, Firebird, ClickHouse. The pool refuses the option with a
+with its transaction. Not supported: TiDB and CrateDB (no stored procedures,
+measured), Vitess (cannot prepare `CALL`, measured), SQLite, Firebird,
+ClickHouse, DuckDB, Spanner. The pool refuses the option with a
 `ParameterError` before parsing or connecting; the node refuses at start (red
 status, short text) and refuses every message through `done()`. Every set goes
 through the single result's reading (`readSet` on SQL Server, each recordset by
@@ -220,8 +261,8 @@ mirrored in `nodes/query.html` (a test compares them). `node-red-node-test-helpe
 0.3.6 does not start Catch nodes under Node-RED 5, so node tests check the
 hand-off (`node.error(err, msg)`) instead.
 
-**Output parameters, in `lib/output-params.js` (`SUPPORT`), SQL Server and
-Oracle only.** A parameter row with source `out` is not evaluated: the node
+**Output parameters (`outputs` in `lib/capabilities.js`, read by
+`lib/output-params.js`), SQL Server and Oracle only.** A parameter row with source `out` is not evaluated: the node
 binds an `Out` (`lib/bound.js`, the declared type and nothing else — a type is
 required, refused at start without one). `compile()` records `outputs`
 (name → bind key; named binding only, never a `:...` list), the adapter declares
@@ -238,13 +279,86 @@ PostgreSQL), MySQL keeps them in session variables a pool cannot promise.
 Measured: SQL Server leaves an `@arg = @p` without `OUTPUT` NULL silently —
 `withoutOutputKeyword` in `lib/editor-preview.js` flags it.
 
+**INOUT is an input row with `inout: true`** (dialog: "out" checkbox beside the
+typedInput; SQL Editor: ⇄ toggle beside the source; saved only when true, never
+on an `out` row — `normalizeParams` — so older flows are unchanged). A flag, not
+a source: where the value comes from and whether it returns are independent.
+The node evaluates the row like any input and `inOutParam` runs the same
+`bindParam`, then wraps the `Bound` in an `InOut` (a subclass of `Out`, so every
+output rule — support, named binding, no `:...` list, `compiled.outputs` —
+applies untouched; `plain()` gives its value). Type required, both directions.
+Adapters: mssql `request.output(key, mssqlOutputType, mssqlInOutValue)` — the
+value must fit the typed output, so dates become a Date read by UTC fields with
+`nanosecondDelta` for digits past the ms and, for datetimeoffset, an own
+`getTimezoneOffset` carrying the written offset (tedious otherwise stamps the
+process's zone); `time` the same on 1970-01-01; decimal/numeric/money go
+through tedious's `parseFloat`, so > 15 significant digits is refused
+(`ParameterError` naming the placeholder), never rounded. Oracle `inOutBind`:
+`BIND_INOUT` on the OUT bind's type with `val`; numbers as exact text, points in
+time as NLS text both ways (a Date bind is local-time in the driver; text keeps
+nine digits, the offset and years outside 1..9999), read back by `fromNlsText`;
+text/RAW over 32767 bytes refused before a connection is taken. Measured: a
+PL/SQL `TIMESTAMP` formal rounds to 6 digits (`TIMESTAMP_UNCONSTRAINED` keeps
+9); an INOUT argument without `OUTPUT` on SQL Server returns what was sent.
+PostgreSQL deliberately unsupported: CALL already returns INOUT/OUT values as
+its row, named after the procedure's parameters — mapping them onto
+placeholders would be a guess; send the value as a plain input (pinned).
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.
 
 **No native build step, ever.** Drivers are plain `dependencies`, Oracle runs in
 Thin mode, and SQLite uses `node:sqlite` rather than better-sqlite3 precisely so
-the package installs from the palette manager on a Raspberry Pi.
+the package installs from the palette manager on a Raspberry Pi. The one native
+driver, DuckDB, compiles nothing either: `@duckdb/node-api` pulls a prebuilt
+binary as an optional package per platform, and it is required lazily (below).
+
+**DuckDB is loaded on the first DuckDB connect, never at require time.**
+`lib/adapters/duckdb.js` requires `@duckdb/node-api` inside `loadDriver()`;
+where the binary is missing (32-bit ARM, `--omit=optional`) only that connection
+fails, with `DuckDB is not available on this platform (<platform>-<arch>:
+<reason>)` — the package, the palette and every other database keep working.
+`setDriverLoader` is the test hook (`tests/unit/types/duckdb.test.js`). Never add
+a top-level require of it anywhere. A database is a NAME like SQLite's
+(`lib/sqlite-files.js`, kind `duckdb`, `.duckdb`); DuckDB lets one process hold a
+file for writing, so the adapter keeps ONE `DuckDBInstance` per file in the
+process (`shared`, refcounted, closed by the last pool) and every pool opens its
+own connections from it — two pools on one file with different read-only
+settings are refused. `poolMax` is the number of connections to that instance;
+they run in parallel off the event loop. No statement timeout exists, so the
+connection's query timeout calls `connection.interrupt()`. The instance runs
+with `TimeZone=UTC`; `TIMESTAMP` drops an offset in text without applying it,
+so a declared date string is rewritten with `utcWallClock` before binding.
+Binding goes through the prepared statement: `parameterTypeId(i)` (fixed by the
+SQL text) picks the bind call; a number into DECIMAL/HUGEINT/BIGNUM goes as its
+digits (DuckDB's cast is strict and refuses what does not fit), a JSON array
+into a TUPLE and anything into a MAP through `jsToDuckDBValue`, other objects as
+JSON text. Results: `reader.returnType` decides rows vs `rowsChanged` — the
+statement's kind, never a value; there is no `insertId` (use `RETURNING`).
+
+**Spanner (GoogleSQL) runs by statement kind, read from the SQL text.**
+`statementKind()` in `lib/adapters/spanner.js` reads the first keyword past
+comments, `@{hints}` and parentheses: a query runs in a single-use snapshot,
+INSERT/UPDATE/DELETE in `runTransactionAsync` (committed before the node
+answers; `THEN RETURN` rows are rows, `rowCountExact` the count), DDL through
+`updateSchema` and refused with parameters. Placeholders are `@pN` with values in
+`params` and a type for every one in `types` — the declared type, else inferred
+from the JS value; an undeclared NULL is a STRING because the emulator refuses an
+untyped parameter (`nullNeedsType` in the contract). Lexis: `"double"` and
+`'''triple'''` strings with backslash escapes (`googleSqlStrings`), backtick
+identifiers, `#` comments. Each pool builds its own client; the emulator's
+address goes into the client options, NEVER `process.env.SPANNER_EMULATOR_HOST`
+(it would redirect every Spanner connection in the process), with a dummy auth
+client so google-auth does not probe the GCE metadata server (3 s and a warning).
+`gaxServerStreamingRetries: true` is required: the legacy stream path retried a
+failed query twice with seconds of backoff (a syntax error took 7 s). On an
+emulator only, a missing instance/database is created on connect. The
+service-account key is the `serviceAccount` credential (JSON), passed by the
+connection node to Spanner only; its content must never reach an error message
+(a unit test checks). `INT64`/`NUMERIC` via `exactNumber`; `TIMESTAMP` with
+micro/nanoseconds as ISO text, else a Date; the client's `SpannerDate` is
+built from LOCAL fields, so it is re-read as UTC midnight.
 
 ## SQL Editor
 
@@ -288,8 +402,37 @@ API lives under `/fromcubes-db/sql/…`, not under `editor/`.
 - Status-bar icon is a CSS mask in `currentColor`, fed a data URL of the node
   icon — an `<img>` keeps the icon's dark ink and vanishes on a dark theme, and
   Chrome draws nothing for a mask-image fetched by URL here. Same in React.
-- No "Run" button yet — undecided (it would execute outside the flow, and a
-  write needs a rollback story first). Ask before adding one.
+- Settings are ONE localStorage object, `fcdbSqlEditorSettings` (`DEFAULT_SETTINGS`
+  in `sql-editor.js`: splitter sizes, panel tab, `groupBy`, `convertPaste`) — add
+  keys there, never a new storage key. Missing/malformed → default; a throwing
+  localStorage only costs persistence. The gear beside the filter is the menu
+  (modelled on the React Editor's, no code shared).
+- Tree grouping: `groupQueries(queries, {groupBy, filter, productLabels})` in
+  `sql-model.js` — `flow` (default, collectQueries' order), `product` (labels
+  from `GET fromcubes-db/products`), `connection`, `none` (flat, no heading).
+  The filter matches name, flow, connection label, product id and label in
+  every grouping; equal group labels get ` #<id prefix>` (the React Editor's
+  rule); `detailFor` picks the row's grey text by what the grouping hides.
+- Paste conversion: `nodes/editor/sql-paste.js` (pure UMD, `window.__fcdbSqlPaste`)
+  turns pasted `@name` / `$1` / `?` / `:1` into `:name`. Its lexer mirrors
+  `lib/sql/parse.js` and reads the SAME lexis object, which `GET
+  fromcubes-db/products` now carries (`lexis: lexisFor(id)`) — no second table
+  in the browser; a test runs both over the same samples on every product.
+  Which styles convert is per ENGINE (`STYLES`), because the same character
+  means different things: `?` is a jsonb operator on PostgreSQL and the ternary
+  on ClickHouse, `@x` a user variable on MySQL, `$1` money on SQL Server. T-SQL
+  keeps `@@sys`, every DECLAREd name (whole text, case-insensitive), a CREATE
+  PROC/FUNCTION's parameter list and `@arg =` inside EXEC. Only tokens inside
+  the pasted range convert, but the whole model is lexed (a paste into a string
+  stays text). Applied as one `executeEdits` between `pushUndoStop`s after
+  Monaco's `onDidPaste`, so Ctrl+Z restores the pasted text; new rows are added
+  to the node (undo does not remove them — they then show "not in the SQL").
+  `attachPasteConversion(ed, ctx)` is exported on `window.__fcdbSqlEditor` and
+  `query.html` attaches it to the dialog's editor too — Monaco only (Node-RED's
+  default); on Ace nothing is attached. The setting is re-read on every paste.
+  The overlay's textarea fallback (Monaco failed) does not convert.
+- No "Run" button, by the user's decision (2026-12): the SQL Editor never
+  executes a statement against a database. Do not add one or propose it.
 
 ## Deliberate non-features
 
@@ -323,7 +466,7 @@ also runs the older supported lines (PG 15, CRDB 25.4, MySQL 8.4/9.7, MariaDB
 skips there with `ctx.skip()` — which needs `it.for`, since `it.each` passes no
 context. A new type from a recent release needs its `since`, or the older jobs
 go red.
-SQLite needs no container. All nine databases run the same contract suite in
+SQLite and DuckDB need no container; Spanner runs Google's emulator. All of them run the same contract suite in
 `tests/integration/contract.js`.
 
 `tests/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
@@ -356,7 +499,13 @@ which is why that list is JSON: plain Node reads it. A node taken
 off its tab for the helper must lose `x`/`y` with `z` — Node-RED silently
 skips a node with a position and no tab.
 
-`tests/nodes/startup.test.js` deploys 144 nodes across all eleven products with
+`tests/nodes/redeploy.test.js` replaces nodes every way Node-RED does — modified
+nodes, modified flows, full, "Restart flows" (`loadFlows(true)`), an imported
+tab, deleted query nodes, the connection changed mid-query — on real nodes and
+a real SQLite file, counting open driver pools through a wrapped adapter (never
+two for one connection node, never a closed pool under a running node).
+
+`tests/nodes/startup.test.js` deploys 222 nodes across all seventeen products with
 nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
 `npm test` on every push, where a fake-adapter-only suite would have let a
@@ -392,6 +541,34 @@ dictionary inventory — its reference is the only list. YugabyteDB refuses
 them first. Images: `pingcap/tidb` (single node, embedded storage, root
 without password, port 4000), `yugabytedb/yugabyte` run as `bin/yugabyted
 start --background=false` (user/password `yugabyte`, port 5433).
+
+## TimescaleDB, Vitess, OceanBase, CrateDB
+
+TimescaleDB is PostgreSQL with an extension: PostgreSQL's catalogue, image
+`timescale/timescaledb` (pg 18). Vitess (`vitess/vttestserver`, amd64 only,
+MySQL port = PORT+3) is MySQL's catalogue through vtgate; it cannot prepare
+`CALL`, so no result sets or outputs. OceanBase CE (`MODE=slim`, ~3.4 GB, user
+`root@test`) is MySQL's catalogue with TIMESTAMP on DATETIME's range and no
+`CHAR BYTE`; a session holds at most 50 open prepared statements
+(`open_cursors`), so mysql2 keeps 32 there (`PREPARED_PER_CONNECTION` in
+`lib/adapters/mysql.js`). CrateDB (`crate`, `-Cdiscovery.type=single-node`,
+user `crate`, db `doc`) has its own catalogue (`TYPES.cratedb`): no binary,
+bigint one short of int64 at both ends, `float_vector` bound as an array and
+DATE as a bare day (`bindAs` in `toPg`). It has no transactions (ROLLBACK is a
+syntax error), no UNIQUE, no auto-increment, and a write is visible only after
+a refresh: the contract's `refreshAfterWrite` runs `REFRESH TABLE` after each
+write (test-only — the package never adds a statement), and its Quick Start
+carries a `refresh` node (`refresh` in `tools/build-examples.mjs`).
+
+Tried and not added (2026-12): StarRocks 4.1 prepares only SELECT ("not
+supported in the prepared statement protocol yet" for DML/DDL) and every value
+here is bound server-side, so writes are impossible without putting values in
+SQL text. Apache Doris 4.1 prepares DML but answers the prepare of DDL/BEGIN
+with a reply mysql2 cannot read; its all-in-one image's backend did not come up
+reliably on an 8 GB Docker VM. QuestDB 10.2 binds well but has no DELETE, no
+RETURNING, no transactions, and stores NULL as the type's minimum (INT, LONG)
+or not at all (BOOLEAN, BYTE, SHORT read back false/0) — the contract's null
+and bounds claims cannot hold there.
 
 ## Products vs engines
 

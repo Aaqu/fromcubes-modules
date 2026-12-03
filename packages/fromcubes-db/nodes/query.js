@@ -3,7 +3,8 @@
 const { STATES } = require("../lib/pool");
 const { bindParam } = require("../lib/params");
 const { parseSetNames, setsConfigProblem, shapeResultSets } = require("../lib/result-sets");
-const { isOutParam, outParam, outputsConfigProblem } = require("../lib/output-params");
+const { isOutParam, isInOutParam, outParam, inOutParam, outputsConfigProblem } = require("../lib/output-params");
+const { statementProblem } = require("../lib/capabilities");
 const { ParameterError } = require("../lib/errors");
 const { registerEditorApi, offerMessage, forgetNode, ASSET_BASE } = require("../lib/editor-api");
 
@@ -37,16 +38,18 @@ module.exports = function (RED) {
     }
 
     // Bad set names, a database that never returns several sets, an output
-    // parameter it cannot return or one without a type are configuration —
+    // parameter it cannot return or one without a type, a statement the
+    // database cannot honour (DELETE on QuestDB) are configuration —
     // said once at start, on the node, and again for every message (through
     // done(), so a Catch node sees it) instead of running a statement whose
     // result could not be delivered.
-    const setsProblem =
+    const configProblem =
       (node.output === "resultSets" ? setsConfigProblem(connection.dialect, node.setNames) : null) ||
-      outputsConfigProblem(connection.dialect, node.params, declaredType);
-    if (setsProblem) {
-      node.status({ fill: "red", shape: "ring", text: setsProblem.status });
-      node.error(setsProblem.message);
+      outputsConfigProblem(connection.dialect, node.params, declaredType) ||
+      statementProblem(connection.dialect, node.sql);
+    if (configProblem) {
+      node.status({ fill: "red", shape: "ring", text: configProblem.status });
+      node.error(configProblem.message);
     }
 
     const pool = connection.acquire();
@@ -61,7 +64,7 @@ module.exports = function (RED) {
       if (busy > 0) return;
       // A configuration error outranks the connection's news: "connected"
       // painted over it would read as a working node.
-      if (setsProblem) return;
+      if (configProblem) return;
       if (state === STATES.READY) node.status({ fill: "green", shape: "ring", text: "connected" });
       else if (state === STATES.FAILED) {
         node.status({ fill: "red", shape: "ring", text: detail ? detail.message : "disconnected" });
@@ -87,8 +90,8 @@ module.exports = function (RED) {
       // Before anything sets the result on it: the SQL Editor wants the input.
       offerMessage(node.id, msg, RED.util.cloneMessage);
 
-      if (setsProblem) {
-        fail(new ParameterError(setsProblem.message, { dialect: connection.dialect }));
+      if (configProblem) {
+        fail(new ParameterError(configProblem.message, { dialect: connection.dialect }));
         return;
       }
 
@@ -125,7 +128,7 @@ module.exports = function (RED) {
       unsubscribe();
       forgetNode(node.id);
       node.status({});
-      // Releasing drops the pool's reference count; the last node out closes it.
+      // Releasing only drops the pool's reference count — the connection node owns the pool and closes it.
       pool
         .release()
         .catch((err) => node.error(`Error releasing connection: ${err.message}`))
@@ -208,8 +211,11 @@ module.exports = function (RED) {
                 // The product comes from the connection, so `varchar(50)`
                 // means 50 characters on PostgreSQL and 50 bytes on SQL
                 // Server, as each of them defines it.
+                // An INOUT row is that same input, also read back into
+                // msg.output — checked by the same bindParam inside.
+                const bind = isInOutParam(param) ? inOutParam : bindParam;
                 try {
-                  resolve([name, bindParam(name, value, declaredType(param), connection.dialect)]);
+                  resolve([name, bind(name, value, declaredType(param), connection.dialect)]);
                 } catch (coerceErr) {
                   reject(coerceErr);
                 }

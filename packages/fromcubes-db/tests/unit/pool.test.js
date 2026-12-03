@@ -103,19 +103,30 @@ describe("ManagedPool — lifecycle", () => {
 });
 
 describe("ManagedPool — reference counting", () => {
-  it("keeps the pool while any node holds it", async () => {
+  it("keeps the pool when the last node releases it — only close() ends it", async () => {
     const { pool, state } = makePool();
     pool.retain();
     pool.retain();
     await pool.query("SELECT :a", { a: 1 });
 
     await pool.release();
+    await pool.release();
+    expect(pool.refs).toBe(0);
     expect(state.closed).toBe(0);
     expect(pool.state).toBe(STATES.READY);
+  });
 
+  it("serves new nodes after every old one released it (deploy of modified nodes)", async () => {
+    const { pool, state } = makePool();
+    pool.retain();
+    await pool.query("SELECT 1", {});
     await pool.release();
-    expect(state.closed).toBe(1);
-    expect(pool.state).toBe(STATES.CLOSED);
+
+    pool.retain();
+    const result = await pool.query("SELECT 1", {});
+    expect(result.rows).toHaveLength(1);
+    expect(state.created).toBe(1);
+    expect(pool.state).toBe(STATES.READY);
   });
 
   it("does not go negative when released too often", async () => {
@@ -124,6 +135,114 @@ describe("ManagedPool — reference counting", () => {
     await pool.release();
     await pool.release();
     expect(pool.refs).toBe(0);
+  });
+
+  it("refuses new queries once the connection node closed it", async () => {
+    const { pool } = makePool();
+    pool.retain();
+    await pool.query("SELECT 1", {});
+    await pool.close();
+    await expect(pool.query("SELECT 1", {})).rejects.toBeInstanceOf(PoolClosedError);
+  });
+});
+
+describe("ManagedPool — one pool per connection node at a time", () => {
+  /** A driver shared by two pools that counts how many driver pools are open at once. */
+  function countingAdapter({ closeDelayMs = 0, hangClose = false, execute } = {}) {
+    const state = { open: 0, maxOpen: 0, created: 0, closed: 0, order: [] };
+    const adapter = {
+      dialect: "postgres",
+      async createPool() {
+        state.created++;
+        state.open++;
+        state.maxOpen = Math.max(state.maxOpen, state.open);
+        state.order.push(`create${state.created}`);
+        return { id: state.created };
+      },
+      execute: execute || (async () => ({ rows: [{ id: 1 }], rowCount: 1 })),
+      async closePool(p) {
+        if (hangClose) return new Promise(() => {});
+        if (closeDelayMs) await new Promise((r) => setTimeout(r, closeDelayMs));
+        state.open--;
+        state.closed++;
+        state.order.push(`close${p.id}`);
+      },
+      translateError: (err) => err,
+    };
+    return { adapter, state };
+  }
+
+  it("a redeployed connection's pool connects only after the old one closed, finishing its query", async () => {
+    let finish;
+    let markStarted;
+    const started = new Promise((resolve) => (markStarted = resolve));
+    let first = true;
+    const { adapter, state } = countingAdapter({
+      closeDelayMs: 20,
+      async execute() {
+        if (first) {
+          first = false;
+          markStarted();
+          await new Promise((resolve) => (finish = resolve));
+        }
+        return { rows: [{ id: 1 }], rowCount: 1 };
+      },
+    });
+    const oldPool = new ManagedPool({ dialect: "postgres", adapter, key: "conn-1" });
+    const inflight = oldPool.query("SELECT 1", {});
+    await started;
+
+    const closing = oldPool.close();
+    const newPool = new ManagedPool({ dialect: "postgres", adapter, key: "conn-1" });
+    const next = newPool.query("SELECT 1", {});
+    await new Promise((r) => setTimeout(r, 10));
+    expect(state.created).toBe(1);
+
+    finish();
+    await expect(inflight).resolves.toBeDefined();
+    await closing;
+    await expect(next).resolves.toBeDefined();
+    expect(state.order).toEqual(["create1", "close1", "create2"]);
+    expect(state.maxOpen).toBe(1);
+    await newPool.close();
+  });
+
+  it("pools of different connection nodes do not wait for each other", async () => {
+    const { adapter, state } = countingAdapter({ hangClose: true });
+    const a = new ManagedPool({ dialect: "postgres", adapter, key: "conn-a", closeTimeoutMs: 10_000 });
+    await a.query("SELECT 1", {});
+    a.close();
+    const b = new ManagedPool({ dialect: "postgres", adapter, key: "conn-b", closeTimeoutMs: 10 });
+    await b.query("SELECT 1", {});
+    expect(state.created).toBe(2);
+    await b.close();
+  });
+
+  it("a driver that never closes holds the next pool back only for closeTimeoutMs", async () => {
+    const { adapter, state } = countingAdapter({ hangClose: true });
+    const oldPool = new ManagedPool({ dialect: "postgres", adapter, key: "conn-h", closeTimeoutMs: 30 });
+    await oldPool.query("SELECT 1", {});
+    const closing = oldPool.close();
+    const newPool = new ManagedPool({ dialect: "postgres", adapter, key: "conn-h", closeTimeoutMs: 10 });
+    await newPool.query("SELECT 1", {});
+    await closing;
+    await newPool.close();
+    expect(state.created).toBe(2);
+    expect(oldPool.state).toBe(STATES.CLOSED);
+  });
+
+  it("never hands the node id to the driver", async () => {
+    let seen;
+    const { adapter } = fakeAdapter({
+      async createPool(config) {
+        seen = config;
+        return {};
+      },
+    });
+    const pool = new ManagedPool({ dialect: "postgres", adapter, key: "conn-x" });
+    await pool.query("SELECT 1", {});
+    expect(seen).not.toHaveProperty("key");
+    await pool.close();
   });
 });
 
