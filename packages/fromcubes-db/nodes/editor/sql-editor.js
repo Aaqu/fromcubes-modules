@@ -76,7 +76,6 @@
   let placeholderEl = null;
   let panelEl = null;
   let statusEl = null;
-  let deployBtn = null;
   let filterEl = null;
   let sampleHost = null;
   let sampleFallback = null;
@@ -106,6 +105,7 @@
   let previewTimer = null;
   let previewSeq = 0;
   let resyncTimer = null;
+  let sessionDepth = 0; // RED.history depth when the editor opened: Cancel undoes down to it
   let selfEmitting = false;
   let captureTimer = null;
   const columnTypes = {};
@@ -588,10 +588,10 @@
         Object.assign({ model: null }, EDITOR_OPTS, { lineNumbers: "off", folding: true, fontSize: 12 }),
       );
       editor.addAction({
-        id: "fcdb-deploy",
-        label: "Deploy",
+        id: "fcdb-save",
+        label: "Save to the node",
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
-        run: deploy,
+        run: save,
       });
       editor.addAction({
         id: "fcdb-filter",
@@ -715,10 +715,9 @@
         } else if (r.status === "error") {
           severity = monaco.MarkerSeverity.Error;
           message = r.message;
-        } else if (r.status === "missing") {
-          severity = monaco.MarkerSeverity.Info;
-          message = r.message;
         }
+        // "missing" (the field is not in the sample) says nothing about the
+        // SQL: a sample is optional and often partial, so it gets no marker.
         if (severity === null) return;
         markers.push({
           severity: severity,
@@ -1061,13 +1060,16 @@
         $("<span>")
           .text(" " + row.message.replace(/^Parameter :\S+ — /, ""))
           .appendTo(cell);
-      } else if (row.status === "missing" || row.status === "runtime") {
-        cell.addClass(row.status === "runtime" ? "runtime" : "warn").attr("title", row.message);
-        $('<i class="fa ' + (row.status === "runtime" ? "fa-clock-o" : "fa-question") + '"></i>').appendTo(cell);
+      } else if (row.status === "runtime") {
+        cell.addClass("runtime").attr("title", row.message);
+        $('<i class="fa fa-clock-o"></i>').appendTo(cell);
         $("<span>")
           .text(" " + row.message)
           .appendTo(cell);
       }
+      // "missing" — the field is not in the sample — shows nothing: the sample
+      // is optional test data, not the message the flow will send. The running
+      // node still refuses a message without it ("Missing value").
     });
   }
 
@@ -1336,7 +1338,10 @@
     const node = entry ? RED.nodes.node(entry.id) : null;
     const flow = node ? flowOf(node.z) : null;
     statusEl.text(node ? (flow ? (flow.label || flow.name) + " / " : "") + (node.name || "db query") : "");
-    if (deployBtn) deployBtn.toggleClass("disabled", !RED.nodes.dirty());
+    // Deploy is Node-RED's, not this editor's: say there is something to deploy.
+    const pending = RED.nodes.dirty();
+    statusEl.toggleClass("fcdb-status--pending", pending);
+    if (pending) $('<span class="fcdb-status-note"></span>').text(" · not deployed").appendTo(statusEl);
   }
 
   function renderPanelTab() {
@@ -1419,17 +1424,13 @@
     return $("#red-ui-tray").length > 0 || $(".red-ui-tray").length > 0;
   }
 
-  function deploy() {
+  /**
+   * Writes every open query onto its node now, without closing — what the
+   * debounce would do a moment later. Deploying stays Node-RED's: the user
+   * edits first and deploys when they choose.
+   */
+  function save() {
     flushAll();
-    if (!RED.nodes.dirty()) {
-      RED.notify("Nothing to deploy", "info");
-      return;
-    }
-    try {
-      RED.actions.invoke("core:deploy-flows");
-    } catch (err) {
-      $("#red-ui-header-button-deploy").trigger("click");
-    }
   }
 
   function open(id) {
@@ -1439,6 +1440,8 @@
     }
     buildOverlay();
     collect();
+    // Cancel undoes back to here: every edit this session pushed lies above it.
+    sessionDepth = historyDepth();
     overlay.removeAttr("hidden");
     $(document.body).addClass("fcdb-sql-open");
     $(document).on("keydown.fcdb-sql", onKeyDown);
@@ -1484,10 +1487,57 @@
 
   function close() {
     if (!overlay) return;
+    flushAll();
+    hide();
+  }
+
+  function historyDepth() {
+    try {
+      return RED.history && RED.history.depth ? RED.history.depth() : 0;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  /**
+   * Cancel, as in a node's edit dialog: the nodes go back to how they were
+   * when the editor opened. Typing not yet written onto a node is dropped;
+   * what was written is undone through Node-RED's own history — the entries
+   * this session pushed, newest first — so the users lists, node.changed and
+   * the Deploy button come back exactly as Ctrl+Z would bring them (and
+   * Ctrl+Shift+Z can still redo them). While the overlay is open nothing
+   * else can push to the history: the canvas and the dialogs are behind it.
+   */
+  function cancel() {
+    if (!overlay) return;
+    Object.keys(flushTimers).forEach(function (id) {
+      clearTimeout(flushTimers[id]);
+      delete flushTimers[id];
+    });
+    try {
+      while (historyDepth() > sessionDepth) RED.history.pop();
+    } catch (err) {
+      console.warn(PREFIX, "undo failed", err);
+    }
+    clearTimeout(resyncTimer);
+    collect();
+    openIds.slice().forEach(function (id) {
+      const node = RED.nodes.node(id);
+      if (!node || !entries[id]) return;
+      takeNode(id, {
+        sql: node.sql || "",
+        params: M.normalizeParams(node.params),
+        connection: node.connection || "",
+      });
+    });
+    renderAll();
+    hide();
+  }
+
+  function hide() {
     const entry = entries[activeId];
     if (entry && editor && !modelGone(entry)) entry.viewState = editor.saveViewState();
     stopCapture();
-    flushAll();
     overlay.attr("hidden", true);
     $(document.body).removeClass("fcdb-sql-open");
     $(document).off("keydown.fcdb-sql");
@@ -1511,7 +1561,7 @@
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")) {
       ev.preventDefault();
       if (monacoHost && $.contains(monacoHost[0], ev.target)) return; // Monaco's own action
-      deploy();
+      save();
     }
   }
 
@@ -1587,19 +1637,25 @@
     $('<span class="fcdb-brand-accent">db</span>').appendTo(brandText);
     statusEl = $('<div class="fcdb-status"></div>').appendTo(header);
     $('<div class="fcdb-spacer"></div>').appendTo(header);
-    deployBtn = $(
-      '<button type="button" class="red-ui-button red-ui-button-small fcdb-deploy">' +
-        '<i class="fa fa-cloud-upload"></i> Deploy <span class="fcdb-kbd">Ctrl+S</span></button>',
-    )
+    // Cancel and Done, as in a node's edit dialog: Done keeps the edits on the
+    // nodes, Cancel puts the nodes back as they were when the editor opened.
+    // Neither deploys — that stays Node-RED's own button.
+    $('<button type="button" class="red-ui-button red-ui-button-small fcdb-cancel">Cancel</button>')
+      .attr("title", "Undo every edit made since the editor opened, and close")
       .on("click", function (ev) {
         ev.preventDefault();
-        deploy();
+        cancel();
       })
       .appendTo(header);
     $(
-      '<button type="button" class="red-ui-button red-ui-button-small fcdb-close"><i class="fa fa-times"></i> Close <span class="fcdb-kbd">Esc</span></button>',
+      '<button type="button" class="red-ui-button red-ui-button-small primary fcdb-done">' +
+        '<i class="fa fa-check"></i> Done <span class="fcdb-kbd">Esc</span></button>',
     )
-      .on("click", close)
+      .attr("title", "Save the edits onto the nodes and close — deploy from Node-RED when you are ready")
+      .on("click", function (ev) {
+        ev.preventDefault();
+        close();
+      })
       .appendTo(header);
 
     const body = $('<div class="fcdb-body"></div>').appendTo(overlay);
@@ -1647,7 +1703,7 @@
     tabsEl = $('<div class="fcdb-tabs"></div>').appendTo(main);
     placeholderEl = $('<div class="fcdb-placeholder"></div>')
       .html(
-        "Pick a query on the left.<br /><kbd>Esc</kbd> closes · <kbd>Ctrl/Cmd+S</kbd> deploys · <kbd>:</kbd> offers parameters",
+        "Pick a query on the left.<br /><kbd>Esc</kbd> done (keeps edits) · <kbd>Ctrl/Cmd+S</kbd> saves to the node · <kbd>:</kbd> offers parameters",
       )
       .appendTo(main);
     monacoHost = $('<div class="fcdb-monaco"></div>').hide().appendTo(main);
@@ -1820,6 +1876,24 @@
     resyncTimer = setTimeout(resync, 100);
   }
 
+  /** The entry becomes what the node holds, model included. */
+  function takeNode(id, nodeState) {
+    const entry = entries[id];
+    entry.synced = nodeState;
+    entry.params = nodeState.params;
+    entry.connection = nodeState.connection;
+    if (entry.sql !== nodeState.sql) {
+      entry.sql = nodeState.sql;
+      if (!modelGone(entry)) entry.model.setValue(nodeState.sql);
+      else if (id === activeId) fallbackEl.val(nodeState.sql);
+    }
+    if (id === activeId) {
+      renderConnection();
+      renderParams();
+      schedulePreview();
+    }
+  }
+
   function resync() {
     collect();
     openIds.slice().forEach(function (id) {
@@ -1839,19 +1913,7 @@
       if (JSON.stringify(nodeState) === JSON.stringify(mine)) return;
       if (JSON.stringify(mine) === JSON.stringify(entry.synced)) {
         // Nothing unflushed here: the node is newer, take it.
-        entry.synced = nodeState;
-        entry.params = nodeState.params;
-        entry.connection = nodeState.connection;
-        if (entry.sql !== nodeState.sql) {
-          entry.sql = nodeState.sql;
-          if (!modelGone(entry)) entry.model.setValue(nodeState.sql);
-          else if (id === activeId) fallbackEl.val(nodeState.sql);
-        }
-        if (id === activeId) {
-          renderConnection();
-          renderParams();
-          schedulePreview();
-        }
+        takeNode(id, nodeState);
       } else {
         RED.notify((node.name || "db query") + " changed outside the SQL Editor — keeping your version.", {
           type: "warning",

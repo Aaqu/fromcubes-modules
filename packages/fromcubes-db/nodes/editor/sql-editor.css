@@ -62,13 +62,13 @@ body.fcdb-sql-open .red-ui-menu.red-ui-menu-dropdown {
   z-index: 2002;
 }
 
-/* ── Header ── */
+/* ── Header ── the React Editor's measures, so the two overlays match. */
 .fcdb-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 44px;
-  padding: 0 12px;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
   background: var(--fcdb-bar);
   border-bottom: 1px solid var(--fcdb-border);
   flex: none;
@@ -109,14 +109,19 @@ img.fcdb-mark-logo {
 }
 .fcdb-status {
   color: var(--fcdb-muted);
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.fcdb-status--pending .fcdb-status-note {
+  color: var(--fcdb-dirty);
+}
 .fcdb-spacer {
   flex: 1;
 }
-/* Node-RED sets `.red-ui-button { color: … !important }` for its light chrome. */
+/* Node-RED sets `.red-ui-button { color: … !important }` for its light chrome —
+   #646464 on this dark overlay reads as disabled, so the override shouts back. */
 #fcdb-sql-overlay .red-ui-button {
   background: #3a3d41;
   border-color: #4a4d51;
@@ -125,27 +130,32 @@ img.fcdb-mark-logo {
 #fcdb-sql-overlay .red-ui-button:hover {
   background: #45494e;
 }
-/* Node-RED's deploy red, as its own Deploy button wears it. */
-#fcdb-sql-overlay .red-ui-button.fcdb-deploy {
-  background: var(--red-ui-deploy-button-background, #8c101c);
+/* Header buttons take the React Editor's measures, so the two overlays match. */
+#fcdb-sql-overlay .fcdb-header .red-ui-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--fcdb-border);
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 24px;
+}
+/* Done wears the red of a node dialog's Done — the same variables, so a theme carries over. */
+#fcdb-sql-overlay .fcdb-header .red-ui-button.fcdb-done {
+  background: var(--red-ui-workspace-button-background-primary, #ad1625);
   border-color: transparent;
   color: #fff !important;
 }
-#fcdb-sql-overlay .red-ui-button.fcdb-deploy.disabled {
-  background: #444;
-  color: var(--fcdb-muted) !important;
+#fcdb-sql-overlay .fcdb-header .red-ui-button.fcdb-done:hover {
+  background: var(--red-ui-workspace-button-background-primary-hover, #6e0a1e);
 }
-#fcdb-sql-overlay .red-ui-button.fcdb-deploy .fcdb-kbd {
-  border-color: rgba(255, 255, 255, 0.4);
-  color: inherit;
-}
+/* The React Editor's key hint: dimmed text, no box — a box fills a 26 px button. */
 .fcdb-kbd {
-  margin-left: 4px;
-  padding: 0 4px;
-  border: 1px solid #555;
-  border-radius: 3px;
+  margin-left: 3px;
   font-size: 10px;
-  color: var(--fcdb-muted);
+  opacity: 0.55;
 }
 
 /* ── Body: tree | main ── */
@@ -571,6 +581,20 @@ img.fcdb-mark-logo {
 .fcdb-param > .fcdb-param-remove {
   grid-column: 5;
   grid-row: 1;
+}
+/* Icon only: no text padding, the glyph centred both ways. */
+#fcdb-sql-overlay .fcdb-param-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+#fcdb-sql-overlay .fcdb-param-remove .fa {
+  line-height: 1;
+  margin: 0;
 }
 .fcdb-param-colon {
   display: none;

@@ -1261,8 +1261,11 @@ WHERE id = <span class="bind">:id</span></code></pre>
         browser, never in <code>flows.json</code>.
       </p>
       <p>
-        Edits land on the node with an undo entry (<kbd>Ctrl/Cmd+Z</kbd>), exactly as a dialog save would. Deploy is
-        still yours: the header button or <kbd>Ctrl/Cmd+S</kbd>. <kbd>Esc</kbd> closes and keeps everything.
+        Edits land on the node with an undo entry (<kbd>Ctrl/Cmd+Z</kbd>), exactly as a dialog save would.
+        <strong>Done</strong> (or <kbd>Esc</kbd>) closes the editor and keeps everything; <kbd>Ctrl/Cmd+S</kbd> saves
+        without closing. Neither deploys: you deploy from Node-RED when you choose. <strong>Cancel</strong> closes and
+        puts every query back as it was when the editor opened. The sample is optional — a field it lacks is not
+        flagged, since the message the flow sends may look different.
       </p>
       <figure class="shot">
         <a href="img/db-04-sql-editor.png"
@@ -1392,7 +1395,8 @@ LIMIT :limit OFFSET :offset</code></pre>
       <h3 id="result-sets">Read several result sets from one procedure</h3>
       <p>
         A stored procedure that returns several SELECTs — ordinary on SQL Server — is read by one node. Set
-        <strong>Result</strong> to <em>result sets</em> and, optionally, name the sets in <strong>Set names</strong>:
+        <strong>Result</strong> to <em>result sets</em> and, optionally, name the sets in <strong>Set names</strong>
+        (one per line; commas work too):
       </p>
       <pre><code>CREATE PROCEDURE dbo.load_site @siteId INT AS
 BEGIN

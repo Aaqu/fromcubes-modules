@@ -59,7 +59,7 @@ Two things this package is strict about:
 2. **Connections do not leak.** One pool per connection node, shared by every query node that
    uses it, drained and closed on redeploy.
 
-**[User guide](https://aaqu.github.io/fromcubes-modules/db/)** — install, first query, recipes, troubleshooting and what the package deliberately will not do. Source: `website/db/index.html` in the monorepo.
+📖 **Documentation: [aaqu.github.io/fromcubes-modules/db](https://aaqu.github.io/fromcubes-modules/db/)** — install, first query, recipes, troubleshooting and what the package deliberately will not do.
 
 ## Install
 
@@ -224,7 +224,7 @@ Placeholders inside string literals, comments and quoted identifiers are left al
 ### Result sets
 
 For a stored procedure that returns several SELECTs — ordinary on SQL Server. Set **Result** to
-*result sets* and, optionally, name the sets in **Set names**:
+*result sets* and, optionally, name the sets in **Set names** (one per line; commas work too):
 
 ```sql
 CREATE PROCEDURE dbo.load_site @siteId INT AS
@@ -434,8 +434,9 @@ Nothing runs: the preview uses the functions the node uses (parse, type check, c
 a database. `flow`, `global`, `env` and JSONata are read only when the flow runs — env never
 reaches the browser.
 
-Edits go onto the node with an undo entry (Ctrl/Cmd+Z), like a dialog save. Deploy stays
-manual: the header button or Ctrl/Cmd+S. Esc closes without losing anything.
+Edits go onto the node with an undo entry (Ctrl/Cmd+Z), like a dialog save. **Done** (or Esc)
+closes the editor, Ctrl/Cmd+S saves without closing; neither deploys — you deploy from Node-RED
+when you choose. **Cancel** closes and puts every query back as it was when the editor opened. A sample is optional: a field it lacks is not flagged.
 
 ### Examples
 

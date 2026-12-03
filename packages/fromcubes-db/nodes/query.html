@@ -84,19 +84,31 @@
     const SET_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
     const RESERVED_SET_NAMES = ["__proto__", "constructor", "prototype"];
 
-    /** Problems in the comma-separated set names, as the runtime reports them. */
+    /**
+     * The set names as typed: one per line in the dialog, commas also accepted.
+     * Stored comma-separated (the runtime's format, unchanged), so a blank
+     * line or a trailing break is not a name.
+     */
+    function splitSetNames(text) {
+      return String(text || "")
+        .split(/[\r\n,]/)
+        .map(function (n) {
+          return n.trim();
+        })
+        .filter(function (n) {
+          return n !== "";
+        });
+    }
+
+    /** Problems in the set names, as the runtime reports them. */
     function setNameProblems(text) {
-      const raw = String(text || "");
-      if (raw.trim() === "") return [];
       const problems = [];
       const seen = [];
-      raw.split(",").forEach(function (part, index) {
-        const name = part.trim();
-        if (name === "") problems.push("name " + (index + 1) + " is empty");
-        else if (name.length > 64) problems.push('"' + name.slice(0, 20) + '…" is too long');
+      splitSetNames(text).forEach(function (name) {
+        if (name.length > 64) problems.push('"' + name.slice(0, 20) + '…" is too long');
         else if (!SET_NAME.test(name)) problems.push('"' + name + '" is not a valid name');
         else if (RESERVED_SET_NAMES.indexOf(name) !== -1) problems.push('"' + name + '" is reserved');
-        if (name !== "" && seen.indexOf(name) !== -1) problems.push('"' + name + '" is named twice');
+        if (seen.indexOf(name) !== -1) problems.push('"' + name + '" is named twice');
         seen.push(name);
       });
       return problems;
@@ -414,14 +426,10 @@
           const problems = setNameProblems(text);
           if (problems.length) {
             hint.text(problems.join("; ")).css("color", "#a94442");
-          } else if (String(text || "").trim() === "") {
+          } else if (splitSetNames(text).length === 0) {
             hint.text("No names: msg.payload is an array with one array of rows per result set.").css("color", "#888");
           } else {
-            const names = String(text)
-              .split(",")
-              .map(function (n) {
-                return n.trim();
-              });
+            const names = splitSetNames(text);
             hint
               .text(
                 "msg.payload = { " +
@@ -469,7 +477,13 @@
         }
 
         outputSelect.on("change", refreshSets);
-        $("#node-input-setNames").on("change keyup", refreshSets);
+        // Stored "a, b, c"; edited one per line, so a long list stays readable.
+        const storedSetNames = splitSetNames(node.setNames);
+        $("#node-input-setNames")
+          .val(storedSetNames.join("\n"))
+          // Tall enough for every name already there, plus one to add; at most 12.
+          .attr("rows", Math.min(12, Math.max(4, storedSetNames.length + 1)))
+          .on("change keyup input", refreshSets);
         refreshSetsSupport();
 
         $("#node-input-connection").on("change", function () {
@@ -643,6 +657,8 @@
       },
       oneditsave: function () {
         const node = this;
+        // Back to the stored comma-separated form before Node-RED reads the field.
+        $("#node-input-setNames").val(splitSetNames($("#node-input-setNames").val()).join(", "));
         node.sql = node.editor.getValue();
         node.editor.destroy();
         delete node.editor;
@@ -765,7 +781,13 @@
       </div>
       <div class="form-row" id="fcdb-sets-row" style="display: none">
         <label for="node-input-setNames">Set names</label>
-        <input type="text" id="node-input-setNames" placeholder="cabinets, items, ports" style="width: 70%" />
+        <textarea
+          id="node-input-setNames"
+          rows="4"
+          placeholder="cabinets&#10;items&#10;ports"
+          spellcheck="false"
+          style="width: 70%; resize: vertical; font-family: monospace; vertical-align: top"
+        ></textarea>
         <div id="fcdb-sets-hint" style="font-size: 0.85em; color: #888; margin: 4px 0 0 104px"></div>
       </div>
       <div class="form-row">

@@ -36,3 +36,26 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm test
+
+  # Known CVEs in what users install (production dependencies only). A report,
+  # not a gate: most findings sit in upstream packages no release here can fix
+  # (e.g. under @google-cloud/spanner), and a red build would hide real
+  # failures. The same list is in the repository's Dependabot alerts.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: npm audit (production dependencies)
+        run: |
+          npm audit --omit=dev --workspaces --include-workspace-root=false | tee audit.txt || true
+          {
+            echo "### npm audit — production dependencies"
+            echo '```'
+            tail -n 40 audit.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
