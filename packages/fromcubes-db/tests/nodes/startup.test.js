@@ -62,6 +62,10 @@ function connections() {
       spannerDatabase: "d",
       spannerEmulatorHost: `127.0.0.1:${DEAD_PORT}`,
     },
+    { id: "ts", dialect: "timescaledb", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
+    { id: "crate", dialect: "cratedb", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
+    { id: "vt", dialect: "vitess", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
+    { id: "ob", dialect: "oceanbase", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
   ].map((connection) => ({ type: "fromcubes-db-connection", ...connection }));
 }
 
@@ -110,9 +114,9 @@ describe("starting Node-RED with a flow full of database nodes", () => {
 
   afterEach(() => helper.unload());
 
-  it("starts with 170 nodes, twelve unreachable servers and a DuckDB file, without waiting for any of them", async () => {
+  it("starts with 222 nodes, sixteen unreachable servers and a DuckDB file, without waiting for any of them", async () => {
     const flow = bigFlow();
-    expect(flow).toHaveLength(170); // 13 connections + 156 queries + the helper
+    expect(flow).toHaveLength(222); // 17 connections + 204 queries + the helper
 
     const rejections = [];
     const onRejection = (err) => rejections.push(err);
@@ -132,7 +136,7 @@ describe("starting Node-RED with a flow full of database nodes", () => {
     expect(helper.getNode("q-6-11")).toBeTruthy();
 
     // Nothing has been dialled: every pool is still idle.
-    for (const id of ["pg", "my", "ora", "lite", "fb", "ch", "duck", "span"]) {
+    for (const id of ["pg", "my", "ora", "lite", "fb", "ch", "duck", "span", "ts", "crate", "vt", "ob"]) {
       expect(helper.getNode(id).pool.state).toBe("idle");
     }
   });

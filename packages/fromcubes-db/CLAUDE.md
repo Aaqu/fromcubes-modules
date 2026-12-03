@@ -505,7 +505,7 @@ tab, deleted query nodes, the connection changed mid-query — on real nodes and
 a real SQLite file, counting open driver pools through a wrapped adapter (never
 two for one connection node, never a closed pool under a running node).
 
-`tests/nodes/startup.test.js` deploys 170 nodes across all thirteen products with
+`tests/nodes/startup.test.js` deploys 222 nodes across all seventeen products with
 nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
 `npm test` on every push, where a fake-adapter-only suite would have let a

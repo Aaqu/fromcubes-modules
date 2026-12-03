@@ -783,7 +783,7 @@ npm install @aaqu/fromcubes-db</code></pre>
         <strong>Quick Start</strong> holds one for every database: it creates the table <code>fromcubes_demo</code> on
         deploy, and buttons insert a row, read the latest ten and clear it, with every result in the Debug sidebar and
         the Node-RED log. Each tab's info has the <code>docker run</code> line for a matching local server.
-        <em>All Databases</em> puts the same rows for all fifteen on one tab.
+        <em>All Databases</em> puts the same rows for all seventeen on one tab.
         <em>SQLite Sensor Log With Portal</em> needs no server at all: a simulated sensor writes into the SQLite
         database <code>sensor-log</code> every three seconds, and a page at <code>/fromcubes/sensor-log</code> (built
         with <code>@aaqu/fromcubes-react</code>) shows the rows live, adds a reading and clears the table. A value the
@@ -1977,11 +1977,13 @@ BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER</
       </ul>
       <p>
         Tests hold it to that. One loads and unloads a flow twenty times and asserts twenty pools opened, twenty closed,
-        nothing left behind. Another starts a 118-node flow spread over all nine databases with none of them reachable,
-        and requires start-up to be immediate — pools connect on the first query, never at deploy. A third deploys the
-        real nodes against a real PostgreSQL and counts the server's own
+        nothing left behind. Another starts a 222-node flow spread over all seventeen databases with none of them
+        reachable, and requires start-up to be immediate — pools connect on the first query, never at deploy. A third
+        deploys the real nodes against a real PostgreSQL and counts the server's own
         <code>pg_stat_activity</code> across five restarts, because our own counters cannot prove the server got its
-        connections back.
+        connections back. And one replaces nodes every way Node-RED does — modified nodes, modified flows, a full
+        deploy, Restart flows, an imported tab, deleted query nodes, the connection changed mid-query — and counts the
+        pools open at once: never two for one connection, never a closed one under a running node.
       </p>
     </section>
 
