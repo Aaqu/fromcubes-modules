@@ -25,7 +25,7 @@ function goodState(extra = {}) {
   };
 }
 
-function appWith(state, resolveUser) {
+function appWith(state, resolveUser, prefix) {
   const pageState = { [ENDPOINT]: state };
   const app = express();
   app.get(
@@ -36,6 +36,7 @@ function appWith(state, resolveUser) {
       wsPath: ENDPOINT + "/_ws",
       pageTitle: "Demo",
       nodeRoot: "",
+      prefix,
       buildPage,
       buildErrorPage,
       resolveUser,
@@ -101,4 +102,19 @@ test("non-empty cssHash renders the stylesheet link", async () => {
   });
   const res = await request(appWith(state, async () => null)).get(ENDPOINT);
   expect(res.text).toContain('href="/fromcubes/css/abc123.css"');
+});
+
+test("the stylesheet link follows the portal's path prefix (degraded page too)", async () => {
+  const css = { cssReady: Promise.resolve({ css: "a{}", cssHash: "abc123" }), portalAuth: false };
+  const res = await request(appWith(goodState(css), async () => null, "panel")).get(ENDPOINT);
+  expect(res.text).toContain('href="/panel/css/abc123.css"');
+
+  const degraded = goodState({
+    portalAuth: false,
+    compiled: { js: null, error: "boom" },
+    lastGood: { pageTitle: "Demo", compiledJs: "1", customHead: "", cssHash: "abc123" },
+  });
+  const res2 = await request(appWith(degraded, async () => null, "panel")).get(ENDPOINT);
+  expect(res2.status).toBe(200);
+  expect(res2.text).toContain('href="/panel/css/abc123.css"');
 });

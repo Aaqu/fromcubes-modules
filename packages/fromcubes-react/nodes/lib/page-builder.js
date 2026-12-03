@@ -117,22 +117,25 @@ const DEFAULT_HINT = "Fix the component code in Node-RED and deploy again.";
  *
  * @param {string}  title          Document title (`<title>` tag).
  * @param {string}  transpiledJs   Pre-compiled IIFE bundle from esbuild.
- * @param {string}  wsPath         WebSocket URL path (e.g. `/fromcubes/<sub>/_ws`).
+ * @param {string}  wsPath         WebSocket URL path (e.g. `/<prefix>/<sub>/_ws`).
  * @param {string}  customHead     Raw HTML inserted into `<head>` (trusted-author).
  * @param {string}  cssHash        Tailwind CSS bundle hash, or "" to skip the link tag.
  * @param {?Object} user           PortalUser object or null when Portal Auth is off.
  * @param {boolean} showWsStatus   Render the `#__cs` connection badge.
  * @param {string}  nodeRoot       `RED.settings.httpNodeRoot` (no trailing slash).
+ * @param {string}  [prefix]       The portal's path prefix; its stylesheet is served
+ *                                 under it (`<prefix>/css/<hash>.css`). Default `fromcubes`.
  * @returns {string}               Complete HTML5 document.
  */
-function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showWsStatus, nodeRoot) {
+function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showWsStatus, nodeRoot, prefix) {
+  const cssBase = `${nodeRoot}/${prefix || "fromcubes"}/css/`;
   return `<!DOCTYPE html>
     <html lang="en">
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width,initial-scale=1.0">
       <title>${esc(title)}</title>
-      ${cssHash ? `<link rel="stylesheet" href="${nodeRoot}/fromcubes/css/${cssHash}.css">` : ""}
+      ${cssHash ? `<link rel="stylesheet" href="${cssBase}${cssHash}.css">` : ""}
       ${escScript(customHead)}
       <style>${ERROR_OVERLAY_CSS}</style>
       ${

@@ -12,7 +12,7 @@
 
 [![Documentation walkthrough](https://aaqu.github.io/fromcubes-modules/img/docs-scroll.gif)](https://aaqu.github.io/fromcubes-modules/react/)
 
-A Node-RED node that turns any `/fromcubes/<sub-path>` URL into a React page. Write JSX in the editor, deploy, open the URL — your component talks to the flow over WebSocket. No build step, no browser compiler. All portal pages are served under the hardcoded `/fromcubes/` prefix so every node cleanly coexists under one URL tree.
+A Node-RED node that turns any `/fromcubes/<sub-path>` URL into a React page. Write JSX in the editor, deploy, open the URL — your component talks to the flow over WebSocket. No build step, no browser compiler. Portal pages are served under the `/fromcubes/` prefix by default, so every node cleanly coexists under one URL tree; other prefixes (e.g. `/panel/`) can be defined in **Settings → Fromcubes** and picked per portal (see [Path prefixes](#path-prefixes)).
 
 For internals, plugin authoring, and the deploy pipeline see [README-DEV.md](./README-DEV.md).
 
@@ -29,7 +29,7 @@ For internals, plugin authoring, and the deploy pipeline see [README-DEV.md](./R
   user packages at deploy time. The portal itself does not need `npm`
   available at runtime.
 - A WebSocket-capable reverse proxy or direct connection — the portal
-  upgrades `/fromcubes/<sub-path>/_ws`. If you front Node-RED with nginx /
+  upgrades `/<prefix>/<sub-path>/_ws` (`/fromcubes/<sub-path>/_ws` by default). If you front Node-RED with nginx /
   Traefik / Caddy, enable `Upgrade: websocket` headers on that path.
 
 ## Install
@@ -85,7 +85,7 @@ Your flows keep working unchanged.
 ## Your first portal
 
 1. Drop a **portal-react** node onto a flow.
-2. Set **Sub-path** to e.g. `hello` (the node will serve at `/fromcubes/hello`; the `/fromcubes/` prefix is fixed).
+2. Set **Sub-path** to e.g. `hello` (the node will serve at `/fromcubes/hello`; the box in front of it picks the path prefix, `/fromcubes/` by default).
 3. Open the code editor and paste:
    ```jsx
    function App() {
@@ -166,7 +166,8 @@ If a portal already ships its own `fc-portal-utility` named `useNodeRedMessages`
 
 | Field | Purpose |
 |---|---|
-| Sub-path | Part after `/fromcubes/`, e.g. `page1` → served at `/fromcubes/page1`. Required. Nesting allowed (`team/alpha`). Reserved: `public`, `_ws`. |
+| Sub-path | Part after the path prefix, e.g. `page1` → served at `/fromcubes/page1`. Required. Nesting allowed (`team/alpha`). Reserved: `public`, `_ws`. |
+| Path prefix | The box in front of Sub-path: `/fromcubes/` (default) or a prefix from **Settings → Fromcubes** — `panel` + `page1` → `/panel/page1`. Saved with the node. |
 | Page Title | Browser tab title |
 | npm Packages | Comma-separated, e.g. `d3, three, @react-three/fiber` |
 | Portal Auth | Enable portal user header extraction (see Multi-user) |
@@ -339,7 +340,7 @@ package it comes from, and exactly one is selected. The choice is saved in
 rebuilds every portal; a new identity provider asks for confirmation, then
 reloads every open portal tab so page and connection both use it.
 
-An administrator can pin either choice in `settings.js`; the editor then shows
+An administrator can pin either provider choice in `settings.js`; the editor then shows
 it locked:
 
 ```js
@@ -347,6 +348,30 @@ portalReact: {
   identityProvider: "my-sso",   // default "headers"; "none" = everyone anonymous
   cssEngine: "my-css",          // default "tailwind"; "none" serves no stylesheet
 },
+```
+
+### Path prefixes
+
+Every portal is served at `/<prefix>/<sub-path>`. The default prefix is
+`fromcubes`; **Menu → Settings → Fromcubes → Path prefixes** keeps a list of
+others (saved in `<userDir>/fromcubes/paths.json`) that the portal dialog
+offers next to the sub-path. Each portal saves its prefix as text in its own
+config (`pathPrefix`, empty = `fromcubes`), so:
+
+- flows from before prefixes existed keep `/fromcubes/<sub-path>` unchanged;
+- an exported flow keeps its URL on another Node-RED, listed there or not;
+- removing a prefix from the list moves no page — only a deploy of the portal
+  with another prefix does, and the old URL is then removed.
+
+The stylesheet is served under the portal's own prefix
+(`/<prefix>/css/<hash>.css`), so a proxy forwarding only `/<prefix>/*` is
+enough. Portal Assets stay at `/fromcubes/public/`. Refused prefixes: anything
+starting with `fromcubes/`, the `_ws` segment, `fromcubes-react` and Node-RED's
+own editor routes (`red`, `settings`, `flows`, `nodes`, `auth`, `vendor`, …).
+To pin the list, set it in `settings.js` (the editor shows it locked):
+
+```js
+portalReact: { pathPrefixes: ["panel", "apps/hall-1"] }
 ```
 
 - `resolveUser` returns a user or `null`. Only the known fields
