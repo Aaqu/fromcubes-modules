@@ -128,7 +128,7 @@ module.exports = function (RED) {
       unsubscribe();
       forgetNode(node.id);
       node.status({});
-      // Releasing drops the pool's reference count; the last node out closes it.
+      // Releasing only drops the pool's reference count — the connection node owns the pool and closes it.
       pool
         .release()
         .catch((err) => node.error(`Error releasing connection: ${err.message}`))

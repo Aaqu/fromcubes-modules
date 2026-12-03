@@ -1960,7 +1960,15 @@ BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER</
       <ul>
         <li>Ten query nodes sharing one connection open <strong>one</strong> pool, not ten.</li>
         <li>A connection nothing uses never connects at all.</li>
-        <li>On redeploy, queries in flight are awaited, then the pool closes — inside Node-RED's own timeout.</li>
+        <li>
+          The pool belongs to the connection node and lives exactly as long as it does. Deploying only modified nodes,
+          replacing or deleting every query node on a connection, or importing other flows leaves it open and connected.
+        </li>
+        <li>
+          When the connection node itself is redeployed, queries in flight are awaited, then the pool closes — inside
+          Node-RED's own timeout — and the new pool connects only after the old one has closed, so one connection node
+          never holds two pools. Queries sent meanwhile wait (within their timeout) rather than fail.
+        </li>
         <li>
           If the server goes away, reconnection backs off instead of hammering it, and every node on that connection
           turns red with the reason — without waiting for a message to find out.

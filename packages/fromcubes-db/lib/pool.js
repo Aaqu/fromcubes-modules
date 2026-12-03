@@ -26,6 +26,8 @@ const DEFAULTS = {
   undefinedAsNull: false,
   /** Longest wait for in-flight queries during close; Node-RED allows 15 s. */
   drainMs: 10_000,
+  /** Longest wait for the driver to close its pool — a hung driver must not block the next pool forever. */
+  closeTimeoutMs: 5_000,
   /** Reconnect backoff bounds, applied on demand — no background timers. */
   retryMinMs: 1_000,
   retryMaxMs: 30_000,
@@ -41,10 +43,19 @@ const STATES = {
 };
 
 /**
+ * connection node id -> the promise of its previous pool closing. A pool with
+ * the same key waits for it before connecting, so one connection node never
+ * has two driver pools open at once — not even when Node-RED starts the new
+ * node before the old one finished draining.
+ */
+const closingPools = new Map();
+
+/**
  * Owns one driver pool and everything that keeps a Node-RED redeploy from
  * leaking it:
  *
- *  - reference counted, so ten query nodes on one connection share one pool
+ *  - shared by every query node on one connection, and closed only by that
+ *    connection node — never because its query nodes went away
  *  - connects lazily, on the first query
  *  - tracks in-flight queries and drains them before closing
  *  - reconnects with exponential backoff, on demand rather than on a timer,
@@ -57,6 +68,9 @@ class ManagedPool {
     // config.adapter is an injection point for tests and for embedding a custom
     // driver; production paths resolve it from the dialect.
     this.adapter = this.config.adapter || adapterFor(this.config.dialect);
+    // The connection node's id: the pool of a redeployed connection waits for
+    // its predecessor (closingPools) instead of opening a second one beside it.
+    this.key = this.config.key || null;
 
     this.state = STATES.IDLE;
     this.refs = 0;
@@ -82,14 +96,15 @@ class ManagedPool {
   }
 
   /**
-   * Called when a node closes. The pool shuts down once nobody holds it, which
-   * is what makes a redeploy release sockets instead of stacking pools.
+   * Called when a query node closes. Only the count drops: the pool belongs to
+   * the connection node and lives exactly as long as it does. A deploy of
+   * "modified nodes" that replaces every query node of a connection leaves the
+   * connection node running — closing here left it with a closed pool and
+   * every later query failing with PoolClosedError. Unused connections are
+   * still given back by the driver's idleTimeoutMs.
    */
   async release() {
     this.refs = Math.max(0, this.refs - 1);
-    if (this.refs === 0 && (this.state === STATES.READY || this.state === STATES.CONNECTING)) {
-      await this.close();
-    }
   }
 
   /** Subscribe to state changes; returns an unsubscribe function. */
@@ -273,9 +288,19 @@ class ManagedPool {
     return this._connecting;
   }
 
-  _connect() {
+  async _connect() {
+    // The previous pool of this connection node must be closed before this
+    // one opens. close() always resolves and the driver's part is bounded by
+    // closeTimeoutMs; the caller's query timeout covers the wait as well.
+    const previous = this.key ? closingPools.get(this.key) : undefined;
+    if (previous) await previous;
+    if (this.state === STATES.CLOSING || this.state === STATES.CLOSED) {
+      throw new PoolClosedError("Connection is shutting down", { dialect: this.config.dialect });
+    }
+    const config = { ...this.config };
+    delete config.key; // the node id is ours, not a driver option
     return this.adapter.createPool({
-      ...this.config,
+      ...config,
       onPoolError: (err) => this._markBroken(err),
     });
   }
@@ -355,7 +380,7 @@ class ManagedPool {
 
       if (pool) {
         try {
-          await this.adapter.closePool(pool);
+          await Promise.race([Promise.resolve(this.adapter.closePool(pool)), sleep(this.config.closeTimeoutMs)]);
         } catch {
           // Nothing useful to do: the node is going away either way.
         }
@@ -365,6 +390,14 @@ class ManagedPool {
       this._listeners.clear();
     })();
 
+    if (this.key) {
+      const key = this.key;
+      const closing = this._closing;
+      closingPools.set(key, closing);
+      closing.finally(() => {
+        if (closingPools.get(key) === closing) closingPools.delete(key);
+      });
+    }
     return this._closing;
   }
 }
@@ -411,6 +444,7 @@ function normalizeConfig(config) {
     "queryTimeoutMs",
     "queueMax",
     "drainMs",
+    "closeTimeoutMs",
   ]) {
     merged[key] = toPositiveInt(merged[key], DEFAULTS[key], key);
   }

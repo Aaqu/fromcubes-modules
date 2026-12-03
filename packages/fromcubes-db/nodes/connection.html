@@ -726,8 +726,9 @@
   <p>Connection pool shared by every query node that selects it.</p>
   <p>
     Pick the database first — the dialog then shows only the settings that database accepts. The pool opens on the first
-    query and closes when the last node using it is removed or redeployed, so a redeploy does not leave sessions behind
-    on the server.
+    query and closes when this connection node is removed or redeployed — not when its query nodes change — so a
+    redeploy does not leave sessions behind on the server. A redeployed connection's new pool connects only after the
+    old one has closed.
   </p>
   <p>
     Every database is listed on its own: <code>CockroachDB</code>, <code>YugabyteDB</code>, <code>TimescaleDB</code> and

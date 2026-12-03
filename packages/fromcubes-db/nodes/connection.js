@@ -154,6 +154,9 @@ module.exports = function (RED) {
     }
 
     node.pool = new ManagedPool({
+      // One pool per connection node at a time: a redeployed node's pool waits
+      // for its predecessor to close before it connects.
+      key: node.id,
       dialect: config.dialect,
       host: config.host,
       port: config.port === "" || config.port === undefined ? undefined : Number(config.port),
@@ -173,7 +176,7 @@ module.exports = function (RED) {
       ...(engineFor(config.dialect) === "spanner" ? { serviceAccount: credentials.serviceAccount } : {}),
     });
 
-    /** Query nodes call this so the pool lives exactly as long as it is used. */
+    /** Query nodes call this; the pool itself lives exactly as long as this connection node. */
     node.acquire = function acquire() {
       node.pool.retain();
       return node.pool;

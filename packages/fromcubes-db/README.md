@@ -549,8 +549,10 @@ merged key by key over the fields above. Adding one option does not discard the 
 A Node-RED redeploy tears every node down and builds it again. Without care that leaves open
 sockets behind until the server runs out of connections. What this package does:
 
-- **One pool per connection node**, reference counted. Ten query nodes on one connection share
-  one pool.
+- **One pool per connection node**, living exactly as long as that node. Ten query nodes on one
+  connection share one pool; a deploy of modified nodes that replaces or deletes every query node
+  leaves it open. When the connection node is redeployed, the new pool connects only after the old
+  one closed — never two at once — and queries sent meanwhile wait instead of failing.
 - **Lazy connect** — an unused connection node costs nothing.
 - **Drain on close**: in-flight queries are awaited (up to 10 s, under Node-RED's 15 s limit),
   then the pool closes and `done()` is called.

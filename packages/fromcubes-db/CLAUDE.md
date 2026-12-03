@@ -50,7 +50,7 @@ lib/sql/types.js     column types per database, with their limits
 lib/params.js        optional per-parameter type checking; bindParam wraps a
                      checked value in a Bound (lib/bound.js) for the adapter
 lib/adapters/time.js UTC wall clock in, UTC wall clock out — shared by adapters
-lib/pool.js          ManagedPool: refcount, drain, backoff, timeouts,
+lib/pool.js          ManagedPool: lifetime, drain, backoff, timeouts,
                      admission control (poolMax slots + queueMax waiters)
 lib/settings.js      per-dialect dialog fields -> driver config
 lib/adapters/        one per driver
@@ -63,6 +63,18 @@ tests/               unit/ (offline), nodes/ (Node-RED), integration/ (Docker)
 ```
 
 ## Invariants that are easy to break
+
+**The pool belongs to the connection node, never to its query nodes.**
+`release()` only drops `refs`; only the connection node's `close` handler
+closes the pool. Closing on the last release broke a "modified nodes" deploy
+that replaced every query node of a connection: the connection node was not
+rebuilt, so the new query nodes got a CLOSED pool and every message failed with
+`PoolClosedError` until a full deploy. Idle connections are returned by the
+driver's `idleTimeoutMs`. A redeployed connection's pool (`key` = node id)
+awaits its predecessor's close (`closingPools` in `lib/pool.js`) before
+`createPool`, so one connection node never has two driver pools; the driver's
+`closePool` is bounded by `closeTimeoutMs` so a hung driver cannot block the
+next pool forever. `key` is never passed to an adapter.
 
 **Admission control lives here, not in the drivers.** Only mysql2 and oracledb
 take a queue limit; pg has none at all, and mssql and node:sqlite have none
@@ -419,8 +431,8 @@ API lives under `/fromcubes-db/sql/…`, not under `editor/`.
   `query.html` attaches it to the dialog's editor too — Monaco only (Node-RED's
   default); on Ace nothing is attached. The setting is re-read on every paste.
   The overlay's textarea fallback (Monaco failed) does not convert.
-- No "Run" button yet — undecided (it would execute outside the flow, and a
-  write needs a rollback story first). Ask before adding one.
+- No "Run" button, by the user's decision (2026-12): the SQL Editor never
+  executes a statement against a database. Do not add one or propose it.
 
 ## Deliberate non-features
 
