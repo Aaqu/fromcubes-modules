@@ -446,3 +446,37 @@ test("expansion helpers survive junk input", () => {
   expect(startsCollapsed(null)).toBe(false);
   expect(startsCollapsed({ type: "dir", children: [] })).toBe(false);
 });
+
+describe("path prefixes", () => {
+  const portal = (id, subPath, pathPrefix) => ({
+    id,
+    type: "portal-react",
+    z: "f",
+    subPath,
+    pathPrefix,
+    componentCode: "x",
+  });
+
+  test("the default prefix — absent, empty or spelled out — leaves the name alone", () => {
+    const names = collectPortalFiles([
+      portal("a", "one"),
+      portal("b", "two", ""),
+      portal("c", "three", "fromcubes"),
+      portal("d", "four", "/FromCubes/"),
+    ]).map((f) => f.name);
+    expect(names.sort()).toEqual(["four.jsx", "one.jsx", "three.jsx", "two.jsx"]);
+  });
+
+  test("another prefix leads the name, so equal sub-paths stay two files", () => {
+    const files = collectPortalFiles([portal("a", "sensors"), portal("b", "sensors", "/panel/")], {
+      groupBy: "flow",
+    });
+    expect(files.map((f) => f.path).sort()).toEqual(["panel/sensors.jsx", "sensors.jsx"]);
+    const tree = buildTree(files);
+    expect(tree.children.map((c) => c.name).sort()).toEqual(["panel/sensors.jsx", "sensors.jsx"]);
+  });
+
+  test("a nameless portal falls back without inventing a prefix", () => {
+    expect(displayName({ name: "Draft", pathPrefix: "panel", id: "x" }, "subPath")).toBe("Draft");
+  });
+});

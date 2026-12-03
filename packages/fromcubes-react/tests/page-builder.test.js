@@ -18,6 +18,13 @@ describe("buildPage stylesheet URL", () => {
     expect(html).toContain('<link rel="stylesheet" href="/runtime/fromcubes/css/deadbeef.css">');
   });
 
+  it("links the stylesheet under the portal's own path prefix", () => {
+    const html = buildPage("T", "", "/panel/test/_ws", "", "abc123", null, false, "/runtime", "panel");
+
+    expect(html).toContain('<link rel="stylesheet" href="/runtime/panel/css/abc123.css">');
+    expect(html).not.toContain("/fromcubes/css/");
+  });
+
   it("does not emit a stylesheet link when no CSS hash exists", () => {
     const html = render("", "/runtime");
 

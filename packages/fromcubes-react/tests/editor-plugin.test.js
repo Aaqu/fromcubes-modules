@@ -222,8 +222,10 @@ test("the tree follows the active tab", () => {
 test("portal files offer an open-in-browser button, other files do not", () => {
   const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("fc-ws-open-portal");
-  // The URL is built from httpNodeRoot + the hardcoded /fromcubes/ prefix.
+  // The URL is built from httpNodeRoot + the portal's path prefix (default
+  // /fromcubes/, also the fallback if path-prefix.js did not load).
   expect(js).toContain("RED.settings.httpNodeRoot");
+  expect(js).toContain("pp.portalPath(node.pathPrefix, subPath)");
   expect(js).toContain('"/fromcubes/" + subPath');
   // Only portal nodes have an address.
   expect(js).toContain('entry.file.type !== "portal-react"');
@@ -364,8 +366,10 @@ test("the Lucide notice ships with the package", () => {
 
 test("portal-react.html loads both editor scripts and the stylesheet", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "nodes", "portal-react.html"), "utf8");
-  expect(html).toContain(
-    '["file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js"]',
+  // Formatting-agnostic: the list in order, whatever the line breaks.
+  const flat = html.replace(/\s+/g, " ");
+  expect(flat).toContain(
+    '"path-prefix.js", "file-tree.js", "class-completion.js", "workspace.js", "format.js", "provider-settings.js", ]',
   );
   expect(html).toContain('base + "editor/workspace.css"');
   // In order: workspace.js needs file-tree.js, and dynamic scripts run as they
@@ -437,4 +441,18 @@ test("className completion loads from the engine-aware endpoint everywhere", () 
   expect(html.match(/window\.__fcRefreshCssClasses\(\);/g)).toHaveLength(3);
   expect(ws).toContain("window.__fcRefreshCssClasses()");
   expect(pane).toContain("window.__fcRefreshCssClasses()");
+});
+
+test("the path-prefix validator loads first and the portal dialog offers a prefix picker", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "nodes", "portal-react.html"), "utf8");
+  // Before file-tree.js and workspace.js, which read window.__fcPathPrefix.
+  const flat = html.replace(/\s+/g, " ");
+  expect(flat).toContain('[ "path-prefix.js", "file-tree.js",');
+  expect(flat).toContain('<select id="node-input-pathPrefix"');
+  expect(html).toContain('if (file === "path-prefix.js") s.onload = revalidatePortals;');
+  expect(html).toContain('$.getJSON("fromcubes-react/paths"');
+  // Old flows have no pathPrefix: the editor default must be empty (= fromcubes).
+  expect(html).toMatch(/pathPrefix: \{\n\s+value: "",/);
+  const settings = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "provider-settings.js"), "utf8");
+  expect(settings).toContain('var PATHS_URL = "fromcubes-react/paths"');
 });

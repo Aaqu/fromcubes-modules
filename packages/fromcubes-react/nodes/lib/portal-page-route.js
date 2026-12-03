@@ -22,13 +22,14 @@ function withNoStore(res) {
  * @param {string} opts.wsPath
  * @param {string} opts.pageTitle
  * @param {string} opts.nodeRoot
+ * @param {string} [opts.prefix]  The portal's path prefix (stylesheet URL).
  * @param {Function} opts.buildPage
  * @param {Function} opts.buildErrorPage
  * @param {function(Object): Promise<Object|null>} opts.resolveUser  Identity provider (lib/providers).
  * @returns {Function}
  */
 function createPortalPageHandler(opts) {
-  const { endpoint, pageState, wsPath, pageTitle, nodeRoot, buildPage, buildErrorPage, resolveUser } = opts;
+  const { endpoint, pageState, wsPath, pageTitle, nodeRoot, prefix, buildPage, buildErrorPage, resolveUser } = opts;
 
   return async function portalPageHandler(req, res) {
     let cssTimer = null;
@@ -56,6 +57,7 @@ function createPortalPageHandler(opts) {
                 user,
                 state.showWsStatus,
                 nodeRoot,
+                prefix,
               ),
             );
           return;
@@ -90,6 +92,7 @@ function createPortalPageHandler(opts) {
             user,
             state.showWsStatus,
             nodeRoot,
+            prefix,
           ),
         );
     } catch (e) {
