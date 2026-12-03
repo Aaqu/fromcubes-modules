@@ -23,6 +23,8 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | ClickHouse | `system.data_type_families`, aliases included (`alias_to`); stored type from `system.columns` |
 | SQLite | none — any name is accepted and mapped to an affinity |
 | CrateDB | `pg_type` in `pg_catalog` — only the types CrateDB maps to PostgreSQL's; `byte`, `ip`, `geo_shape`, `float_vector` are missing from it (measured); stored type from `information_schema.columns` |
+| DuckDB | `duckdb_types()` (built-in, aliases included); stored type from `information_schema.columns` |
+| Spanner | none — `INFORMATION_SCHEMA.COLUMNS.SPANNER_TYPE` gives a column's type, but nothing lists them; the reference is the list |
 
 Every listed name must be catalogued or left out with a written reason
 (system types such as `oid` and `regclass`, PL/SQL-only types, MariaDB's
@@ -61,6 +63,8 @@ LTS line.
 | Firebird | `firebirdsql/firebird:5.0.3` | 5.0 (4.0 still maintained) |
 | ClickHouse | `clickhouse/clickhouse-server:26.11` | 26.11 (26.8, 26.3 and 25.8 are LTS) |
 | SQLite | `node:sqlite` in Node 24 | — |
+| DuckDB | `@duckdb/node-api` 2.0.1-r.1, in process | 2.0 |
+| Spanner | `gcr.io/cloud-spanner-emulator/emulator:1.5.59` | the emulator, GoogleSQL dialect |
 
 Older lines still supported and widely run are a job each in
 `.github/workflows/db-integration.yml`: PostgreSQL 15, CockroachDB 25.4, MySQL
@@ -93,6 +97,8 @@ older server refuses the type itself.
 | Oracle | <https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/Data-Types.html> | **yes — Table 2-1, codes and limits in one place** | **yes** |
 | SQLite | <https://www.sqlite.org/datatype3.html> | yes — 5 storage classes, 5 affinities | n/a — the engine ignores limits |
 | ClickHouse | <https://clickhouse.com/docs/sql-reference/data-types> | no — an index; `system.data_type_families` is the list | no — one page per type |
+| DuckDB | <https://duckdb.org/docs/stable/sql/data_types/overview> | yes — general-purpose and nested types, with aliases | partly — numeric, timestamp and interval pages |
+| Spanner | <https://cloud.google.com/spanner/docs/reference/standard-sql/data-types> | yes — one page, GoogleSQL | yes |
 
 Three things follow from that table, and they shape the catalogue:
 
@@ -430,6 +436,78 @@ parameter (bytes that are not UTF-8 are refused — send hex and write
 `VALUES` is stored as its own placeholder text), `AggregateFunction`,
 `SimpleAggregateFunction` (declare the type inside), `Nested` (flattened into
 arrays), `Nothing` and the deprecated `Object`.
+
+## DuckDB
+
+Sources: [Data Types overview](https://duckdb.org/docs/stable/sql/data_types/overview),
+[Numeric Types](https://duckdb.org/docs/stable/sql/data_types/numeric),
+[Timestamp Types](https://duckdb.org/docs/stable/sql/data_types/timestamp),
+[Interval Type](https://duckdb.org/docs/stable/sql/data_types/interval),
+and `duckdb_types()` for the aliases. Version 2.0 (`@duckdb/node-api` 2.0.1-r.1).
+
+| Type | Limit |
+| --- | --- |
+| `tinyint`, `smallint`, `integer`, `bigint`, `hugeint` (`int1` … `int128`, `int`, `long`, `short`, `signed`, `oid`) | 8 / 16 / 32 / 64 / 128-bit signed |
+| `utinyint` … `uhugeint` (`uint8` … `uint128`) | 0 … 2⁸−1 / … / 2¹²⁸−1 |
+| `bignum` (`varint`) | variable length, about ±4.27e20201778 — nothing a flow can reach |
+| `decimal(p,s)` (`numeric`, `dec`) | p 1 … 38, s 0 … p; bare `DECIMAL` is (18,3), `DECIMAL(p)` is scale 0 |
+| `float` (`float4`, `real`), `double` (`float8`) | IEEE single / double; `NaN`, `Infinity` accepted (not in `decimal`) |
+| `boolean` (`bool`, `logical`) | — |
+| `varchar` (`char`, `bpchar`, `text`, `string`, `nvarchar`) | no limit; `VARCHAR(n)` is accepted and **not enforced** (measured) — a declared length is our check only |
+| `blob` (`bytea`, `binary`, `varbinary`) | no length; `BLOB(n)` refused |
+| `bit` (`bitstring`) | a string of 0 and 1 |
+| `uuid` (`guid`), `json` | — |
+| `date`, `timestamp` (`datetime`), `timestamp_s`, `timestamp_ms`, `timestamp with time zone` (`timestamptz`) | 5877642 BC … 294247 AD, past a JS Date both ways; `timestamp` keeps microseconds (text past three digits) |
+| `timestamp_ns`, `timestamptz_ns` | 1677-09-21 00:12:43.145224194 … 2262-04-11 23:47:16.854775806 UTC (int64 nanoseconds, the ends reserved for ±infinity — measured; the catalogue's ends are rounded inwards to milliseconds) |
+| `time`, `time_ns`, `time with time zone` (`timetz`) | a time of day as text; 24:00:00 accepted; `TIME(p)` refused |
+| `interval` | DuckDB's text: `1 day 2 hours`, `01:02:03`, `2 days ago`; ISO 8601 `P1DT2H` refused (measured) |
+| `struct` (`row`), `map`, `union`, `tuple`, `enum` | a declaration names what is inside: `STRUCT(a INTEGER)`, `MAP(VARCHAR, INTEGER)`, `ENUM('a', 'b')` |
+| `variant`, `geometry` | any value / WKT text |
+
+A list is declared `INTEGER[]` and an array `INTEGER[3]` — the element type,
+not a type name, so they are not in the catalogue (an `auto` parameter binds a
+JS array). Left out, each measured: `null` and `type` (refused as columns),
+`parquet_variant` (the Parquet reader's internal form of `variant`).
+
+Every value is bound through DuckDB's prepared-statement API (`$n`), typed by
+what the statement expects at that position: an exact number into `decimal`,
+`hugeint` or `bignum` goes as its own digits and DuckDB's cast — strict,
+refusing a value that does not fit — makes it the column's type. `TIMESTAMP`
+drops an offset in text without applying it, so date text is rewritten as its
+UTC wall clock first; the instance's `TimeZone` is UTC.
+
+## Spanner
+
+Sources: [GoogleSQL data types](https://cloud.google.com/spanner/docs/reference/standard-sql/data-types),
+[DDL reference](https://cloud.google.com/spanner/docs/reference/standard-sql/data-definition-language).
+Measured on the emulator, `gcr.io/cloud-spanner-emulator/emulator:1.5.59`.
+
+| Type | Limit |
+| --- | --- |
+| `BOOL` | — |
+| `INT64` | −2⁶³ … 2⁶³−1 |
+| `FLOAT32`, `FLOAT64` | IEEE single / double; `NaN`, `±Infinity` accepted |
+| `NUMERIC` | fixed precision 38, scale 9: ±(10²⁹ − 10⁻⁹); `NUMERIC(p,s)` is a syntax error, a tenth fractional digit is refused ("Could not parse") |
+| `STRING(n)` | n 1 … 2621440 **characters**, or `STRING(MAX)`; bare `STRING` refused as a column (measured) |
+| `BYTES(n)` | n 1 … 10485760 bytes, or `BYTES(MAX)` |
+| `DATE` | 0001-01-01 … 9999-12-31 |
+| `TIMESTAMP` | 0001-01-01 00:00:00 … 9999-12-31 23:59:59.999999999 UTC, nanoseconds — text keeps them past milliseconds |
+| `JSON`, `UUID` | — |
+
+No aliases: `INTEGER`, `INT`, `BIGINT`, `DOUBLE`, `REAL`, `DECIMAL`, `BIGNUMERIC`,
+`DATETIME`, `TIME`, `GEOGRAPHY` are all refused as column types (measured).
+Left out of the catalogue: `ARRAY<T>` (the element type sits in angle
+brackets, which a declaration here cannot hold — an `auto` parameter binds a
+JS array as an ARRAY of what its elements are), `STRUCT` and `INTERVAL` (query
+values, not column types — the emulator refuses both as a column),
+`TOKENLIST` (only a hidden generated search column), `PROTO`/`ENUM` (need a
+proto bundle in the schema), `PG_*` (PostgreSQL-dialect databases only).
+
+Every value goes as a query parameter with its type in `param_types`: the
+declared type, or the JS value's own. Spanner coerces a STRING parameter to
+DATE and TIMESTAMP only, and a NULL must carry a type (the emulator refuses an
+untyped one), so an undeclared NULL is sent as a STRING — declare the column's
+type for a NULL into any other column.
 
 ## SQL Server
 

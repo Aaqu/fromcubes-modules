@@ -1,7 +1,7 @@
 "use strict";
 
 const { ManagedPool } = require("../lib/pool");
-const { isProduct, lexisFor, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
+const { isProduct, engineFor, lexisFor, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { resultSetSupport } = require("../lib/result-sets");
 const { outputSupport } = require("../lib/output-params");
 const { capabilitiesOf } = require("../lib/capabilities");
@@ -61,17 +61,22 @@ module.exports = function (RED) {
     );
   });
 
-  // The SQLite databases already in <userDir>/fromcubes-db, for the dialog's
-  // picker. Names and sizes only — never a file's contents, never a path
-  // outside that folder.
-  RED.httpAdmin.get("/fromcubes-db/sqlite/databases", RED.auth.needsPermission("nodes.read"), function (req, res) {
-    try {
-      res.json(listDatabases(RED.settings.userDir));
-    } catch (err) {
-      RED.log.warn(`fromcubes-db: cannot list SQLite databases: ${err.message}`);
-      res.status(500).json({ error: "Cannot list SQLite databases" });
-    }
-  });
+  // The SQLite and DuckDB databases already in <userDir>/fromcubes-db, for
+  // the dialog's picker. Names and sizes only — never a file's contents, never
+  // a path outside that folder.
+  for (const [kind, label] of [
+    ["sqlite", "SQLite"],
+    ["duckdb", "DuckDB"],
+  ]) {
+    RED.httpAdmin.get(`/fromcubes-db/${kind}/databases`, RED.auth.needsPermission("nodes.read"), function (req, res) {
+      try {
+        res.json(listDatabases(RED.settings.userDir, kind));
+      } catch (err) {
+        RED.log.warn(`fromcubes-db: cannot list ${label} databases: ${err.message}`);
+        res.status(500).json({ error: `Cannot list ${label} databases` });
+      }
+    });
+  }
 
   /**
    * Holds one connection pool shared by every query node that points at it.
@@ -163,6 +168,9 @@ module.exports = function (RED) {
       queueMax: config.queueMax,
       undefinedAsNull: config.undefinedAsNull === true,
       ...driverConfig,
+      // The service-account key (JSON) lives in the encrypted credentials
+      // only; it is handed to Spanner's client and never logged.
+      ...(engineFor(config.dialect) === "spanner" ? { serviceAccount: credentials.serviceAccount } : {}),
     });
 
     /** Query nodes call this so the pool lives exactly as long as it is used. */
@@ -186,6 +194,7 @@ module.exports = function (RED) {
     credentials: {
       user: { type: "text" },
       password: { type: "password" },
+      serviceAccount: { type: "password" },
     },
   });
 };

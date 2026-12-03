@@ -67,6 +67,8 @@ jobs:
           - suite: firebird
           - suite: clickhouse
           - suite: sqlite
+          - suite: duckdb
+          - suite: spanner
           - suite: load
           - suite: flow
           - { suite: postgres, line: "15", image: "FCDB_IMAGE_POSTGRES=postgres:15-alpine" }

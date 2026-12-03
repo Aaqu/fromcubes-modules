@@ -1058,6 +1058,118 @@ for (const unit of [
   TYPES.clickhouse[`Interval${unit}`] = int(-9223372036854775808n, 9223372036854775807n);
 }
 
+// DuckDB 2.0 reference, "Data Types" overview and the numeric, timestamp and
+// nested pages (see docs/column-types.md); aliases from duckdb_types(). DuckDB
+// is PostgreSQL-like in spelling, so most shapes are PostgreSQL's. Dates and
+// TIMESTAMP run far past what a JS Date holds (5877642 BC … 294247 AD), so
+// only the nanosecond types carry a range.
+// TIMESTAMP_NS is an int64 count of nanoseconds, its ends reserved for ±infinity
+// (measured: …145224194 is the first value that parses, …854775806 the last).
+const DUCK_NS_START = "1677-09-21T00:12:43.146Z";
+const DUCK_NS_END = "2262-04-11T23:47:16.854Z";
+// DuckDB's interval text: `1 day 2 hours`, `01:02:03`, `2 days ago` — no ISO 8601 (measured).
+const DUCK_INTERVAL =
+  /^(?:(?:\s*[-+]?\d+(?:\.\d+)?\s*(?:microseconds?|us|milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|months?|mons?|years?|yrs?|y|decades?|centur(?:y|ies)|millenni(?:um|a)))+(?:\s+[-+]?\d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)?(?:\s+ago)?|[-+]?\d{1,9}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)$/i;
+const DUCK_TIME_NS = /^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?|24:00(?::00(?:\.0+)?)?)$/;
+// DuckDB accepts VARCHAR(10) and stores VARCHAR — the length is not enforced
+// (measured). A declared length is still the flow's own check, in characters.
+const duckText = (aliases) => ({ ...text(undefined, "chars", aliases), args: "length" });
+TYPES.duckdb = {
+  tinyint: int(-128n, 127n, ["int1"]),
+  smallint: int(...INT16, ["int2", "short", "int16"]),
+  integer: int(...INT32, ["int4", "int", "signed", "int32", "integral"]),
+  bigint: int(...INT64, ["int8", "long", "int64", "oid"]),
+  hugeint: int(-(2n ** 127n), 2n ** 127n - 1n, ["int128"]),
+  utinyint: int(0n, 255n, ["uint8"]),
+  usmallint: int(0n, 65535n, ["uint16"]),
+  uinteger: int(0n, 4294967295n, ["uint32"]),
+  ubigint: int(0n, 18446744073709551615n, ["uint64"]),
+  uhugeint: int(0n, 2n ** 128n - 1n, ["uint128"]),
+  // Variable length: about ±4.27e20201778. No range a flow can reach.
+  bignum: { category: "integer", args: "none", aliases: ["varint"] },
+  // Width 1..38, scale 0..width; bare DECIMAL is DECIMAL(18,3).
+  decimal: dec(38, 38, 0, ["numeric", "dec"], { defaultPrecision: 18, defaultScale: 3 }),
+  float: { ...plain("number", ["float4", "real"]), maxAbs: FLOAT32_MAX, special: NUMERIC_SPECIALS },
+  double: { ...plain("number", ["float8"]), maxAbs: 1.7976931348623157e308, special: NUMERIC_SPECIALS },
+  boolean: plain("boolean", ["bool", "logical"]),
+  varchar: duckText(["char", "bpchar", "text", "string", "nvarchar"]),
+  blob: bin(undefined, ["bytea", "binary", "varbinary"]),
+  bit: { category: "other", args: "none", aliases: ["bitstring"], pattern: /^[01]+$/, patternName: "a bit string" },
+  uuid: {
+    category: "string",
+    args: "none",
+    aliases: ["guid"],
+    normalise: "uuid",
+    pattern: UUID_HEX,
+    patternName: "a uuid",
+  },
+  json: plain("json"),
+  date: plain("date"),
+  time: literal(TIME_OF_DAY, "a time of day"),
+  time_ns: literal(DUCK_TIME_NS, "a time of day"),
+  "time with time zone": literal(TIME_OF_DAY_TZ, "a time of day", { aliases: ["timetz"] }),
+  interval: literal(DUCK_INTERVAL, "an interval such as 1 day 2 hours"),
+  // Microseconds: text keeps the three digits past a Date's milliseconds.
+  timestamp: { ...plain("date", ["datetime", "timestamp_us"]), keepsText: true },
+  timestamp_s: plain("date"),
+  timestamp_ms: plain("date"),
+  timestamp_ns: { ...plain("date"), keepsText: true, minDate: DUCK_NS_START, maxDate: DUCK_NS_END },
+  "timestamp with time zone": { ...plain("date", ["timestamptz"]), keepsText: true, keepsOffset: true },
+  timestamptz_ns: {
+    ...plain("date"),
+    keepsText: true,
+    keepsOffset: true,
+    minDate: DUCK_NS_START,
+    maxDate: DUCK_NS_END,
+  },
+  // Nested types: what the brackets hold is DuckDB's to read. A list or an
+  // array is declared the way DuckDB spells it, INTEGER[] — not a name this
+  // catalogue can hold; an `auto` parameter binds an array as one.
+  struct: chType("other", { aliases: ["row"], wholeValue: true }),
+  map: chType("other", { wholeValue: true }),
+  union: chType("other"),
+  // TUPLE(INTEGER, VARCHAR): an array is the value, like ClickHouse's Tuple.
+  tuple: chType("other", { wholeValue: true }),
+  enum: chType("string"),
+  variant: plain("other"),
+  geometry: plain("other"),
+};
+
+// Spanner, GoogleSQL dialect: "Data types" in the reference (see
+// docs/column-types.md). No aliases — INTEGER, DECIMAL, DATETIME are refused as
+// column types (measured on the emulator). ARRAY<T> names its element type in
+// angle brackets, which a declaration here cannot hold; an `auto` parameter
+// binds a JS array as an ARRAY of what its elements are.
+TYPES.spanner = {
+  bool: plain("boolean"),
+  int64: int(...INT64),
+  float32: { ...plain("number"), maxAbs: FLOAT32_MAX, special: NUMERIC_SPECIALS },
+  float64: { ...plain("number"), maxAbs: 1.7976931348623157e308, special: NUMERIC_SPECIALS },
+  // Fixed at precision 38, scale 9: NUMERIC(p,s) is a syntax error. More than
+  // nine fractional digits are refused by the server ("Could not parse").
+  numeric: { category: "number", args: "none", exact: true, defaultPrecision: 38, defaultScale: 9 },
+  // STRING(n) counts Unicode characters, n 1 … 2621440, or STRING(MAX); bare
+  // STRING is refused as a column, so a bare declaration checks the maximum.
+  string: text(2621440, "chars", undefined, { allowsMax: true }),
+  bytes: bin(10485760, undefined, { allowsMax: true }),
+  json: plain("json"),
+  date: { ...plain("date"), minDate: "0001-01-01T00:00:00.000Z", maxDate: "9999-12-31T00:00:00.000Z" },
+  // Nanoseconds: text keeps the six digits past a Date's milliseconds.
+  timestamp: {
+    ...plain("date"),
+    keepsText: true,
+    minDate: "0001-01-01T00:00:00.000Z",
+    maxDate: "9999-12-31T23:59:59.999Z",
+  },
+  uuid: {
+    category: "string",
+    args: "none",
+    normalise: "uuid",
+    pattern: UUID_HEX,
+    patternName: "a uuid",
+  },
+};
+
 /** Every type a database offers, keyed by its canonical name. */
 function typesFor(database) {
   const types = byDatabase(TYPES, database);

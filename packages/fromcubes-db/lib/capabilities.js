@@ -60,6 +60,14 @@ const CAPABILITIES = {
     resultSets: "ClickHouse has no stored procedures and returns one result set per query",
     outputs: "ClickHouse has no stored procedures, so nothing returns output parameters",
   },
+  duckdb: {
+    resultSets: "DuckDB has no stored procedures and returns one result set per statement",
+    outputs: "DuckDB has no stored procedures (a macro is an expression), so nothing returns output parameters",
+  },
+  spanner: {
+    resultSets: "Spanner has no stored procedures and returns one result set per statement",
+    outputs: "Spanner has no stored procedures, so nothing returns output parameters",
+  },
 
   // --- products that differ from their engine ---------------------------
   tidb: {

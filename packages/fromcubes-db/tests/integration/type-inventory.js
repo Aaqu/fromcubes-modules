@@ -64,6 +64,8 @@ export const INVENTORY_SQL = {
   firebird: "SELECT TRIM(RDB$TYPE_NAME) AS name FROM RDB$TYPES WHERE RDB$FIELD_NAME = 'RDB$FIELD_TYPE'",
   // Every type family, aliases included (alias_to): the server's whole list.
   clickhouse: "SELECT name FROM system.data_type_families",
+  // Every built-in type name, aliases included (listed once per attached database).
+  duckdb: "SELECT DISTINCT type_name AS name FROM duckdb_types() WHERE internal",
 };
 
 /** The type a column `c` of table `:t` was stored as, by the server's dictionary. */
@@ -97,6 +99,7 @@ export const STORED_TYPE_SQL = {
   // Aliased `stored`, not `name`: in ClickHouse an alias is visible in WHERE and would shadow the column.
   clickhouse:
     "SELECT type AS stored FROM system.columns WHERE database = currentDatabase() AND table = :t AND name = 'c'",
+  duckdb: "SELECT data_type AS name FROM information_schema.columns WHERE table_name = :t AND column_name = 'c'",
   firebird: `SELECT TRIM(t.RDB$TYPE_NAME)
       || CASE WHEN f.RDB$FIELD_TYPE IN (7, 8, 16, 26, 261) AND COALESCE(f.RDB$FIELD_SUB_TYPE, 0) <> 0
               THEN ' SUB_TYPE ' || f.RDB$FIELD_SUB_TYPE ELSE '' END
@@ -207,6 +210,14 @@ export const LEFT_OUT = {
     nothing: "refused as a column: 'cannot be used in tables' (the type of a bare NULL)",
     dynamic:
       "a {name:Type} parameter in VALUES is stored as its own text, '{p1:Nullable(String)}' — no value can be bound",
+  },
+  duckdb: {
+    // Measured on 2.0 as a column of its own.
+    list: "declared as T[] (INTEGER[]), which names the element type, not a type of its own; an auto parameter binds an array",
+    array: "declared as T[n] (INTEGER[3]) — as list",
+    null: "the type of a bare NULL; refused as a column",
+    type: "a type as a value; refused as a column ('A table cannot be created with a TYPE column')",
+    parquet_variant: "the Parquet reader's internal variant encoding — the column type is VARIANT",
   },
   firebird: {
     quad: "storage of a BLOB or ARRAY id — not declarable as a column (the manual's 'QUAD' is internal)",
