@@ -244,6 +244,34 @@ ORDER BY created_at DESC
 LIMIT 10`,
     types: { note: ["varchar"], reading: ["double"] },
   },
+  {
+    product: "spanner",
+    port: 9010,
+    // Google's emulator: no login. The adapter creates the instance and the
+    // database there on first connect.
+    noHost: true,
+    fields: {
+      spannerProject: "fromcubes",
+      spannerInstance: "quick-start",
+      spannerDatabase: "quick-start",
+      spannerEmulatorHost: "localhost:9010",
+    },
+    remark:
+      "This talks to Google's Spanner emulator, which needs no account; the instance and database are created on the first query. For Google Cloud, clear **Emulator host** and paste a service-account key (or leave it empty for Application Default Credentials). Spanner has no auto-increment, so the id is a generated UUID; `created_at` is cut to milliseconds so it reads back as a Date (a finer timestamp comes back as ISO text with every digit); and its `DELETE` needs a `WHERE`.",
+    run: (image, port) => `docker run -d --name fromcubes-spanner -p ${port}:9010 ${image}`,
+    create: `CREATE TABLE IF NOT EXISTS ${TABLE} (
+  id         STRING(36) NOT NULL DEFAULT (GENERATE_UUID()),
+  note       STRING(200) NOT NULL,
+  reading    FLOAT64,
+  created_at TIMESTAMP NOT NULL DEFAULT (TIMESTAMP_TRUNC(CURRENT_TIMESTAMP(), MILLISECOND))
+) PRIMARY KEY (id)`,
+    select: `SELECT id, note, reading, created_at
+FROM ${TABLE}
+ORDER BY created_at DESC
+LIMIT 10`,
+    clear: `DELETE FROM ${TABLE} WHERE TRUE`,
+    types: { note: ["string", "200"], reading: ["float64"] },
+  },
 ];
 
 const label = (entry) => PRODUCTS[entry.product].label;
@@ -267,7 +295,7 @@ function connectionNode(entry, id, port) {
     undefinedAsNull: false,
     options: "",
   };
-  if (!entry.file) Object.assign(node, { host: "localhost", port, database: entry.database });
+  if (!entry.file && !entry.noHost) Object.assign(node, { host: "localhost", port, database: entry.database });
   for (const field of FIELDS[engineFor(entry.product)] || []) node[field.key] = field.default;
   return Object.assign(node, entry.fields || {});
 }
@@ -350,6 +378,7 @@ function insertParams(entry) {
 }
 
 function credentialsNote(entry) {
+  if (entry.noHost) return "Nothing to enter: the emulator takes no login.";
   if (entry.file) return `Nothing to start: ${label(entry)} is a file, \`quick-start\`, in Node-RED's user directory.`;
   const pass = entry.password === "" ? "no password" : `password \`${entry.password}\``;
   return `Open the **${label(entry)} quick start** connection and enter user \`${entry.user}\`, ${pass} — an example cannot carry credentials.`;

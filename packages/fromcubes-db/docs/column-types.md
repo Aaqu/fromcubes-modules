@@ -22,6 +22,7 @@ types (`tests/integration/type-inventory.js`, never shipped):
 | ClickHouse | `system.data_type_families`, aliases included (`alias_to`); stored type from `system.columns` |
 | SQLite | none — any name is accepted and mapped to an affinity |
 | DuckDB | `duckdb_types()` (built-in, aliases included); stored type from `information_schema.columns` |
+| Spanner | none — `INFORMATION_SCHEMA.COLUMNS.SPANNER_TYPE` gives a column's type, but nothing lists them; the reference is the list |
 
 Every listed name must be catalogued or left out with a written reason
 (system types such as `oid` and `regclass`, PL/SQL-only types, MariaDB's
@@ -57,6 +58,7 @@ LTS line.
 | ClickHouse | `clickhouse/clickhouse-server:26.11` | 26.11 (26.8, 26.3 and 25.8 are LTS) |
 | SQLite | `node:sqlite` in Node 24 | — |
 | DuckDB | `@duckdb/node-api` 2.0.1-r.1, in process | 2.0 |
+| Spanner | `gcr.io/cloud-spanner-emulator/emulator:1.5.59` | the emulator, GoogleSQL dialect |
 
 Older lines still supported and widely run are a job each in
 `.github/workflows/db-integration.yml`: PostgreSQL 15, CockroachDB 25.4, MySQL
@@ -90,6 +92,7 @@ older server refuses the type itself.
 | SQLite | <https://www.sqlite.org/datatype3.html> | yes — 5 storage classes, 5 affinities | n/a — the engine ignores limits |
 | ClickHouse | <https://clickhouse.com/docs/sql-reference/data-types> | no — an index; `system.data_type_families` is the list | no — one page per type |
 | DuckDB | <https://duckdb.org/docs/stable/sql/data_types/overview> | yes — general-purpose and nested types, with aliases | partly — numeric, timestamp and interval pages |
+| Spanner | <https://cloud.google.com/spanner/docs/reference/standard-sql/data-types> | yes — one page, GoogleSQL | yes |
 
 Three things follow from that table, and they shape the catalogue:
 
@@ -382,6 +385,39 @@ what the statement expects at that position: an exact number into `decimal`,
 refusing a value that does not fit — makes it the column's type. `TIMESTAMP`
 drops an offset in text without applying it, so date text is rewritten as its
 UTC wall clock first; the instance's `TimeZone` is UTC.
+
+## Spanner
+
+Sources: [GoogleSQL data types](https://cloud.google.com/spanner/docs/reference/standard-sql/data-types),
+[DDL reference](https://cloud.google.com/spanner/docs/reference/standard-sql/data-definition-language).
+Measured on the emulator, `gcr.io/cloud-spanner-emulator/emulator:1.5.59`.
+
+| Type | Limit |
+| --- | --- |
+| `BOOL` | — |
+| `INT64` | −2⁶³ … 2⁶³−1 |
+| `FLOAT32`, `FLOAT64` | IEEE single / double; `NaN`, `±Infinity` accepted |
+| `NUMERIC` | fixed precision 38, scale 9: ±(10²⁹ − 10⁻⁹); `NUMERIC(p,s)` is a syntax error, a tenth fractional digit is refused ("Could not parse") |
+| `STRING(n)` | n 1 … 2621440 **characters**, or `STRING(MAX)`; bare `STRING` refused as a column (measured) |
+| `BYTES(n)` | n 1 … 10485760 bytes, or `BYTES(MAX)` |
+| `DATE` | 0001-01-01 … 9999-12-31 |
+| `TIMESTAMP` | 0001-01-01 00:00:00 … 9999-12-31 23:59:59.999999999 UTC, nanoseconds — text keeps them past milliseconds |
+| `JSON`, `UUID` | — |
+
+No aliases: `INTEGER`, `INT`, `BIGINT`, `DOUBLE`, `REAL`, `DECIMAL`, `BIGNUMERIC`,
+`DATETIME`, `TIME`, `GEOGRAPHY` are all refused as column types (measured).
+Left out of the catalogue: `ARRAY<T>` (the element type sits in angle
+brackets, which a declaration here cannot hold — an `auto` parameter binds a
+JS array as an ARRAY of what its elements are), `STRUCT` and `INTERVAL` (query
+values, not column types — the emulator refuses both as a column),
+`TOKENLIST` (only a hidden generated search column), `PROTO`/`ENUM` (need a
+proto bundle in the schema), `PG_*` (PostgreSQL-dialect databases only).
+
+Every value goes as a query parameter with its type in `param_types`: the
+declared type, or the JS value's own. Spanner coerces a STRING parameter to
+DATE and TIMESTAMP only, and a NULL must carry a type (the emulator refuses an
+untyped one), so an undeclared NULL is sent as a STRING — declare the column's
+type for a NULL into any other column.
 
 ## SQL Server
 

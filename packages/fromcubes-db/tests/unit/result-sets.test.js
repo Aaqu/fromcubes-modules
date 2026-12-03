@@ -24,7 +24,7 @@ const oracle = require("../../lib/adapters/oracle");
 const { preview, resultSetsOf } = require("../../lib/editor-preview");
 
 const SUPPORTED = ["mssql", "mysql", "mariadb", "oracle", "postgres", "cockroachdb", "yugabytedb"];
-const UNSUPPORTED = ["tidb", "sqlite", "firebird", "clickhouse", "duckdb"];
+const UNSUPPORTED = ["tidb", "sqlite", "firebird", "clickhouse", "duckdb", "spanner"];
 
 describe("parseSetNames", () => {
   it("an empty field means no names", () => {

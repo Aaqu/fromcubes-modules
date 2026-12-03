@@ -623,7 +623,7 @@
       <h1 class="pkg"><span class="scope">@aaqu/</span>fromcubes-db</h1>
       <p class="thesis">
         Query PostgreSQL, MySQL, MariaDB, SQL Server, Oracle, SQLite, CockroachDB, YugabyteDB, TiDB, Firebird,
-        ClickHouse and DuckDB from Node-RED.
+        ClickHouse, DuckDB and Spanner from Node-RED.
         <em>You write the SQL; values are always bound as parameters</em> — so no message can change what a statement
         does.
       </p>
@@ -744,6 +744,12 @@ npm install @aaqu/fromcubes-db</code></pre>
               <td>DuckDB</td>
               <td>— a file, in process</td>
               <td><code>@duckdb/node-api</code></td>
+            </tr>
+            <tr>
+              <td>Spanner</td>
+              <td>Spanner</td>
+              <td>gRPC (emulator 9010)</td>
+              <td><code>@google-cloud/spanner</code></td>
             </tr>
           </tbody>
         </table>
@@ -959,6 +965,11 @@ WHERE id = <span class="bind">:id</span></code></pre>
           <!-- prettier-ignore -->
           <div class="compile-sql">… WHERE id = <span class="bind">$1</span> AND name = <span class="bind">$2</span></div>
         </div>
+        <div class="compile-out">
+          <div class="compile-db">Spanner</div>
+          <!-- prettier-ignore -->
+          <div class="compile-sql">… WHERE id = <span class="bind">@p1</span> AND name = <span class="bind">@p2</span></div>
+        </div>
       </div>
 
       <p>
@@ -1164,10 +1175,10 @@ WHERE id = <span class="bind">:id</span></code></pre>
         >
         lists where each product documents its types and every limit collected from it. The integration suite creates a
         column of every type in the catalogue on a real server — PostgreSQL 19, CockroachDB 26.4, YugabyteDB 2026.1,
-        MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0, ClickHouse 26.11, DuckDB 2.0 —
-        binds a value of each through its declaration and reads it back, and sends every limit (which must land) and the
-        value just past it (which must be refused). A name in the picker is a name the database has, and a limit in the
-        check is the server's.
+        MySQL 26.10, MariaDB 13.1, TiDB 8.5, SQL Server 2025, Oracle 26ai, Firebird 5.0, ClickHouse 26.11, DuckDB 2.0,
+        the Spanner emulator — binds a value of each through its declaration and reads it back, and sends every limit
+        (which must land) and the value just past it (which must be refused). A name in the picker is a name the
+        database has, and a limit in the check is the server's.
       </p>
       <p>
         It also asks each server for its own list of types — <code>pg_type</code>, <code>sys.types</code>,
@@ -1414,7 +1425,7 @@ msg.rowCount  = 6</code></pre>
               </td>
             </tr>
             <tr>
-              <td>TiDB, SQLite, Firebird, ClickHouse, DuckDB</td>
+              <td>TiDB, SQLite, Firebird, ClickHouse, DuckDB, Spanner</td>
               <td>
                 Not supported — none returns more than one set (TiDB has no stored procedures). The option is hidden for
                 these connections, and a node set to it shows a red status.
@@ -1484,7 +1495,7 @@ msg.rowCount  = 6</code></pre>
               <td>Not needed — <code>CALL</code> and <code>EXECUTE PROCEDURE</code> return them as a row.</td>
             </tr>
             <tr>
-              <td>MySQL, MariaDB, TiDB, SQLite, ClickHouse, DuckDB</td>
+              <td>MySQL, MariaDB, TiDB, SQLite, ClickHouse, DuckDB, Spanner</td>
               <td>
                 Not supported — MySQL keeps OUT parameters in session variables a pooled connection cannot promise to
                 keep (<code>SELECT</code> them inside the procedure instead); the others have no procedures. The node
@@ -1547,6 +1558,10 @@ msg.rowCount  = 6</code></pre>
               <td>DuckDB</td>
               <td>database name or <code>:memory:</code>, read only</td>
             </tr>
+            <tr>
+              <td>Spanner</td>
+              <td>project, instance, database, service-account key (kept as a credential), emulator host</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -1566,6 +1581,14 @@ msg.rowCount  = 6</code></pre>
         on <strong>Read only</strong>; close the DuckDB CLI or another Node-RED on that file first. Its driver is a
         prebuilt binary (Linux x64/arm64, macOS, Windows). Where there is none, only DuckDB connections fail, with
         <code>DuckDB is not available on this platform (…)</code>.
+      </p>
+      <p>
+        <strong>Spanner</strong> takes a project, an instance and a database. The service-account key (the JSON from the
+        Google Cloud console) is kept in Node-RED's encrypted credentials and never logged; empty means Application
+        Default Credentials. With <strong>Emulator host</strong> set, that one connection talks to Google's Spanner
+        emulator — no login, and a missing instance or database is created there. A <code>SELECT</code> reads a
+        snapshot, DML runs in a committed read-write transaction (<code>THEN RETURN</code> rows come back), DDL is a
+        schema update without parameters. A <code>NULL</code> needs a type: declare it on the parameter.
       </p>
 
       <p>

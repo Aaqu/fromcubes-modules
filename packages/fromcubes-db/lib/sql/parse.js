@@ -84,6 +84,31 @@ function parseSql(sql, dialect) {
     }
 
     // --- string literals ------------------------------------------------
+    // GoogleSQL: '''…''' and """…""" run to the same three quotes, and
+    // "…" is a string like '…'. A backslash escapes the next character in
+    // every form (raw strings included: r'\'' does not end at the second quote).
+    if (lex.googleSqlStrings && (ch === "'" || ch === '"')) {
+      const quote = sql.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+      const start = i;
+      i += quote.length;
+      let closed = false;
+      while (i < sql.length) {
+        if (sql[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (sql.startsWith(quote, i)) {
+          i += quote.length;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) throw new SqlSyntaxError("Unterminated string literal in SQL", { dialect });
+      text += sql.slice(start, i);
+      continue;
+    }
+
     if (ch === "'") {
       const start = i;
       i++;

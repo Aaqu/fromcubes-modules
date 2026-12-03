@@ -1,7 +1,7 @@
 "use strict";
 
 const { ManagedPool } = require("../lib/pool");
-const { isProduct, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
+const { isProduct, engineFor, PRODUCTS, PRODUCT_IDS } = require("../lib/sql/dialect");
 const { resultSetSupport } = require("../lib/result-sets");
 const { outputSupport } = require("../lib/output-params");
 const { typesFor } = require("../lib/sql/types");
@@ -162,6 +162,9 @@ module.exports = function (RED) {
       queueMax: config.queueMax,
       undefinedAsNull: config.undefinedAsNull === true,
       ...driverConfig,
+      // The service-account key (JSON) lives in the encrypted credentials
+      // only; it is handed to Spanner's client and never logged.
+      ...(engineFor(config.dialect) === "spanner" ? { serviceAccount: credentials.serviceAccount } : {}),
     });
 
     /** Query nodes call this so the pool lives exactly as long as it is used. */
@@ -185,6 +188,7 @@ module.exports = function (RED) {
     credentials: {
       user: { type: "text" },
       password: { type: "password" },
+      serviceAccount: { type: "password" },
     },
   });
 };

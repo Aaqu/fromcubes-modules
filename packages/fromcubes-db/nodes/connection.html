@@ -56,11 +56,12 @@
     }
 
     /**
-     * SQLite and DuckDB are files, and Oracle in descriptor mode carries host,
-     * port and service in one string — none shows the host/port/database fields.
+     * SQLite and DuckDB are files, Spanner is named by project, instance and
+     * database, and Oracle in descriptor mode carries host, port and service in
+     * one string — none shows the host/port/database fields.
      */
     function usesHostFields(node) {
-      if (node.dialect === "sqlite" || node.dialect === "duckdb") return false;
+      if (node.dialect === "sqlite" || node.dialect === "duckdb" || node.dialect === "spanner") return false;
       return !(node.dialect === "oracle" && node.oraMode === "descriptor");
     }
 
@@ -171,6 +172,27 @@
         },
         duckdbReadOnly: { value: false },
 
+        // Spanner
+        spannerProject: {
+          value: "",
+          validate: function (v) {
+            return this.dialect !== "spanner" || (v || "").trim() !== "";
+          },
+        },
+        spannerInstance: {
+          value: "",
+          validate: function (v) {
+            return this.dialect !== "spanner" || (v || "").trim() !== "";
+          },
+        },
+        spannerDatabase: {
+          value: "",
+          validate: function (v) {
+            return this.dialect !== "spanner" || (v || "").trim() !== "";
+          },
+        },
+        spannerEmulatorHost: { value: "" },
+
         // Oracle
         oraMode: { value: "easy" },
         oraConnectString: {
@@ -206,11 +228,15 @@
       credentials: {
         user: { type: "text" },
         password: { type: "password" },
+        serviceAccount: { type: "password" },
       },
       label: function () {
         if (this.name) return this.name;
         if (this.dialect === "sqlite") return "sqlite:" + (this.sqliteFile || "?");
         if (this.dialect === "duckdb") return "duckdb:" + (this.duckdbFile || "?");
+        if (this.dialect === "spanner") {
+          return "spanner://" + (this.spannerInstance || "?") + "/" + (this.spannerDatabase || "?");
+        }
         if (this.dialect === "oracle" && this.oraMode === "descriptor") {
           return "oracle://" + (this.oraConnectString || "?");
         }
@@ -270,11 +296,13 @@
           });
 
           const file = engine === "sqlite" || engine === "duckdb";
+          // Spanner names project/instance/database and logs in with a key, in its own block.
+          const ownLogin = engine === "spanner";
           const descriptor = engine === "oracle" && $("#node-config-input-oraMode").val() === "descriptor";
-          $("#fromcubes-db-host-fields").toggle(!descriptor && !file);
+          $("#fromcubes-db-host-fields").toggle(!descriptor && !file && !ownLogin);
           $("#fromcubes-db-descriptor-fields").toggle(descriptor);
           // A local file has no login.
-          $("#fromcubes-db-credentials").toggle(!file);
+          $("#fromcubes-db-credentials").toggle(!file && !ownLogin);
           // Each of the two logins shows either its value or the name of the
           // environment variable it is read from, never both.
           const userEnv = $("#node-config-input-userSource").val() === "env";
@@ -582,6 +610,46 @@
     </div>
   </div>
 
+  <!-- Spanner -->
+  <div data-dialect="spanner" style="display: none">
+    <hr />
+    <div class="form-row">
+      <label for="node-config-input-spannerProject"><i class="fa fa-cloud"></i> Project</label>
+      <input type="text" id="node-config-input-spannerProject" placeholder="my-project" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-spannerInstance">Instance</label>
+      <input type="text" id="node-config-input-spannerInstance" placeholder="my-instance" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-spannerDatabase"><i class="fa fa-database"></i> Database</label>
+      <input type="text" id="node-config-input-spannerDatabase" placeholder="my-database" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-serviceAccount"><i class="fa fa-key"></i> Service key</label>
+      <input
+        type="password"
+        id="node-config-input-serviceAccount"
+        placeholder="paste the key's JSON — empty: Application Default Credentials"
+        autocomplete="off"
+      />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-spannerEmulatorHost">Emulator host</label>
+      <input
+        type="text"
+        id="node-config-input-spannerEmulatorHost"
+        placeholder="localhost:9010 — empty for Google Cloud"
+      />
+    </div>
+    <div class="form-row">
+      <label>&nbsp;</label>
+      <span class="form-tips" style="display: inline-block; max-width: 70%">
+        With an emulator host there is no login, and a missing instance or database is created there.
+      </span>
+    </div>
+  </div>
+
   <!-- DuckDB -->
   <div data-dialect="duckdb" style="display: none">
     <hr />
@@ -729,6 +797,33 @@
     Uses <code>node:sqlite</code>, built into Node itself, so nothing has to be compiled at install time. Queries are
     synchronous: a slow one blocks the whole Node-RED event loop, which is fine for local data and wrong for a
     multi-gigabyte table.
+  </p>
+
+  <h3>Spanner</h3>
+  <dl class="message-properties">
+    <dt>Project, Instance, Database</dt>
+    <dd>
+      The ids from the Google Cloud console. Spanner's GoogleSQL dialect; a PostgreSQL-dialect database is not
+      supported.
+    </dd>
+    <dt>Service key</dt>
+    <dd>
+      The JSON key of a service account with the Cloud Spanner Database User role, pasted whole. It is kept in
+      Node-RED's encrypted credentials, never in the flow, and never logged. Empty: Application Default Credentials
+      (<code>GOOGLE_APPLICATION_CREDENTIALS</code>, or the machine's own account on Google Cloud).
+    </dd>
+    <dt>Emulator host</dt>
+    <dd>
+      <code>host:port</code> of Google's Spanner emulator (<code>gcr.io/cloud-spanner-emulator/emulator</code>, port
+      9010). It takes no login, and the instance and database are created there on the first query. Only this connection
+      uses it — <code>SPANNER_EMULATOR_HOST</code> is not read.
+    </dd>
+  </dl>
+  <p>
+    A <code>SELECT</code> runs in a read-only snapshot; <code>INSERT</code>/<code>UPDATE</code>/<code>DELETE</code> in a
+    read-write transaction committed before the node answers (<code>THEN RETURN</code> rows come back like a
+    <code>SELECT</code>'s); <code>CREATE</code>/<code>ALTER</code>/<code>DROP</code> as a schema update, without
+    parameters. A <code>NULL</code> needs a type: declare the column's type on the parameter, or it is sent as a STRING.
   </p>
 
   <h3>DuckDB</h3>

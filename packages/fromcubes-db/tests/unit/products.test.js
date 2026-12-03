@@ -45,6 +45,7 @@ describe("products and engines", () => {
       "firebird",
       "clickhouse",
       "duckdb",
+      "spanner",
     ]);
   });
 

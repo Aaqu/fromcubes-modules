@@ -729,3 +729,42 @@ SAMPLES.duckdb = {
   variant: [{ value: "x", read: DK, back: "x" }],
   geometry: [{ value: "POINT (1 2)", read: DK, back: "POINT (1 2)" }],
 };
+
+// Spanner (GoogleSQL): CAST(c AS STRING) is its own text form.
+const SP = "CAST(c AS STRING)";
+// CAST of a TIMESTAMP prints it in America/Los_Angeles; this prints UTC, every digit kept.
+const SPT = "FORMAT_TIMESTAMP('%Y-%m-%dT%H:%M:%E*SZ', c, 'UTC')";
+SAMPLES.spanner = {
+  bool: [{ value: true, read: SP, back: "true" }],
+  int64: [{ value: "9223372036854775807", read: SP, back: "9223372036854775807" }],
+  float32: [{ value: 1.5, read: SP, back: "1.5" }],
+  float64: [
+    { value: 0.1, read: SP, back: "0.1" },
+    { value: "NaN", read: SP, back: "nan" },
+  ],
+  numeric: [
+    {
+      value: "12345678901234567890123456789.123456789",
+      read: SP,
+      back: "12345678901234567890123456789.123456789",
+    },
+    // A number goes as its own digits, never through a double's rounding.
+    { value: 0.1, read: SP, back: "0.1" },
+  ],
+  string: [{ value: "żółć 🙈 ' \\ @p1", decl: "string(max)", back: "żółć 🙈 ' \\ @p1" }],
+  bytes: [{ value: BYTES, decl: "bytes(max)", read: "TO_HEX(c)", back: "00017f80ff" }],
+  json: [
+    { value: { a: 1, b: [1, 2] }, read: "TO_JSON_STRING(c)", back: '{"a":1,"b":[1,2]}' },
+    { value: [1, "two"], read: "TO_JSON_STRING(c)", back: '[1,"two"]' },
+  ],
+  date: [
+    { value: DAY, read: SP, back: DAY },
+    { value: new Date("2026-11-28T00:00:00.000Z"), read: SP, back: DAY },
+  ],
+  timestamp: [
+    { value: STAMP, read: SPT, back: "2026-11-28T10:20:30.123Z" },
+    // Nine fractional digits are what the column keeps; a Date would drop six.
+    { value: "2026-11-28T12:20:30.123456789+02:00", read: SPT, back: "2026-11-28T10:20:30.123456789Z" },
+  ],
+  uuid: [{ value: `{${UUID.toUpperCase()}}`, read: SP, back: UUID }],
+};

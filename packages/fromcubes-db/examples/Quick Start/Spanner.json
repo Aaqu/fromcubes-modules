@@ -1,0 +1,278 @@
+[
+  {
+    "id": "fcdb-qs-spanner",
+    "type": "tab",
+    "label": "Spanner quick start",
+    "disabled": false,
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on Spanner.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-spanner -p undefined:9010 gcr.io/cloud-spanner-emulator/emulator:1.5.59\n\nNothing to enter: the emulator takes no login.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\nThis talks to Google's Spanner emulator, which needs no account; the instance and database are created on the first query. For Google Cloud, clear **Emulator host** and paste a service-account key (or leave it empty for Application Default Credentials). Spanner has no auto-increment, so the id is a generated UUID; `created_at` is cut to milliseconds so it reads back as a Date (a finer timestamp comes back as ISO text with every digit); and its `DELETE` needs a `WHERE`.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
+  },
+  {
+    "id": "fcdb-qs-spanner-note",
+    "type": "comment",
+    "z": "fcdb-qs-spanner",
+    "name": "Spanner: create → insert → select → clear (see the tab's info)",
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on Spanner.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-spanner -p undefined:9010 gcr.io/cloud-spanner-emulator/emulator:1.5.59\n\nNothing to enter: the emulator takes no login.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\nThis talks to Google's Spanner emulator, which needs no account; the instance and database are created on the first query. For Google Cloud, clear **Emulator host** and paste a service-account key (or leave it empty for Application Default Credentials). Spanner has no auto-increment, so the id is a generated UUID; `created_at` is cut to milliseconds so it reads back as a Date (a finer timestamp comes back as ISO text with every digit); and its `DELETE` needs a `WHERE`.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
+    "x": 260,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-spanner-on-deploy",
+    "type": "inject",
+    "z": "fcdb-qs-spanner",
+    "name": "on deploy",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 140,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-spanner-create"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-create",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-spanner",
+    "name": "create table",
+    "connection": "fcdb-qs-spanner-conn",
+    "sql": "CREATE TABLE IF NOT EXISTS fromcubes_demo (\n  id         STRING(36) NOT NULL DEFAULT (GENERATE_UUID()),\n  note       STRING(200) NOT NULL,\n  reading    FLOAT64,\n  created_at TIMESTAMP NOT NULL DEFAULT (TIMESTAMP_TRUNC(CURRENT_TIMESTAMP(), MILLISECOND))\n) PRIMARY KEY (id)",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 100,
+    "wires": [
+      [
+        "fcdb-qs-spanner-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-go",
+    "type": "inject",
+    "z": "fcdb-qs-spanner",
+    "name": "insert a row",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "{\"note\":\"hello\",\"reading\":21.5}",
+    "payloadType": "json",
+    "x": 150,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-spanner-insert"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-insert",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-spanner",
+    "name": "insert",
+    "connection": "fcdb-qs-spanner-conn",
+    "sql": "INSERT INTO fromcubes_demo (note, reading)\nVALUES (:note, :reading)",
+    "params": [
+      {
+        "name": "note",
+        "type": "msg",
+        "value": "payload.note",
+        "as": "string",
+        "asArgs": "200"
+      },
+      {
+        "name": "reading",
+        "type": "msg",
+        "value": "payload.reading",
+        "as": "float64"
+      }
+    ],
+    "output": "count",
+    "target": "inserted",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 160,
+    "wires": [
+      [
+        "fcdb-qs-spanner-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-read",
+    "type": "inject",
+    "z": "fcdb-qs-spanner",
+    "name": "read",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 220,
+    "wires": [
+      [
+        "fcdb-qs-spanner-select"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-select",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-spanner",
+    "name": "latest 10",
+    "connection": "fcdb-qs-spanner-conn",
+    "sql": "SELECT id, note, reading, created_at\nFROM fromcubes_demo\nORDER BY created_at DESC\nLIMIT 10",
+    "params": [],
+    "output": "rows",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 540,
+    "y": 190,
+    "wires": [
+      [
+        "fcdb-qs-spanner-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-wipe",
+    "type": "inject",
+    "z": "fcdb-qs-spanner",
+    "name": "clear",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": "0.1",
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 130,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-spanner-clear"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-clear",
+    "type": "fromcubes-db-query",
+    "z": "fcdb-qs-spanner",
+    "name": "clear table",
+    "connection": "fcdb-qs-spanner-conn",
+    "sql": "DELETE FROM fromcubes_demo WHERE TRUE",
+    "params": [],
+    "output": "count",
+    "target": "payload",
+    "timeoutMs": "",
+    "x": 340,
+    "y": 280,
+    "wires": [
+      [
+        "fcdb-qs-spanner-debug"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-debug",
+    "type": "debug",
+    "z": "fcdb-qs-spanner",
+    "name": "Spanner",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload",
+    "statusType": "auto",
+    "x": 760,
+    "y": 190,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-spanner-catch",
+    "type": "catch",
+    "z": "fcdb-qs-spanner",
+    "name": "database errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 140,
+    "y": 340,
+    "wires": [
+      [
+        "fcdb-qs-spanner-error"
+      ]
+    ]
+  },
+  {
+    "id": "fcdb-qs-spanner-error",
+    "type": "debug",
+    "z": "fcdb-qs-spanner",
+    "name": "error",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 340,
+    "y": 340,
+    "wires": []
+  },
+  {
+    "id": "fcdb-qs-spanner-conn",
+    "type": "fromcubes-db-connection",
+    "name": "Spanner quick start",
+    "dialect": "spanner",
+    "userSource": "cred",
+    "passwordSource": "cred",
+    "poolMin": 0,
+    "poolMax": 10,
+    "idleTimeoutMs": 30000,
+    "connectTimeoutMs": 15000,
+    "queryTimeoutMs": 30000,
+    "queueMax": 100,
+    "undefinedAsNull": false,
+    "options": "",
+    "spannerProject": "fromcubes",
+    "spannerInstance": "quick-start",
+    "spannerDatabase": "quick-start",
+    "spannerEmulatorHost": "localhost:9010"
+  }
+]

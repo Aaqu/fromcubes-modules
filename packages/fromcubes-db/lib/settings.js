@@ -98,6 +98,18 @@ const FIELDS = {
     },
     { key: "duckdbReadOnly", label: "Read only", type: "checkbox", default: false },
   ],
+  spanner: [
+    { key: "spannerProject", label: "Project", type: "text", default: "", placeholder: "my-project" },
+    { key: "spannerInstance", label: "Instance", type: "text", default: "", placeholder: "my-instance" },
+    { key: "spannerDatabase", label: "Database", type: "text", default: "", placeholder: "my-database" },
+    {
+      key: "spannerEmulatorHost",
+      label: "Emulator host",
+      type: "text",
+      default: "",
+      placeholder: "localhost:9010 — empty for Google Cloud",
+    },
+  ],
   oracle: [
     {
       key: "oraMode",
@@ -275,7 +287,27 @@ function duckdb(config, context = {}) {
   return { file, directory, readOnly: truthy(config.duckdbReadOnly), options: {} };
 }
 
-const BUILDERS = { postgres, mysql, mssql, oracle, sqlite, firebird, clickhouse, duckdb };
+/**
+ * Project, instance and database name a Spanner database; the emulator's
+ * address replaces Google Cloud's (and its credentials) when it is set. The
+ * service-account key is a credential, added by the connection node.
+ */
+function spanner(config) {
+  const need = (key, label) => {
+    const value = text(config[key]);
+    if (!value) throw new ParameterError(`Spanner needs a ${label}`, { dialect: "spanner" });
+    return value;
+  };
+  return {
+    projectId: need("spannerProject", "project id"),
+    instance: need("spannerInstance", "instance id"),
+    database: text(config.spannerDatabase) || need("database", "database id"),
+    emulatorHost: text(config.spannerEmulatorHost) || undefined,
+    options: {},
+  };
+}
+
+const BUILDERS = { postgres, mysql, mssql, oracle, sqlite, firebird, clickhouse, duckdb, spanner };
 
 /**
  * Turns the dialect-specific dialog fields into driver configuration.

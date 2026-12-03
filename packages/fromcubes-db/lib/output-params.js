@@ -47,6 +47,7 @@ const SUPPORT = {
     supported: false,
     reason: "DuckDB has no stored procedures (a macro is an expression), so nothing returns output parameters",
   },
+  spanner: { supported: false, reason: "Spanner has no stored procedures, so nothing returns output parameters" },
 };
 
 /** The source a parameter row uses to say "the statement writes this one". */

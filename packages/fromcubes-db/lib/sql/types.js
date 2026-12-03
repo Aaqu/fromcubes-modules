@@ -1074,6 +1074,41 @@ TYPES.duckdb = {
   geometry: plain("other"),
 };
 
+// Spanner, GoogleSQL dialect: "Data types" in the reference (see
+// docs/column-types.md). No aliases — INTEGER, DECIMAL, DATETIME are refused as
+// column types (measured on the emulator). ARRAY<T> names its element type in
+// angle brackets, which a declaration here cannot hold; an `auto` parameter
+// binds a JS array as an ARRAY of what its elements are.
+TYPES.spanner = {
+  bool: plain("boolean"),
+  int64: int(...INT64),
+  float32: { ...plain("number"), maxAbs: FLOAT32_MAX, special: NUMERIC_SPECIALS },
+  float64: { ...plain("number"), maxAbs: 1.7976931348623157e308, special: NUMERIC_SPECIALS },
+  // Fixed at precision 38, scale 9: NUMERIC(p,s) is a syntax error. More than
+  // nine fractional digits are refused by the server ("Could not parse").
+  numeric: { category: "number", args: "none", exact: true, defaultPrecision: 38, defaultScale: 9 },
+  // STRING(n) counts Unicode characters, n 1 … 2621440, or STRING(MAX); bare
+  // STRING is refused as a column, so a bare declaration checks the maximum.
+  string: text(2621440, "chars", undefined, { allowsMax: true }),
+  bytes: bin(10485760, undefined, { allowsMax: true }),
+  json: plain("json"),
+  date: { ...plain("date"), minDate: "0001-01-01T00:00:00.000Z", maxDate: "9999-12-31T00:00:00.000Z" },
+  // Nanoseconds: text keeps the six digits past a Date's milliseconds.
+  timestamp: {
+    ...plain("date"),
+    keepsText: true,
+    minDate: "0001-01-01T00:00:00.000Z",
+    maxDate: "9999-12-31T23:59:59.999Z",
+  },
+  uuid: {
+    category: "string",
+    args: "none",
+    normalise: "uuid",
+    pattern: UUID_HEX,
+    patternName: "a uuid",
+  },
+};
+
 /** Every type a database offers, keyed by its canonical name. */
 function typesFor(database) {
   const types = byDatabase(TYPES, database);

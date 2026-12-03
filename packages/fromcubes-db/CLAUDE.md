@@ -1,7 +1,7 @@
 # @aaqu/fromcubes-db
 
 Node-RED nodes for PostgreSQL, MySQL/MariaDB, SQL Server, Oracle, SQLite and
-CockroachDB, Firebird, ClickHouse and DuckDB, plus YugabyteDB (postgres engine) and TiDB (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
+CockroachDB, Firebird, ClickHouse, DuckDB and Spanner, plus YugabyteDB (postgres engine) and TiDB (mysql engine). Published to npm under the scoped name `@aaqu/fromcubes-db`
 (`publishConfig.access` is `public`, so `npm publish` needs no extra flag).
 
 Lives in the `fromcubes-modules` monorepo (`packages/fromcubes-db`; history
@@ -207,7 +207,7 @@ Oracle `implicitResults` from `DBMS_SQL.RETURN_RESULT`; PostgreSQL, CockroachDB
 and YugabyteDB refcursors (`SETOF refcursor` function or `INOUT` procedure),
 read by `executeSets` between `BEGIN` and `COMMIT` on one client — a cursor dies
 with its transaction. Not supported: TiDB (no stored procedures, measured),
-SQLite, Firebird, ClickHouse, DuckDB. The pool refuses the option with a
+SQLite, Firebird, ClickHouse, DuckDB, Spanner. The pool refuses the option with a
 `ParameterError` before parsing or connecting; the node refuses at start (red
 status, short text) and refuses every message through `done()`. Every set goes
 through the single result's reading (`readSet` on SQL Server, each recordset by
@@ -270,6 +270,29 @@ digits (DuckDB's cast is strict and refuses what does not fit), a JSON array
 into a TUPLE and anything into a MAP through `jsToDuckDBValue`, other objects as
 JSON text. Results: `reader.returnType` decides rows vs `rowsChanged` — the
 statement's kind, never a value; there is no `insertId` (use `RETURNING`).
+
+**Spanner (GoogleSQL) runs by statement kind, read from the SQL text.**
+`statementKind()` in `lib/adapters/spanner.js` reads the first keyword past
+comments, `@{hints}` and parentheses: a query runs in a single-use snapshot,
+INSERT/UPDATE/DELETE in `runTransactionAsync` (committed before the node
+answers; `THEN RETURN` rows are rows, `rowCountExact` the count), DDL through
+`updateSchema` and refused with parameters. Placeholders are `@pN` with values in
+`params` and a type for every one in `types` — the declared type, else inferred
+from the JS value; an undeclared NULL is a STRING because the emulator refuses an
+untyped parameter (`nullNeedsType` in the contract). Lexis: `"double"` and
+`'''triple'''` strings with backslash escapes (`googleSqlStrings`), backtick
+identifiers, `#` comments. Each pool builds its own client; the emulator's
+address goes into the client options, NEVER `process.env.SPANNER_EMULATOR_HOST`
+(it would redirect every Spanner connection in the process), with a dummy auth
+client so google-auth does not probe the GCE metadata server (3 s and a warning).
+`gaxServerStreamingRetries: true` is required: the legacy stream path retried a
+failed query twice with seconds of backoff (a syntax error took 7 s). On an
+emulator only, a missing instance/database is created on connect. The
+service-account key is the `serviceAccount` credential (JSON), passed by the
+connection node to Spanner only; its content must never reach an error message
+(a unit test checks). `INT64`/`NUMERIC` via `exactNumber`; `TIMESTAMP` with
+micro/nanoseconds as ISO text, else a Date; the client's `SpannerDate` is
+built from LOCAL fields, so it is re-read as UTC midnight.
 
 ## SQL Editor
 
@@ -348,7 +371,7 @@ also runs the older supported lines (PG 15, CRDB 25.4, MySQL 8.4/9.7, MariaDB
 skips there with `ctx.skip()` — which needs `it.for`, since `it.each` passes no
 context. A new type from a recent release needs its `since`, or the older jobs
 go red.
-SQLite and DuckDB need no container. All of them run the same contract suite in
+SQLite and DuckDB need no container; Spanner runs Google's emulator. All of them run the same contract suite in
 `tests/integration/contract.js`.
 
 `tests/integration/load.test.js` checks the pool against **`pg_stat_activity`**,
@@ -381,7 +404,7 @@ which is why that list is JSON: plain Node reads it. A node taken
 off its tab for the helper must lose `x`/`y` with `z` — Node-RED silently
 skips a node with a position and no tab.
 
-`tests/nodes/startup.test.js` deploys 157 nodes across all twelve products with
+`tests/nodes/startup.test.js` deploys 170 nodes across all thirteen products with
 nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
 `npm test` on every push, where a fake-adapter-only suite would have let a

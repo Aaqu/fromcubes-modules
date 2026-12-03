@@ -18,6 +18,7 @@ const BINDING = {
   firebird: "positional",
   clickhouse: "named",
   duckdb: "positional",
+  spanner: "named",
 };
 
 /** Whether one bound value can be referenced by several placeholders. */
@@ -30,6 +31,7 @@ const REUSABLE = {
   firebird: false, // `?` is strictly positional
   clickhouse: true,
   duckdb: true, // `$1` may appear more than once, as on PostgreSQL
+  spanner: true,
 };
 
 /** How a bound value is spelled: index for positional, key for named. */
@@ -45,6 +47,8 @@ const PLACEHOLDER = {
   // that is a check, not SQL.
   clickhouse: (key) => `{${key}:Nullable(String)}`,
   duckdb: (index) => `$${index}`,
+  // GoogleSQL query parameters: @p1, its value under `p1` in `params`.
+  spanner: (key) => `@${key}`,
 };
 
 /**

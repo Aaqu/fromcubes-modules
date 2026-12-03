@@ -19,6 +19,9 @@ const LOADERS = {
   // Loads nothing native by itself: @duckdb/node-api is required on the first
   // connect, so a platform without its binary fails only DuckDB connections.
   duckdb: () => require("./duckdb"),
+  // The client library is required on the first connect too: it loads a few
+  // hundred protobuf definitions nobody else needs.
+  spanner: () => require("./spanner"),
 };
 
 const cache = new Map();

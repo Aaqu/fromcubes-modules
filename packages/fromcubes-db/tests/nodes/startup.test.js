@@ -54,6 +54,14 @@ function connections() {
     { id: "fb", dialect: "firebird", host: "127.0.0.1", port: DEAD_PORT, database: "/nope.fdb" },
     { id: "ch", dialect: "clickhouse", host: "127.0.0.1", port: DEAD_PORT, database: "nope" },
     { id: "duck", dialect: "duckdb", duckdbFile: "startup" },
+    {
+      id: "span",
+      dialect: "spanner",
+      spannerProject: "p",
+      spannerInstance: "i",
+      spannerDatabase: "d",
+      spannerEmulatorHost: `127.0.0.1:${DEAD_PORT}`,
+    },
   ].map((connection) => ({ type: "fromcubes-db-connection", ...connection }));
 }
 
@@ -102,9 +110,9 @@ describe("starting Node-RED with a flow full of database nodes", () => {
 
   afterEach(() => helper.unload());
 
-  it("starts with 157 nodes, eleven unreachable servers and a DuckDB file, without waiting for any of them", async () => {
+  it("starts with 170 nodes, twelve unreachable servers and a DuckDB file, without waiting for any of them", async () => {
     const flow = bigFlow();
-    expect(flow).toHaveLength(157); // 12 connections + 144 queries + the helper
+    expect(flow).toHaveLength(170); // 13 connections + 156 queries + the helper
 
     const rejections = [];
     const onRejection = (err) => rejections.push(err);
@@ -124,7 +132,7 @@ describe("starting Node-RED with a flow full of database nodes", () => {
     expect(helper.getNode("q-6-11")).toBeTruthy();
 
     // Nothing has been dialled: every pool is still idle.
-    for (const id of ["pg", "my", "ora", "lite", "fb", "ch", "duck"]) {
+    for (const id of ["pg", "my", "ora", "lite", "fb", "ch", "duck", "span"]) {
       expect(helper.getNode(id).pool.state).toBe("idle");
     }
   });
@@ -157,13 +165,13 @@ describe("starting Node-RED with a flow full of database nodes", () => {
 
     for (let i = 0; i < 10; i++) {
       await helper.load(NODES, bigFlow(6));
-      pools.push(...["pg", "my", "ms", "lite", "fb", "ch", "duck"].map((id) => helper.getNode(id).pool));
+      pools.push(...["pg", "my", "ms", "lite", "fb", "ch", "duck", "span"].map((id) => helper.getNode(id).pool));
       await helper.unload();
     }
 
     // Every pool from every deploy is closed — a restart that leaks one would
     // hold its connections until the process dies.
-    expect(pools).toHaveLength(70);
+    expect(pools).toHaveLength(80);
     expect(pools.every((pool) => pool.state === "closed")).toBe(true);
     expect(pools.every((pool) => pool._listeners.size === 0)).toBe(true);
   });

@@ -8,5 +8,6 @@
   "mssql": "mcr.microsoft.com/mssql/server:2025-latest",
   "oracle": "gvenzl/oracle-free:23.26.4-slim-faststart",
   "firebird": "firebirdsql/firebird:5.0.3",
-  "clickhouse": "clickhouse/clickhouse-server:26.11"
+  "clickhouse": "clickhouse/clickhouse-server:26.11",
+  "spanner": "gcr.io/cloud-spanner-emulator/emulator:1.5.59"
 }

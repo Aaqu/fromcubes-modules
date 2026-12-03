@@ -4,7 +4,7 @@
  * Engines: the SQL behaviours this package actually implements — lexis,
  * placeholder binding, driver, settings builder.
  */
-const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird", "clickhouse", "duckdb"];
+const DIALECTS = ["postgres", "mssql", "oracle", "mysql", "sqlite", "firebird", "clickhouse", "duckdb", "spanner"];
 
 /**
  * Products: what the user picks in the dialog. Each one is its own choice with
@@ -40,6 +40,7 @@ const PRODUCTS = {
   firebird: { engine: "firebird", label: "Firebird", defaultPort: 3050 },
   clickhouse: { engine: "clickhouse", label: "ClickHouse", defaultPort: 8123 },
   duckdb: { engine: "duckdb", label: "DuckDB" },
+  spanner: { engine: "spanner", label: "Spanner" },
 };
 
 const PRODUCT_IDS = Object.keys(PRODUCTS);
@@ -89,6 +90,9 @@ function byDatabase(table, value) {
  * @property {boolean} nestedBlockComments       block comments nest
  * @property {boolean} doubleColonCast           `::` is an operator (a cast, a T-SQL
  *                                               static call), never a placeholder
+ * @property {boolean} [googleSqlStrings]        "double" quotes a string, not a name;
+ *                                               '''triple''' and """triple""" strings;
+ *                                               a backslash escapes in every one of them
  * @property {[string, string]} identifierQuote
  */
 
@@ -187,6 +191,22 @@ const LEXIS = {
     nestedBlockComments: true,
     doubleColonCast: true,
     identifierQuote: ['"', '"'],
+  },
+  // Spanner (GoogleSQL): `backtick` identifiers; 'single', "double",
+  // '''triple''' and """triple""" strings, each with backslash escapes and
+  // optional r/b prefixes (a raw string's backslash still keeps the quote
+  // after it inside); `--` and `#` line comments; block comments that do not
+  // nest; no `::`. Its own parameters are @name — this package emits @pN.
+  spanner: {
+    bracketQuotedIdentifiers: false,
+    backtickQuotedIdentifiers: true,
+    dollarQuotedStrings: false,
+    backslashEscapes: true,
+    hashLineComments: true,
+    nestedBlockComments: false,
+    doubleColonCast: false,
+    googleSqlStrings: true,
+    identifierQuote: ["`", "`"],
   },
 };
 
