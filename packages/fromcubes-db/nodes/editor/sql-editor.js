@@ -105,6 +105,7 @@
   let previewTimer = null;
   let previewSeq = 0;
   let resyncTimer = null;
+  let sessionDepth = 0; // RED.history depth when the editor opened: Cancel undoes down to it
   let selfEmitting = false;
   let captureTimer = null;
   const columnTypes = {};
@@ -1439,6 +1440,8 @@
     }
     buildOverlay();
     collect();
+    // Cancel undoes back to here: every edit this session pushed lies above it.
+    sessionDepth = historyDepth();
     overlay.removeAttr("hidden");
     $(document.body).addClass("fcdb-sql-open");
     $(document).on("keydown.fcdb-sql", onKeyDown);
@@ -1484,10 +1487,57 @@
 
   function close() {
     if (!overlay) return;
+    flushAll();
+    hide();
+  }
+
+  function historyDepth() {
+    try {
+      return RED.history && RED.history.depth ? RED.history.depth() : 0;
+    } catch (err) {
+      return 0;
+    }
+  }
+
+  /**
+   * Cancel, as in a node's edit dialog: the nodes go back to how they were
+   * when the editor opened. Typing not yet written onto a node is dropped;
+   * what was written is undone through Node-RED's own history — the entries
+   * this session pushed, newest first — so the users lists, node.changed and
+   * the Deploy button come back exactly as Ctrl+Z would bring them (and
+   * Ctrl+Shift+Z can still redo them). While the overlay is open nothing
+   * else can push to the history: the canvas and the dialogs are behind it.
+   */
+  function cancel() {
+    if (!overlay) return;
+    Object.keys(flushTimers).forEach(function (id) {
+      clearTimeout(flushTimers[id]);
+      delete flushTimers[id];
+    });
+    try {
+      while (historyDepth() > sessionDepth) RED.history.pop();
+    } catch (err) {
+      console.warn(PREFIX, "undo failed", err);
+    }
+    clearTimeout(resyncTimer);
+    collect();
+    openIds.slice().forEach(function (id) {
+      const node = RED.nodes.node(id);
+      if (!node || !entries[id]) return;
+      takeNode(id, {
+        sql: node.sql || "",
+        params: M.normalizeParams(node.params),
+        connection: node.connection || "",
+      });
+    });
+    renderAll();
+    hide();
+  }
+
+  function hide() {
     const entry = entries[activeId];
     if (entry && editor && !modelGone(entry)) entry.viewState = editor.saveViewState();
     stopCapture();
-    flushAll();
     overlay.attr("hidden", true);
     $(document.body).removeClass("fcdb-sql-open");
     $(document).off("keydown.fcdb-sql");
@@ -1587,9 +1637,16 @@
     $('<span class="fcdb-brand-accent">db</span>').appendTo(brandText);
     statusEl = $('<div class="fcdb-status"></div>').appendTo(header);
     $('<div class="fcdb-spacer"></div>').appendTo(header);
-    // Done, as in a node's edit dialog: the edits are on the node, deploy is
-    // Node-RED's own button. There is no Cancel — nothing typed is discarded,
-    // and Ctrl/Cmd+Z undoes on the canvas as it does after a dialog.
+    // Cancel and Done, as in a node's edit dialog: Done keeps the edits on the
+    // nodes, Cancel puts the nodes back as they were when the editor opened.
+    // Neither deploys — that stays Node-RED's own button.
+    $('<button type="button" class="red-ui-button red-ui-button-small fcdb-cancel">Cancel</button>')
+      .attr("title", "Undo every edit made since the editor opened, and close")
+      .on("click", function (ev) {
+        ev.preventDefault();
+        cancel();
+      })
+      .appendTo(header);
     $(
       '<button type="button" class="red-ui-button red-ui-button-small primary fcdb-done">' +
         '<i class="fa fa-check"></i> Done <span class="fcdb-kbd">Esc</span></button>',
@@ -1646,7 +1703,7 @@
     tabsEl = $('<div class="fcdb-tabs"></div>').appendTo(main);
     placeholderEl = $('<div class="fcdb-placeholder"></div>')
       .html(
-        "Pick a query on the left.<br /><kbd>Esc</kbd> done · <kbd>Ctrl/Cmd+S</kbd> saves to the node · <kbd>:</kbd> offers parameters",
+        "Pick a query on the left.<br /><kbd>Esc</kbd> done (keeps edits) · <kbd>Ctrl/Cmd+S</kbd> saves to the node · <kbd>:</kbd> offers parameters",
       )
       .appendTo(main);
     monacoHost = $('<div class="fcdb-monaco"></div>').hide().appendTo(main);
@@ -1819,6 +1876,24 @@
     resyncTimer = setTimeout(resync, 100);
   }
 
+  /** The entry becomes what the node holds, model included. */
+  function takeNode(id, nodeState) {
+    const entry = entries[id];
+    entry.synced = nodeState;
+    entry.params = nodeState.params;
+    entry.connection = nodeState.connection;
+    if (entry.sql !== nodeState.sql) {
+      entry.sql = nodeState.sql;
+      if (!modelGone(entry)) entry.model.setValue(nodeState.sql);
+      else if (id === activeId) fallbackEl.val(nodeState.sql);
+    }
+    if (id === activeId) {
+      renderConnection();
+      renderParams();
+      schedulePreview();
+    }
+  }
+
   function resync() {
     collect();
     openIds.slice().forEach(function (id) {
@@ -1838,19 +1913,7 @@
       if (JSON.stringify(nodeState) === JSON.stringify(mine)) return;
       if (JSON.stringify(mine) === JSON.stringify(entry.synced)) {
         // Nothing unflushed here: the node is newer, take it.
-        entry.synced = nodeState;
-        entry.params = nodeState.params;
-        entry.connection = nodeState.connection;
-        if (entry.sql !== nodeState.sql) {
-          entry.sql = nodeState.sql;
-          if (!modelGone(entry)) entry.model.setValue(nodeState.sql);
-          else if (id === activeId) fallbackEl.val(nodeState.sql);
-        }
-        if (id === activeId) {
-          renderConnection();
-          renderParams();
-          schedulePreview();
-        }
+        takeNode(id, nodeState);
       } else {
         RED.notify((node.name || "db query") + " changed outside the SQL Editor — keeping your version.", {
           type: "warning",

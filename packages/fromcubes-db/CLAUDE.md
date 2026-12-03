@@ -434,8 +434,13 @@ API lives under `/fromcubes-db/sql/…`, not under `editor/`.
 - Header = the React Editor's measures (38 px bar, 26 px buttons, `.fcdb-kbd`),
   but **Done, not Deploy** (user's decision, 2026-12): Done/Esc flushes and
   closes, Ctrl/Cmd+S flushes only; deploying stays Node-RED's own button. The
-  status shows "· not deployed" while `RED.nodes.dirty()`. No Cancel — there
-  is no discard path, by design.
+  status shows "· not deployed" while `RED.nodes.dirty()`. **Cancel** (user's
+  request, 2026-12) restores the nodes as they were when the overlay opened:
+  pending flush timers dropped, then `RED.history.pop()` down to the depth
+  saved in `open()` (`sessionDepth`) — Node-RED's own undo, so `users`,
+  `changed` and the Deploy button come back as Ctrl+Z would; models retake
+  the nodes (`takeNode`). Valid only because nothing else can push history
+  while the overlay covers the canvas. Esc stays Done.
 - A param whose field is absent from the sample (`status: "missing"` from the
   preview) shows NOTHING — no row text, no Monaco marker (user's decision,
   2026-12: samples are optional and partial). The server still reports it;

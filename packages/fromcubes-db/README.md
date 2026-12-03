@@ -436,7 +436,7 @@ reaches the browser.
 
 Edits go onto the node with an undo entry (Ctrl/Cmd+Z), like a dialog save. **Done** (or Esc)
 closes the editor, Ctrl/Cmd+S saves without closing; neither deploys — you deploy from Node-RED
-when you choose. A sample is optional: a field it lacks is not flagged.
+when you choose. **Cancel** closes and puts every query back as it was when the editor opened. A sample is optional: a field it lacks is not flagged.
 
 ### Examples
 
