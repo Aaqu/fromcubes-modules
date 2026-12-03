@@ -120,10 +120,18 @@ img.fcdb-mark-logo {
 .fcdb-spacer {
   flex: 1;
 }
-/* Node-RED's button markup on a dark header: restated as the React Editor
-   does. Node-RED sets `.red-ui-button { color: … !important }` for its light
-   chrome — #646464 on this bar reads as disabled, so the override shouts back. */
+/* Node-RED sets `.red-ui-button { color: … !important }` for its light chrome —
+   #646464 on this dark overlay reads as disabled, so the override shouts back. */
 #fcdb-sql-overlay .red-ui-button {
+  background: #3a3d41;
+  border-color: #4a4d51;
+  color: var(--fcdb-fg) !important;
+}
+#fcdb-sql-overlay .red-ui-button:hover {
+  background: #45494e;
+}
+/* Header buttons take the React Editor's measures, so the two overlays match. */
+#fcdb-sql-overlay .fcdb-header .red-ui-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -131,36 +139,23 @@ img.fcdb-mark-logo {
   padding: 0 10px;
   border: 1px solid var(--fcdb-border);
   border-radius: 4px;
-  background: transparent;
-  color: var(--fcdb-fg) !important;
   font-size: 12px;
   line-height: 24px;
 }
-#fcdb-sql-overlay .red-ui-button:hover {
-  background: #45494e;
-  border-color: #6e6e6e;
-  color: #fff !important;
-}
 /* Done wears the red of a node dialog's Done — the same variables, so a theme carries over. */
-#fcdb-sql-overlay .red-ui-button.fcdb-done {
+#fcdb-sql-overlay .fcdb-header .red-ui-button.fcdb-done {
   background: var(--red-ui-workspace-button-background-primary, #ad1625);
   border-color: transparent;
   color: #fff !important;
 }
-#fcdb-sql-overlay .red-ui-button.fcdb-done:hover {
+#fcdb-sql-overlay .fcdb-header .red-ui-button.fcdb-done:hover {
   background: var(--red-ui-workspace-button-background-primary-hover, #6e0a1e);
 }
-#fcdb-sql-overlay .red-ui-button.fcdb-done .fcdb-kbd {
-  border-color: rgba(255, 255, 255, 0.4);
-  color: inherit;
-}
+/* The React Editor's key hint: dimmed text, no box — a box fills a 26 px button. */
 .fcdb-kbd {
   margin-left: 3px;
-  padding: 0 4px;
-  border: 1px solid #555;
-  border-radius: 3px;
   font-size: 10px;
-  color: var(--fcdb-muted);
+  opacity: 0.55;
 }
 
 /* ── Body: tree | main ── */
@@ -586,6 +581,20 @@ img.fcdb-mark-logo {
 .fcdb-param > .fcdb-param-remove {
   grid-column: 5;
   grid-row: 1;
+}
+/* Icon only: no text padding, the glyph centred both ways. */
+#fcdb-sql-overlay .fcdb-param-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+#fcdb-sql-overlay .fcdb-param-remove .fa {
+  line-height: 1;
+  margin: 0;
 }
 .fcdb-param-colon {
   display: none;

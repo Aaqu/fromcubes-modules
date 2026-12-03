@@ -224,7 +224,7 @@ Placeholders inside string literals, comments and quoted identifiers are left al
 ### Result sets
 
 For a stored procedure that returns several SELECTs — ordinary on SQL Server. Set **Result** to
-*result sets* and, optionally, name the sets in **Set names**:
+*result sets* and, optionally, name the sets in **Set names** (one per line; commas work too):
 
 ```sql
 CREATE PROCEDURE dbo.load_site @siteId INT AS

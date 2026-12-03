@@ -1394,7 +1394,8 @@ LIMIT :limit OFFSET :offset</code></pre>
       <h3 id="result-sets">Read several result sets from one procedure</h3>
       <p>
         A stored procedure that returns several SELECTs — ordinary on SQL Server — is read by one node. Set
-        <strong>Result</strong> to <em>result sets</em> and, optionally, name the sets in <strong>Set names</strong>:
+        <strong>Result</strong> to <em>result sets</em> and, optionally, name the sets in <strong>Set names</strong>
+        (one per line; commas work too):
       </p>
       <pre><code>CREATE PROCEDURE dbo.load_site @siteId INT AS
 BEGIN
