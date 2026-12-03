@@ -499,6 +499,12 @@ which is why that list is JSON: plain Node reads it. A node taken
 off its tab for the helper must lose `x`/`y` with `z` — Node-RED silently
 skips a node with a position and no tab.
 
+`tests/nodes/redeploy.test.js` replaces nodes every way Node-RED does — modified
+nodes, modified flows, full, "Restart flows" (`loadFlows(true)`), an imported
+tab, deleted query nodes, the connection changed mid-query — on real nodes and
+a real SQLite file, counting open driver pools through a wrapped adapter (never
+two for one connection node, never a closed pool under a running node).
+
 `tests/nodes/startup.test.js` deploys 170 nodes across all thirteen products with
 nothing listening, and `tests/nodes/real-sqlite.test.js` runs the same nodes
 against a real `node:sqlite` file. Both need no Docker on purpose: they run in
