@@ -78,23 +78,6 @@
   }
 
   /**
-   * A portal's sub-path with its path prefix in front, unless the prefix is
-   * the default: two portals may share a sub-path under different prefixes,
-   * and the tree must not merge `sensors.jsx` with `sensors.jsx`. Display
-   * only — an invalid prefix is shown as typed (the node reports it).
-   * @param {Object} node
-   * @param {string} subPath
-   * @returns {string}
-   */
-  function withPrefix(node, subPath) {
-    const p = String(node.pathPrefix || "")
-      .trim()
-      .replace(/^\/+|\/+$/g, "");
-    if (!p || p.toLowerCase() === "fromcubes") return subPath;
-    return p + "/" + subPath;
-  }
-
-  /**
    * Display name for a node: its registered name (subPath / compName /
    * utilName), falling back to the canvas label and finally the node id, so a
    * half-configured node still shows up in the tree instead of vanishing.
@@ -105,7 +88,7 @@
    */
   function displayName(node, nameField) {
     const registered = (node[nameField] || "").trim();
-    if (registered) return nameField === "subPath" ? withPrefix(node, registered) : registered;
+    if (registered) return registered;
     const label = (node.name || "").trim();
     if (label) return label;
     return node.id;

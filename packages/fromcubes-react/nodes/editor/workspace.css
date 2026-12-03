@@ -704,16 +704,3 @@ body.fc-ws-open #red-ui-notifications {
 .fc-ps .fc-ps-problem {
   color: var(--red-ui-text-color-error);
 }
-/* Path prefixes: one row per prefix (path, usage, remove), then the add row. */
-.fc-ps .fc-ps-prefix-row {
-  align-items: center;
-}
-.fc-ps .fc-ps-prefix-usage {
-  flex: 1;
-  font-size: 12px;
-  color: var(--red-ui-secondary-text-color);
-}
-.fc-ps .fc-ps-prefix-add input[type="text"] {
-  width: 220px;
-  font-family: var(--red-ui-monospace-font);
-}

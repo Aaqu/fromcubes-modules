@@ -87,14 +87,11 @@ function isSafeName(name) {
   );
 }
 
-// One validator for server and editor (UMD; the editor loads it as window.__fcPathPrefix).
-const { validatePathPrefix } = require("../editor/path-prefix");
-
 const SUB_PATH_SEGMENT_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const SUB_PATH_RESERVED = new Set(["public", "_ws"]);
 
 /**
- * Validate a portal sub-path (the part served under `/<path prefix>/<sub-path>`).
+ * Validate a portal sub-path (the part served under `/fromcubes/<sub-path>`).
  *
  * Rules: non-empty, no leading/trailing slash, no whitespace, segments match
  * `[a-zA-Z0-9][a-zA-Z0-9._-]*`, reserved segments `public` and `_ws` are
@@ -792,7 +789,6 @@ module.exports = function (RED) {
 };
 
 module.exports.validateSubPath = validateSubPath;
-module.exports.validatePathPrefix = validatePathPrefix;
 module.exports.isSafeName = isSafeName;
 module.exports.quickCheckSyntax = quickCheckSyntax;
 module.exports.formatEsbuildError = formatEsbuildError;
@@ -1036,7 +1032,6 @@ function createHelpers(RED) {
     removeRoute,
     isSafeName,
     validateSubPath,
-    validatePathPrefix,
     findMissingComponentRefs,
     stripComments,
     extractImports,

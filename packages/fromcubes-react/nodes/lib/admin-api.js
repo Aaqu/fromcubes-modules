@@ -33,8 +33,7 @@ const ASSET_BASE = "fromcubes-react/" + ASSET_VERSION + "/";
  * @param {(code: string) => Set<string>} deps.extractUtilitySymbols
  * @param {Object} [deps.providers]          lib/providers registry (describe/select).
  * @param {Function} [deps.onProviderChange] Called with the kind after a choice changed.
- * @param {Object} [deps.pathPrefixes]       lib/path-prefixes list (describe/set).
- * @returns {{ensureCssRoute: function(string): void}}
+ * @returns {void}
  */
 function registerAdminApi(RED, deps) {
   const {
@@ -49,7 +48,6 @@ function registerAdminApi(RED, deps) {
     extractUtilitySymbols,
     providers,
     onProviderChange,
-    pathPrefixes,
   } = deps;
 
   /**
@@ -108,18 +106,7 @@ function registerAdminApi(RED, deps) {
     res.send(css);
   }
 
-  // Stylesheets are served under every prefix a portal uses, and each page
-  // links the one under its own prefix: behind a proxy that forwards only
-  // `/<prefix>/*`, a shared /fromcubes/css would leave the page unstyled. The
-  // default stays registered up front, so its URL never changes.
-  const cssRoutes = new Set();
-  function ensureCssRoute(prefix) {
-    const key = String(prefix).toLowerCase();
-    if (cssRoutes.has(key)) return;
-    cssRoutes.add(key);
-    RED.httpNode.get("/" + prefix + "/css/:hash.css", serveCss);
-  }
-  ensureCssRoute("fromcubes");
+  RED.httpNode.get("/fromcubes/css/:hash.css", serveCss);
 
   RED.httpAdmin.get("/fromcubes-react/registry", permRead, (_req, res) => {
     res.json(registry);
@@ -162,53 +149,6 @@ function registerAdminApi(RED, deps) {
   });
 
   if (providers) registerProviderRoutes(RED, deps);
-  if (pathPrefixes) registerPathRoutes(RED, deps);
-  return { ensureCssRoute };
-}
-
-// pathPrefixes.set() error code → HTTP status
-const PATHS_STATUS = { "bad-list": 400, "bad-prefix": 400, "too-many": 400, locked: 409 };
-
-/**
- * Settings → Fromcubes → Path prefixes. The list only feeds the portal
- * dialog — a change moves no portal (each stores its own prefix) — but it is
- * still an admin write: same permission, CSRF and rate-limit gates.
- *
- * @param {Object} RED
- * @param {Object} deps  See registerAdminApi.
- * @returns {void}
- * @private
- */
-function registerPathRoutes(RED, deps) {
-  const { express, permRead, permWrite, csrfGuard, rateLimit, pathPrefixes } = deps;
-  const parseJson = express.json({ limit: (RED.settings && RED.settings.apiMaxLength) || "5mb" });
-  const jsonBody = (req, res, next) => (req._body ? next() : parseJson(req, res, next));
-
-  RED.httpAdmin.get("/fromcubes-react/paths", permRead, (_req, res) => {
-    res.json(pathPrefixes.describe());
-  });
-
-  RED.httpAdmin.put("/fromcubes-react/paths", permWrite, csrfGuard, rateLimit, jsonBody, (req, res) => {
-    const list = req.body && req.body.paths;
-    let changed;
-    try {
-      changed = pathPrefixes.set(list);
-    } catch (e) {
-      const status = PATHS_STATUS[e.code];
-      if (!status) {
-        RED.log.error("[portal-react] saving path prefixes failed: " + e.message);
-        res.status(500).json({ error: "could not save the path prefixes" });
-        return;
-      }
-      res.status(status).json({ error: e.message, code: e.code });
-      return;
-    }
-    if (changed && RED.log.info) {
-      const who = (req.user && req.user.username) || "anonymous editor";
-      RED.log.info(`[portal-react] path prefixes set to ${JSON.stringify(pathPrefixes.describe().paths)} by ${who}`);
-    }
-    res.json(pathPrefixes.describe());
-  });
 }
 
 // select() error code → HTTP status
