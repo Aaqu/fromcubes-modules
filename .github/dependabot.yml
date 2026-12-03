@@ -1,0 +1,40 @@
+# Dependency updates as pull requests, reviewed by hand — never auto-merged:
+# a merge to main publishes to npm. Version updates go to develop, where CI and
+# every database suite run on the PR, and reach main with the next release.
+#
+# Security alerts (Dependabot alerts) are on in the repository settings and are
+# visible to the owner only. Security-update PRs are left off on purpose: they
+# always target the default branch (main), bypassing develop; a fix for an
+# alert arrives with the next monthly run, or sooner by hand ("Create
+# Dependabot security update" on the alert, then retarget to develop).
+version: 2
+updates:
+  - package-ecosystem: npm
+    # The root lockfile covers every workspace package.
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # One PR for everything that should not break anything.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Pinned to the CommonJS lines on purpose (packages/fromcubes-tailwind):
+      # the next majors are ESM-only and need a newer Node.
+      - dependency-name: "@csstools/*"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
