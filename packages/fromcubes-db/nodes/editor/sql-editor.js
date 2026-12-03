@@ -76,7 +76,6 @@
   let placeholderEl = null;
   let panelEl = null;
   let statusEl = null;
-  let deployBtn = null;
   let filterEl = null;
   let sampleHost = null;
   let sampleFallback = null;
@@ -588,10 +587,10 @@
         Object.assign({ model: null }, EDITOR_OPTS, { lineNumbers: "off", folding: true, fontSize: 12 }),
       );
       editor.addAction({
-        id: "fcdb-deploy",
-        label: "Deploy",
+        id: "fcdb-save",
+        label: "Save to the node",
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
-        run: deploy,
+        run: save,
       });
       editor.addAction({
         id: "fcdb-filter",
@@ -715,10 +714,9 @@
         } else if (r.status === "error") {
           severity = monaco.MarkerSeverity.Error;
           message = r.message;
-        } else if (r.status === "missing") {
-          severity = monaco.MarkerSeverity.Info;
-          message = r.message;
         }
+        // "missing" (the field is not in the sample) says nothing about the
+        // SQL: a sample is optional and often partial, so it gets no marker.
         if (severity === null) return;
         markers.push({
           severity: severity,
@@ -1061,13 +1059,16 @@
         $("<span>")
           .text(" " + row.message.replace(/^Parameter :\S+ — /, ""))
           .appendTo(cell);
-      } else if (row.status === "missing" || row.status === "runtime") {
-        cell.addClass(row.status === "runtime" ? "runtime" : "warn").attr("title", row.message);
-        $('<i class="fa ' + (row.status === "runtime" ? "fa-clock-o" : "fa-question") + '"></i>').appendTo(cell);
+      } else if (row.status === "runtime") {
+        cell.addClass("runtime").attr("title", row.message);
+        $('<i class="fa fa-clock-o"></i>').appendTo(cell);
         $("<span>")
           .text(" " + row.message)
           .appendTo(cell);
       }
+      // "missing" — the field is not in the sample — shows nothing: the sample
+      // is optional test data, not the message the flow will send. The running
+      // node still refuses a message without it ("Missing value").
     });
   }
 
@@ -1336,7 +1337,10 @@
     const node = entry ? RED.nodes.node(entry.id) : null;
     const flow = node ? flowOf(node.z) : null;
     statusEl.text(node ? (flow ? (flow.label || flow.name) + " / " : "") + (node.name || "db query") : "");
-    if (deployBtn) deployBtn.toggleClass("disabled", !RED.nodes.dirty());
+    // Deploy is Node-RED's, not this editor's: say there is something to deploy.
+    const pending = RED.nodes.dirty();
+    statusEl.toggleClass("fcdb-status--pending", pending);
+    if (pending) $('<span class="fcdb-status-note"></span>').text(" · not deployed").appendTo(statusEl);
   }
 
   function renderPanelTab() {
@@ -1419,17 +1423,13 @@
     return $("#red-ui-tray").length > 0 || $(".red-ui-tray").length > 0;
   }
 
-  function deploy() {
+  /**
+   * Writes every open query onto its node now, without closing — what the
+   * debounce would do a moment later. Deploying stays Node-RED's: the user
+   * edits first and deploys when they choose.
+   */
+  function save() {
     flushAll();
-    if (!RED.nodes.dirty()) {
-      RED.notify("Nothing to deploy", "info");
-      return;
-    }
-    try {
-      RED.actions.invoke("core:deploy-flows");
-    } catch (err) {
-      $("#red-ui-header-button-deploy").trigger("click");
-    }
   }
 
   function open(id) {
@@ -1511,7 +1511,7 @@
     if ((ev.ctrlKey || ev.metaKey) && (ev.key === "s" || ev.key === "S")) {
       ev.preventDefault();
       if (monacoHost && $.contains(monacoHost[0], ev.target)) return; // Monaco's own action
-      deploy();
+      save();
     }
   }
 
@@ -1587,19 +1587,18 @@
     $('<span class="fcdb-brand-accent">db</span>').appendTo(brandText);
     statusEl = $('<div class="fcdb-status"></div>').appendTo(header);
     $('<div class="fcdb-spacer"></div>').appendTo(header);
-    deployBtn = $(
-      '<button type="button" class="red-ui-button red-ui-button-small fcdb-deploy">' +
-        '<i class="fa fa-cloud-upload"></i> Deploy <span class="fcdb-kbd">Ctrl+S</span></button>',
+    // Done, as in a node's edit dialog: the edits are on the node, deploy is
+    // Node-RED's own button. There is no Cancel — nothing typed is discarded,
+    // and Ctrl/Cmd+Z undoes on the canvas as it does after a dialog.
+    $(
+      '<button type="button" class="red-ui-button red-ui-button-small primary fcdb-done">' +
+        '<i class="fa fa-check"></i> Done <span class="fcdb-kbd">Esc</span></button>',
     )
+      .attr("title", "Save the edits onto the nodes and close — deploy from Node-RED when you are ready")
       .on("click", function (ev) {
         ev.preventDefault();
-        deploy();
+        close();
       })
-      .appendTo(header);
-    $(
-      '<button type="button" class="red-ui-button red-ui-button-small fcdb-close"><i class="fa fa-times"></i> Close <span class="fcdb-kbd">Esc</span></button>',
-    )
-      .on("click", close)
       .appendTo(header);
 
     const body = $('<div class="fcdb-body"></div>').appendTo(overlay);
@@ -1647,7 +1646,7 @@
     tabsEl = $('<div class="fcdb-tabs"></div>').appendTo(main);
     placeholderEl = $('<div class="fcdb-placeholder"></div>')
       .html(
-        "Pick a query on the left.<br /><kbd>Esc</kbd> closes · <kbd>Ctrl/Cmd+S</kbd> deploys · <kbd>:</kbd> offers parameters",
+        "Pick a query on the left.<br /><kbd>Esc</kbd> done · <kbd>Ctrl/Cmd+S</kbd> saves to the node · <kbd>:</kbd> offers parameters",
       )
       .appendTo(main);
     monacoHost = $('<div class="fcdb-monaco"></div>').hide().appendTo(main);

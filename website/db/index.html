@@ -1261,8 +1261,10 @@ WHERE id = <span class="bind">:id</span></code></pre>
         browser, never in <code>flows.json</code>.
       </p>
       <p>
-        Edits land on the node with an undo entry (<kbd>Ctrl/Cmd+Z</kbd>), exactly as a dialog save would. Deploy is
-        still yours: the header button or <kbd>Ctrl/Cmd+S</kbd>. <kbd>Esc</kbd> closes and keeps everything.
+        Edits land on the node with an undo entry (<kbd>Ctrl/Cmd+Z</kbd>), exactly as a dialog save would.
+        <strong>Done</strong> (or <kbd>Esc</kbd>) closes the editor and keeps everything; <kbd>Ctrl/Cmd+S</kbd> saves
+        without closing. Neither deploys: you deploy from Node-RED when you choose. The sample is optional — a field it
+        lacks is not flagged, since the message the flow sends may look different.
       </p>
       <figure class="shot">
         <a href="img/db-04-sql-editor.png"
