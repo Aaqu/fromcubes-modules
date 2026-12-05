@@ -475,7 +475,7 @@ expecting you to know each driver's config shape.
 | Database   | Fields                                                                      |
 | ---------- | --------------------------------------------------------------------------- |
 | PostgreSQL | SSL mode (off / require / verify CA / verify CA and hostname), CA certificate, schema (`search_path`), application name |
-| MySQL      | SSL, verify certificate, charset, timezone                                   |
+| MySQL      | SSL, verify certificate, allow public key retrieval, charset, timezone       |
 | SQL Server | encrypt, trust server certificate, named instance, NTLM domain, application name |
 | Oracle     | host + port + service name, or a full connect string / TNS alias; service name vs SID |
 | SQLite     | database name (or `:memory:`), read only, WAL journal, foreign keys, busy timeout |

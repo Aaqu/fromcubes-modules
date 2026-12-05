@@ -1620,7 +1620,7 @@ BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER</
             </tr>
             <tr>
               <td>MySQL<br />MariaDB</td>
-              <td>SSL, verify certificate, charset, timezone</td>
+              <td>SSL, verify certificate, allow public key retrieval, charset, timezone</td>
             </tr>
             <tr>
               <td>SQL Server</td>
@@ -1691,6 +1691,13 @@ BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER</
           <strong>About SSL.</strong> <code>require</code> encrypts the connection but does not check the certificate —
           it stops passive sniffing, not someone able to redirect your traffic. Only <code>verify-full</code> protects
           against that. On SQL Server the equivalent is leaving <strong>Trust the server certificate</strong> unticked.
+        </p>
+        <p>
+          <strong>MySQL 8 and later without SSL.</strong> Their default login, <code>caching_sha2_password</code>, needs
+          the server's RSA key when the connection is not encrypted. Fetching it in clear text lets anyone on the path
+          substitute their own key and recover the password, so it is refused and the login fails with
+          <code>ConnectionError</code>. Turn on <strong>SSL</strong>, or — only on a network you trust — tick
+          <strong>Allow public key retrieval</strong>.
         </p>
       </div>
 

@@ -126,6 +126,7 @@
         // MySQL / MariaDB
         mySsl: { value: false },
         mySslVerify: { value: true },
+        myPublicKey: { value: false },
         myCharset: { value: "" },
         myTimezone: { value: "" },
 
@@ -472,6 +473,11 @@
       <span>Verify the server certificate</span>
     </div>
     <div class="form-row">
+      <label for="node-config-input-myPublicKey">&nbsp;</label>
+      <input type="checkbox" id="node-config-input-myPublicKey" style="width: auto; vertical-align: top" />
+      <span>Allow public key retrieval</span>
+    </div>
+    <div class="form-row">
       <label for="node-config-input-myCharset">Charset</label>
       <input type="text" id="node-config-input-myCharset" placeholder="utf8mb4" style="width: 160px" />
     </div>
@@ -756,6 +762,13 @@
 
   <h3>MySQL / MariaDB</h3>
   <dl class="message-properties">
+    <dt>Allow public key retrieval</dt>
+    <dd>
+      MySQL 8 and later log in with <code>caching_sha2_password</code>, which without SSL needs the server's RSA key.
+      Fetching it in clear text lets anyone on the network path hand you their own key and recover the password, so it
+      is off and such a login fails with <code>ConnectionError</code>. Prefer <b>Use SSL</b>; tick this only on a
+      network you trust.
+    </dd>
     <dt>Charset</dt>
     <dd>Defaults to the server's. <code>utf8mb4</code> if you want full unicode.</dd>
     <dt>Timezone</dt>

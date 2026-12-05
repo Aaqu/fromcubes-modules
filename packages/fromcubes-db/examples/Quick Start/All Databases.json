@@ -1063,6 +1063,7 @@
     "database": "test",
     "mySsl": false,
     "mySslVerify": true,
+    "myPublicKey": false,
     "myCharset": "",
     "myTimezone": ""
   },
@@ -1203,6 +1204,7 @@
     "database": "test",
     "mySsl": false,
     "mySslVerify": true,
+    "myPublicKey": false,
     "myCharset": "",
     "myTimezone": ""
   },
@@ -1343,6 +1345,7 @@
     "database": "test",
     "mySsl": false,
     "mySslVerify": true,
+    "myPublicKey": false,
     "myCharset": "",
     "myTimezone": ""
   },
@@ -1483,6 +1486,7 @@
     "database": "test",
     "mySsl": false,
     "mySslVerify": true,
+    "myPublicKey": false,
     "myCharset": "",
     "myTimezone": ""
   },
@@ -1623,6 +1627,7 @@
     "database": "test",
     "mySsl": false,
     "mySslVerify": true,
+    "myPublicKey": false,
     "myCharset": "",
     "myTimezone": ""
   },

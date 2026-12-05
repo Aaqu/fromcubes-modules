@@ -275,6 +275,7 @@
     "database": "test",
     "mySsl": false,
     "mySslVerify": true,
+    "myPublicKey": false,
     "myCharset": "",
     "myTimezone": ""
   }

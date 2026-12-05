@@ -39,6 +39,10 @@ runContract({
       user: "test",
       password: "test",
       poolMax: 5,
+      // MySQL 8+ authenticates with caching_sha2_password, which needs TLS or
+      // the server's RSA key; mysql2 >= 3.26 refuses to fetch the key in clear.
+      // The image generates a self-signed certificate, so TLS without checking it.
+      options: { ssl: { rejectUnauthorized: false } },
     };
     return config;
   },
