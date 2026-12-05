@@ -51,6 +51,7 @@ const FIELDS = {
       default: true,
       dependsOn: "mySsl",
     },
+    { key: "myPublicKey", label: "Allow public key retrieval", type: "checkbox", default: false },
     { key: "myCharset", label: "Charset", type: "text", default: "", placeholder: "utf8mb4" },
     { key: "myTimezone", label: "Timezone", type: "text", default: "", placeholder: "Z (UTC)" },
   ],
@@ -184,6 +185,10 @@ function mysql(config) {
   if (truthy(config.mySsl)) {
     options.ssl = { rejectUnauthorized: config.mySslVerify !== false };
   }
+  // MySQL 8+ logs in with caching_sha2_password; without TLS the driver needs
+  // the server's RSA key, and mysql2 3.26 no longer fetches it unless told to —
+  // a key fetched in clear text can be swapped by anyone on the path.
+  if (truthy(config.myPublicKey)) options.allowPublicKeyRetrieval = true;
   const charset = text(config.myCharset);
   if (charset) options.charset = charset;
 
