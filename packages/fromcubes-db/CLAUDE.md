@@ -304,6 +304,16 @@ PostgreSQL deliberately unsupported: CALL already returns INOUT/OUT values as
 its row, named after the procedure's parameters — mapping them onto
 placeholders would be a guess; send the value as a plain input (pinned).
 
+**Every row-returning result carries `columns`** (`[{name, type}]`, `column()`
+in `lib/adapters/read.js`), read from the driver's metadata so an empty SELECT
+still has them; `[]` for a statement without rows. `type` is the database's own
+spelling or `null` — never invented: pg names built-in OIDs (+ common arrays),
+mysql2's protocol codes map to information_schema names (blob vs text by
+charset 63), mssql's `declaration`, Oracle's `dbTypeName`, SQLite's declared
+type, Firebird's wire type to SQL, ClickHouse/DuckDB/Spanner as reported. The
+node sets `msg.columns` for every shape but count and result sets, only when
+non-empty. Result sets carry no columns (yet).
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.
@@ -454,7 +464,14 @@ Say so plainly when asked; none of these are oversights.
 
 - No SQL from `msg` — see The one rule.
 - No transactions across nodes. Each query node commits on its own.
-- One statement per node; multi-statement is off at the MySQL driver. A stored
+- One statement per node, refused before it runs: mysql2 `multipleStatements:
+  false`; PostgreSQL always `queryMode: "extended"` (the simple protocol pg
+  picks for a query without values ran `a; b` whole and returned an array the
+  adapter dropped); SQLite checks `statement.sourceSQL` (node:sqlite prepares
+  the first statement and silently drops the rest); ClickHouse checks the
+  lexed text (an INSERT reads everything after VALUES as data). Oracle,
+  Firebird, DuckDB and Spanner refuse it themselves. SQL Server is the
+  exception (`batches` in the contract): a T-SQL batch is one request. A stored
   procedure returning several SELECTs is one statement (the "result sets"
   shape); its OUTPUT parameters and RETURN value are output parameters.
 - No streaming — a result set is fully materialised before the message is sent.
@@ -472,9 +489,10 @@ projects (no Docker); `npm run test:integration` is the `db-integration`
 project (testcontainers, Docker must be running). One database:
 `npx vitest run --project db-integration packages/fromcubes-db/tests/integration/mysql.test.js`.
 Images are pinned in `tests/integration/images.js` (newest line of each product,
-checked 2026-11-28); `FCDB_IMAGE_<PRODUCT>` overrides one. `db-integration.yml`
-also runs the older supported lines (PG 15, CRDB 25.4, MySQL 8.4/9.7, MariaDB
-10.11/11.4/11.8/12.3, SQL Server 2022). A type a version lacks carries `since`
+checked 2026-12-05); `FCDB_IMAGE_<PRODUCT>` overrides one. `db-integration.yml`
+also runs the older supported lines (PG 15, CRDB 25.4, YugabyteDB 2025.2, MySQL 8.4/9.7,
+MariaDB 10.11/11.4/11.8/12.3, TiDB 8.1, SQL Server 2022, Firebird 4.0, ClickHouse 26.8/26.3/25.8) —
+keep README and website/db in step with `db-integration.yml`. A type a version lacks carries `since`
 (`sinceName` for the picker: "2025" rather than "17.0") and a moved limit
 `maxDateBefore`; the contract reads the server version (`VERSION_SQL`) and
 skips there with `ctx.skip()` — which needs `it.for`, since `it.each` passes no

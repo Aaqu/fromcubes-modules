@@ -11,7 +11,8 @@ const {
 
 const { Bound } = require("../bound");
 const { utcWallClock } = require("./time");
-const { exactNumber } = require("./read");
+const { exactNumber, column } = require("./read");
+const { parseSql } = require("../sql/parse");
 
 const DIALECT = "clickhouse";
 
@@ -207,7 +208,24 @@ function fromClickHouse(value, type) {
   return value;
 }
 
+/**
+ * One statement per query. The server refuses `SELECT 1; SELECT 2` itself, but
+ * an INSERT reads everything after VALUES as data: `INSERT …; INSERT …` wrote
+ * the first row and dropped the rest without a word. A `;` with anything but
+ * comments after it, outside strings and comments, is refused before sending.
+ */
+function assertOneStatement(text) {
+  const code = parseSql(text, DIALECT).code;
+  const at = code.indexOf(";");
+  if (at >= 0 && code.slice(at).replace(/[;\s]/g, "") !== "") {
+    throw new QueryError("cannot run several statements in one query — send them one by one", {
+      dialect: DIALECT,
+    });
+  }
+}
+
 async function execute(client, compiled) {
+  assertOneStatement(compiled.text);
   const params = {};
   for (const [key, value] of Object.entries(compiled.values)) params[key] = toClickHouse(value);
   const statement = head(compiled.text);
@@ -221,7 +239,8 @@ async function execute(client, compiled) {
       for (const [key, value] of Object.entries(row)) out[key] = fromClickHouse(value, types[key]);
       return out;
     });
-    return { rows, rowCount: rows.length };
+    // ClickHouse's own type names, case-sensitive: Nullable(String), Int32 …
+    return { rows, rowCount: rows.length, columns: meta.map((m) => column(m.name, m.type)) };
   }
 
   const result = await client.command({ query: compiled.text, query_params: params });
@@ -229,7 +248,11 @@ async function execute(client, compiled) {
   // lightweight UPDATE/DELETE report 0 whatever they changed (measured), so
   // they report no count at all rather than a plausible wrong one.
   const written = result && result.summary ? Number(result.summary.written_rows) : NaN;
-  return { rows: [], rowCount: INSERTS.test(statement) && Number.isFinite(written) ? written : null };
+  return {
+    rows: [],
+    rowCount: INSERTS.test(statement) && Number.isFinite(written) ? written : null,
+    columns: [],
+  };
 }
 
 async function closePool(client) {

@@ -913,6 +913,11 @@
     <dd>Rows, the first row, the affected row count, or the result sets, depending on Result.</dd>
     <dt>rowCount <span class="property-type">number</span></dt>
     <dd>Rows returned, or rows affected for INSERT/UPDATE/DELETE. With result sets, the rows of all sets together.</dd>
+    <dt class="optional">columns <span class="property-type">array</span></dt>
+    <dd>
+      For a statement that returns rows: <code>[{name, type}]</code>, one per column, also when no row matched.
+      <code>type</code> is the database's own type name, or <code>null</code> where the driver cannot name it.
+    </dd>
     <dt class="optional">rowCounts <span class="property-type">array</span></dt>
     <dd>With result sets only: rows per set, in order.</dd>
     <dt class="optional">output <span class="property-type">object</span></dt>

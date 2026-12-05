@@ -14,7 +14,7 @@ const {
 
 const { Bound } = require("../bound");
 const { prepareDatabase } = require("../sqlite-files");
-const { exactNumber } = require("./read");
+const { exactNumber, column } = require("./read");
 const { utcWallClock } = require("./time");
 
 const DIALECT = "duckdb";
@@ -391,12 +391,14 @@ async function execute(pool, compiled) {
           });
           return row;
         });
-        return { rows, rowCount: rows.length };
+        // DuckDB's names: INTEGER, DECIMAL(4,2), VARCHAR[] …
+        const columns = names.map((name, i) => column(name, types[i] ? types[i].toString() : null));
+        return { rows, rowCount: rows.length, columns };
       }
       if (reader.returnType === api.ResultReturnType.CHANGED_ROWS) {
-        return { rows: [], rowCount: Number(reader.rowsChanged) };
+        return { rows: [], rowCount: Number(reader.rowsChanged), columns: [] };
       }
-      return { rows: [], rowCount: null };
+      return { rows: [], rowCount: null, columns: [] };
     } finally {
       prepared.destroySync();
     }

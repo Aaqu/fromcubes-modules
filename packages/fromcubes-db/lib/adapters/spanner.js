@@ -13,7 +13,7 @@ const {
 } = require("../errors");
 
 const { Bound } = require("../bound");
-const { exactNumber } = require("./read");
+const { exactNumber, column } = require("./read");
 const { utcWallClock } = require("./time");
 
 const DIALECT = "spanner";
@@ -342,6 +342,21 @@ function fromSpanner(value) {
   }
 }
 
+/** GoogleSQL's name for a type from the result metadata: INT64, STRING, ARRAY<INT64> … */
+function spannerTypeName(type) {
+  if (!type || typeof type.code !== "string") return null;
+  if (type.code === "ARRAY") {
+    const inner = spannerTypeName(type.arrayElementType);
+    return inner ? `ARRAY<${inner}>` : "ARRAY";
+  }
+  return type.code;
+}
+
+function spannerColumns(metadata) {
+  const fields = (metadata && metadata.rowType && metadata.rowType.fields) || [];
+  return fields.map((f) => column(f.name, spannerTypeName(f.type)));
+}
+
 function rowObject(row) {
   const out = {};
   for (const field of row) out[field.name] = fromSpanner(field.value);
@@ -359,7 +374,7 @@ async function execute(pool, compiled, opts = {}) {
     }
     const [operation] = await pool.database.updateSchema([compiled.text]);
     await operation.promise();
-    return { rows: [], rowCount: null };
+    return { rows: [], rowCount: null, columns: [] };
   }
   const request = { sql: compiled.text, ...bindAll(values), gaxOptions: gax(pool, opts) };
   if (kind === "dml") {
@@ -367,16 +382,16 @@ async function execute(pool, compiled, opts = {}) {
     // (retried by the client if Spanner aborts it). THEN RETURN rows come back
     // like a SELECT's; the count is the server's exact one.
     return pool.database.runTransactionAsync(async (tx) => {
-      const [rows, stats] = await tx.run(request);
+      const [rows, stats, metadata] = await tx.run(request);
       await tx.commit();
       const count = stats && stats.rowCountExact !== undefined ? Number(stats.rowCountExact) : null;
-      return { rows: rows.map(rowObject), rowCount: count };
+      return { rows: rows.map(rowObject), rowCount: count, columns: spannerColumns(metadata) };
     });
   }
   // Everything else is a read in a single-use, strongly consistent snapshot.
-  const [rows] = await pool.database.run(request);
+  const [rows, , metadata] = await pool.database.run(request);
   const out = rows.map(rowObject);
-  return { rows: out, rowCount: out.length };
+  return { rows: out, rowCount: out.length, columns: spannerColumns(metadata) };
 }
 
 // gRPC status codes (google.rpc.Code).

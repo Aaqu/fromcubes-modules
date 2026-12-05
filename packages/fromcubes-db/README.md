@@ -102,7 +102,8 @@ or a literal. The connection's user and password are not typedInputs, because a 
 stored encrypted and outside the flow file; they take an environment variable through a source
 picker of their own — see [User and password](#user-and-password).
 
-Result lands on `msg.payload` (configurable), with `msg.rowCount` alongside.
+Result lands on `msg.payload` (configurable), with `msg.rowCount` alongside, and `msg.columns` for a
+statement that returns rows.
 
 The dialog is split in two: **Query** carries the statement and its parameters, **Connection**
 carries what you set once — the connection itself, the result shape, the message property it
@@ -221,6 +222,18 @@ Placeholders inside string literals, comments and quoted identifiers are left al
 `msg.rowCount` comes with each of them. With result sets it is the rows of all sets together, and
 `msg.rowCounts` holds the rows per set, in order.
 
+A statement that returns rows also sets `msg.columns` — every shape but the count and result sets —
+and it is there when no row matched, so an empty table still has its header:
+
+```js
+msg.columns = [{ name: "name", type: "varchar" }, { name: "age", type: "int" }]
+```
+
+`name` is the key the rows use; `type` is the database's own name for the column's type, spelled
+as that database spells it (`int4` on PostgreSQL, `NUMBER` on Oracle, `Nullable(String)` on
+ClickHouse), or `null` where the driver cannot name it — an expression on SQLite, an extension's
+type on PostgreSQL. An INSERT, UPDATE or DELETE without `RETURNING` has no `msg.columns`.
+
 ### Result sets
 
 For a stored procedure that returns several SELECTs — ordinary on SQL Server. Set **Result** to
@@ -275,6 +288,13 @@ call and a `FETCH ALL` per cursor between one `BEGIN` and `COMMIT` on one connec
 that also writes keeps what it wrote, a failure rolls all of it back. Several statements with a
 bound value are refused there by the protocol itself, and on MySQL the driver keeps
 multi-statement off — only `CALL` returns sets.
+
+### One statement per query
+
+A query runs one statement. `UPDATE …; SELECT …` is refused with an error before anything runs —
+on every database but SQL Server, where a T-SQL batch is a single request by design (the result
+is its first SELECT). A trailing `;` and comments are fine, and so is a block that is one
+statement to its database: a `DO $$ … $$`, a PL/SQL `BEGIN … END;`, a trigger body.
 
 ### Output parameters
 
@@ -604,8 +624,16 @@ const pool = new ManagedPool({
   password: '...',
 });
 
-const { rows } = await pool.query('SELECT * FROM users WHERE id = :id', { id: 5 });
+const { rows, columns } = await pool.query('SELECT * FROM users WHERE id = :id', { id: 5 });
+// columns: [{ name: 'id', type: 'int4' }, …] — also when rows is empty
 await pool.close();
+```
+
+Driver settings go in `options`, merged over the package's own defaults — on PostgreSQL, for
+instance, `options: { application_name: 'reports' }` replaces the default `fromcubes-db`:
+
+```js
+new ManagedPool({ dialect: 'postgres', host: 'localhost', database: 'app', options: { application_name: 'reports' } });
 ```
 
 ## Development
@@ -620,8 +648,9 @@ npm run lint && npm run format:check
 
 Integration tests start one container per database (images in `tests/integration/images.js`;
 `FCDB_IMAGE_MYSQL=mysql:8.4` and the like swap one). CI runs the newest line of each product and
-the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7, MariaDB
-10.11, 11.4, 11.8 and 12.3, SQL Server 2022 — where types a version lacks (MySQL `VECTOR` before 9.0,
+the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, YugabyteDB 2025.2, MySQL 8.4
+and 9.7, MariaDB 10.11, 11.4, 11.8 and 12.3, TiDB 8.1, SQL Server 2022, Firebird 4.0, ClickHouse
+26.8, 26.3 and 25.8 — where types a version lacks (MySQL `VECTOR` before 9.0,
 SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite and DuckDB need none, they run against a temp
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.

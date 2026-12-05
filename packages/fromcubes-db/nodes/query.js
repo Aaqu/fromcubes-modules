@@ -150,6 +150,11 @@ module.exports = function (RED) {
 
       // Output parameters ride along with every shape, under their own names.
       if (result.output) msg.output = result.output;
+      // The result's columns, also when no row matched — a table's header.
+      // Only for a statement that returns rows; a count has no columns.
+      if (node.output !== "count" && Array.isArray(result.columns) && result.columns.length > 0) {
+        msg.columns = result.columns;
+      }
 
       if (node.output === "msgPerRow") {
         // One message per row, each a clone, so downstream mutation of one row

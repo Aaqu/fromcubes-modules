@@ -54,4 +54,18 @@ function vectorArray(value) {
   return value;
 }
 
-module.exports = { exactNumber, vectorArray, MAX_EXACT_DIGITS };
+/**
+ * One column of a result: its name as the driver reports it (the same key the
+ * rows use) and the database's own name for its type, spelled as that database
+ * spells it, or null where the driver cannot name it. Read from the result's
+ * metadata, so a SELECT that matched nothing still has its columns.
+ *
+ * @param {unknown} name
+ * @param {unknown} [type]
+ * @returns {{name: string, type: string|null}}
+ */
+function column(name, type) {
+  return { name: String(name), type: type === null || type === undefined || type === "" ? null : String(type) };
+}
+
+module.exports = { exactNumber, vectorArray, column, MAX_EXACT_DIGITS };

@@ -13,7 +13,7 @@ const {
 
 const { Bound, Out, InOut } = require("../bound");
 const { utcWallClock, hasOffset, fromUtcText } = require("./time");
-const { exactNumber, vectorArray } = require("./read");
+const { exactNumber, vectorArray, column } = require("./read");
 
 const DIALECT = "oracle";
 
@@ -369,6 +369,8 @@ async function execute(pool, compiled, options = {}) {
     return {
       rows: result.rows || [],
       rowCount: typeof result.rowsAffected === "number" ? result.rowsAffected : (result.rows || []).length,
+      // Oracle's names: NUMBER, VARCHAR2, TIMESTAMP WITH TIME ZONE …
+      columns: (result.metaData || []).map((m) => column(m.name, m.dbTypeName)),
       ...extra,
     };
   } finally {

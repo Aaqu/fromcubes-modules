@@ -13,7 +13,7 @@ const {
 
 const { Bound, Out, InOut } = require("../bound");
 const { instant, utcWallClock, hasOffset } = require("./time");
-const { exactNumber } = require("./read");
+const { exactNumber, column } = require("./read");
 
 const DIALECT = "mssql";
 
@@ -124,6 +124,14 @@ function mssqlInput(sql, value) {
  * else text. Each recordset carries its own column list, so a procedure's
  * third SELECT is read by its own columns, not the first one's.
  */
+/** Columns of a recordset in the server's order; `declaration` is the T-SQL name (int, nvarchar …). */
+function mssqlColumns(recordset) {
+  const columns = Object.values((recordset && recordset.columns) || {});
+  return columns
+    .sort((a, b) => a.index - b.index)
+    .map((c) => column(c.name, c.type && c.type.declaration ? c.type.declaration : null));
+}
+
 function readSet(sql, recordset) {
   const rows = recordset || [];
   const bigints = Object.values((recordset && recordset.columns) || {})
@@ -300,7 +308,12 @@ async function execute(pool, compiled, options = {}) {
   const rows = readSet(sql, result.recordset);
   const affected = Array.isArray(result.rowsAffected) ? result.rowsAffected.reduce((a, b) => a + b, 0) : 0;
 
-  return { rows, rowCount: rows.length > 0 ? rows.length : affected, ...extra };
+  return {
+    rows,
+    rowCount: rows.length > 0 ? rows.length : affected,
+    columns: mssqlColumns(result.recordset),
+    ...extra,
+  };
 }
 
 async function closePool(pool) {

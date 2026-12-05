@@ -12,6 +12,7 @@ const {
 
 const { Bound } = require("../bound");
 const { utcWallClock } = require("./time");
+const { column } = require("./read");
 const { byDatabase } = require("../sql/dialect");
 
 const DIALECT = "mysql";
@@ -166,8 +167,57 @@ function setsOf(result) {
   return [result];
 }
 
+// The wire protocol's column types under the names the SQL uses (what
+// information_schema.COLUMNS.DATA_TYPE says). Blob types carry text columns
+// too; the character set tells them apart (63 = binary).
+const MYSQL_TYPES = {
+  0: "decimal",
+  1: "tinyint",
+  2: "smallint",
+  3: "int",
+  4: "float",
+  5: "double",
+  6: "null",
+  7: "timestamp",
+  8: "bigint",
+  9: "mediumint",
+  10: "date",
+  11: "time",
+  12: "datetime",
+  13: "year",
+  14: "date",
+  15: "varchar",
+  16: "bit",
+  242: "vector",
+  245: "json",
+  246: "decimal",
+  247: "enum",
+  248: "set",
+  253: "varchar",
+  254: "char",
+  255: "geometry",
+};
+const BLOBS = { 249: "tiny", 250: "medium", 251: "long", 252: "" };
+const BINARY_CHARSET = 63;
+
+function mysqlTypeName(field) {
+  const code = field.columnType;
+  if (code in BLOBS) return `${BLOBS[code]}${field.characterSet === BINARY_CHARSET ? "blob" : "text"}`;
+  if ((code === 253 || code === 254) && field.characterSet === BINARY_CHARSET) {
+    return code === 253 ? "varbinary" : "binary";
+  }
+  return MYSQL_TYPES[code] || null;
+}
+
+function mysqlColumns(fields) {
+  // A CALL answers with one field list per set: the columns of the first, as
+  // its rows are what a plain shape reads.
+  const list = Array.isArray(fields) && Array.isArray(fields[0]) ? fields[0] : fields;
+  return (Array.isArray(list) ? list : []).filter(Boolean).map((field) => column(field.name, mysqlTypeName(field)));
+}
+
 async function execute(pool, compiled, options = {}) {
-  const [result] = await pool.execute(compiled.text, compiled.values.map(toMysql));
+  const [result, fields] = await pool.execute(compiled.text, compiled.values.map(toMysql));
 
   // Values are read by the pool's own settings (supportBigNumbers, UTC), the
   // same for every set as for a single result.
@@ -175,10 +225,11 @@ async function execute(pool, compiled, options = {}) {
 
   // SELECT gives an array of rows; DML gives a ResultSetHeader.
   if (Array.isArray(result)) {
-    return { rows: result, rowCount: result.length };
+    return { rows: result, rowCount: result.length, columns: mysqlColumns(fields) };
   }
   return {
     rows: [],
+    columns: [],
     rowCount: typeof result.affectedRows === "number" ? result.affectedRows : 0,
     // 0 is what an UPDATE or DELETE reports, not an id — leave it out rather
     // than handing the flow a plausible-looking zero.

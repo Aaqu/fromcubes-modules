@@ -4,14 +4,14 @@
     "type": "tab",
     "label": "CockroachDB quick start",
     "disabled": false,
-    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on CockroachDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure --accept-sql-without-tls\n\nOpen the **CockroachDB quick start** connection and enter user `root`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on CockroachDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.2 start-single-node --insecure --accept-sql-without-tls\n\nOpen the **CockroachDB quick start** connection and enter user `root`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
   },
   {
     "id": "fcdb-qs-cockroachdb-note",
     "type": "comment",
     "z": "fcdb-qs-cockroachdb",
     "name": "CockroachDB: create → insert → select → clear (see the tab's info)",
-    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on CockroachDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.1 start-single-node --insecure --accept-sql-without-tls\n\nOpen the **CockroachDB quick start** connection and enter user `root`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on CockroachDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-cockroachdb -p 26257:26257 cockroachdb/cockroach:v26.4.2 start-single-node --insecure --accept-sql-without-tls\n\nOpen the **CockroachDB quick start** connection and enter user `root`, no password — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
     "x": 260,
     "y": 40,
     "wires": []

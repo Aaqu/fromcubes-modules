@@ -15,6 +15,8 @@ const PASSWORD = "Str0ng!Passw0rd";
 // which works but is slow — hence the generous timeouts.
 runContract({
   dialect: "mssql",
+  // A T-SQL batch is one request; `a; b` runs both by design.
+  batches: true,
   async start() {
     if (config) return config;
     container = await new GenericContainer(imageFor("mssql"))
