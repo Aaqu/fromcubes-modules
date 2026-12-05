@@ -169,6 +169,32 @@ describe.skipIf(!HAS_SQLITE)("a deployed flow against a real SQLite database", (
     expect(read.payload).toEqual([{ name: "ann", age: 30 }]);
   });
 
+  it("sends the columns of a result, also when no row matched", async () => {
+    const db = await freshDatabase();
+    await helper.load(NODES, [
+      ...flow(db, [
+        { id: "ins", ...INSERT },
+        { id: "sel", sql: "SELECT name, age FROM users WHERE name = 'nobody'", params: [] },
+      ]),
+    ]);
+    const out = helper.getNode("out");
+
+    let received = nextMessage(out);
+    helper.getNode("sel").receive({});
+    const empty = await received;
+    expect(empty.payload).toEqual([]);
+    expect(empty.columns).toEqual([
+      { name: "name", type: "TEXT" },
+      { name: "age", type: "INTEGER" },
+    ]);
+
+    // A statement that returns no rows carries no columns.
+    received = nextMessage(out);
+    helper.getNode("ins").receive({ payload: "ann" });
+    const written = await received;
+    expect(written.columns).toBeUndefined();
+  });
+
   it("stores a hostile value as text and keeps the table", async () => {
     const db = await freshDatabase();
     const payload = "'; DROP TABLE users; --";

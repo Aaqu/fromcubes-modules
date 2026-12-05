@@ -12,7 +12,7 @@ const {
 
 const { Bound } = require("../bound");
 const { prepareDatabase } = require("../sqlite-files");
-const { exactNumber } = require("./read");
+const { exactNumber, column } = require("./read");
 
 const DIALECT = "sqlite";
 
@@ -131,8 +131,31 @@ function fromSqliteRow(row, json) {
   return out;
 }
 
+/**
+ * SQLite prepares the first statement of a text and quietly drops the rest:
+ * `INSERT …; SELECT …` ran the INSERT and lost the SELECT. `sourceSQL` is the
+ * text of the statement it prepared; anything after it but comments and empty
+ * statements is a second statement, refused before the first one runs.
+ */
+function assertOneStatement(statement, text) {
+  const first = statement.sourceSQL;
+  if (typeof first !== "string") return;
+  const at = text.indexOf(first);
+  const rest = at < 0 ? "" : text.slice(at + first.length);
+  const left = rest
+    .replace(/--[^\n]*/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/[;\s]/g, "");
+  if (left !== "") {
+    throw new QueryError("cannot run several statements in one query — send them one by one", {
+      dialect: DIALECT,
+    });
+  }
+}
+
 async function execute(db, compiled) {
   const statement = db.prepare(compiled.text);
+  assertOneStatement(statement, compiled.text);
   // An INTEGER past 2^53 otherwise throws and the whole row is unreadable.
   statement.setReadBigInts(true);
   const values = compiled.values.map(toSqliteValue);
@@ -147,12 +170,15 @@ async function execute(db, compiled) {
     // break just because the flow points at SQLite.
     const json = jsonColumns(statement);
     const rows = statement.all(...values).map((row) => fromSqliteRow(row, json));
-    return { rows, rowCount: rows.length };
+    // The declared type, as written in CREATE TABLE; an expression has none.
+    const columns = statement.columns().map((c) => column(c.name, c.type));
+    return { rows, rowCount: rows.length, columns };
   }
 
   const result = statement.run(...values);
   return {
     rows: [],
+    columns: [],
     rowCount: Number(result.changes || 0),
     // lastInsertRowid keeps whatever this connection inserted last, so after an
     // UPDATE it is a stale id from an earlier statement. Only an INSERT gets to

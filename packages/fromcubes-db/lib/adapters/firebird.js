@@ -11,7 +11,41 @@ const {
 } = require("../errors");
 
 const { Bound } = require("../bound");
-const { exactNumber } = require("./read");
+const { exactNumber, column } = require("./read");
+
+// The driver's names for Firebird's wire types, as the SQL spells them.
+const FIREBIRD_TYPES = {
+  TEXT: "CHAR",
+  VARYING: "VARCHAR",
+  SHORT: "SMALLINT",
+  LONG: "INTEGER",
+  INT64: "BIGINT",
+  INT128: "INT128",
+  FLOAT: "FLOAT",
+  DOUBLE: "DOUBLE PRECISION",
+  D_FLOAT: "DOUBLE PRECISION",
+  TIMESTAMP: "TIMESTAMP",
+  TIME: "TIME",
+  DATE: "DATE",
+  TIMESTAMP_TZ: "TIMESTAMP WITH TIME ZONE",
+  TIMESTAMP_TZ_EX: "TIMESTAMP WITH TIME ZONE",
+  TIME_TZ: "TIME WITH TIME ZONE",
+  TIME_TZ_EX: "TIME WITH TIME ZONE",
+  DEC16: "DECFLOAT(16)",
+  DEC34: "DECFLOAT(34)",
+  BOOLEAN: "BOOLEAN",
+  ARRAY: "ARRAY",
+  NULL: "NULL",
+};
+const SCALED = new Set(["SHORT", "LONG", "INT64", "INT128"]);
+
+function firebirdTypeName(field) {
+  const name = field.typeName;
+  // NUMERIC and DECIMAL travel as integers with a negative scale.
+  if (SCALED.has(name) && field.scale < 0) return "NUMERIC";
+  if (name === "BLOB") return field.subType === 1 ? "BLOB SUB_TYPE TEXT" : "BLOB";
+  return FIREBIRD_TYPES[name] || null;
+}
 
 const DIALECT = "firebird";
 
@@ -384,6 +418,7 @@ async function execute(pool, compiled) {
     const isSelect = out.length > 0 || (result.fields && result.fields.length > 0);
     return {
       rows: out,
+      columns: (result.fields || []).map((f) => column(f.alias || f.field, firebirdTypeName(f))),
       rowCount: isSelect ? out.length : typeof result.affectedRows === "number" ? result.affectedRows : 0,
     };
   } finally {

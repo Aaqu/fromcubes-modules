@@ -12,7 +12,8 @@ const {
 
 const { Bound } = require("../bound");
 const { instant, utcWallClock, fromUtcText, pad } = require("./time");
-const { exactNumber, vectorArray } = require("./read");
+const { exactNumber, vectorArray, column } = require("./read");
+const { APP_NAME } = require("../settings");
 
 const DIALECT = "postgres";
 
@@ -54,7 +55,9 @@ async function createPool(config) {
     // Applied per connection, so a runaway statement cannot pin a pool slot.
     statement_timeout: config.queryTimeoutMs,
     query_timeout: config.queryTimeoutMs,
-    application_name: "fromcubes-db",
+    // The default only: options (the dialog's "Application name", or a
+    // library caller's own) come after it and win.
+    application_name: APP_NAME,
     // The read side of ./time.js: a timestamp without a zone and a date are UTC
     // wall clocks here, as they were written. For this pool only — pg's global
     // parsers belong to every other pg user in the Node-RED process.
@@ -136,13 +139,62 @@ function toPg(value) {
   return value;
 }
 
+/**
+ * Always the extended protocol. Without values pg would use the simple one,
+ * which runs every statement of `UPDATE …; SELECT …` and answers with an array
+ * of results — the statements ran, the node saw none of it. The extended
+ * protocol is what binds values anyway, and there the server refuses a second
+ * statement before running the first ("cannot insert multiple commands into a
+ * prepared statement"): one statement per query, with or without values.
+ */
+function pgQuery(compiled) {
+  return { text: compiled.text, values: compiled.values.map(toPg), queryMode: "extended" };
+}
+
+// Type names by OID: pg's own built-in list, plus the array types it leaves out.
+let typeNames = null;
+const ARRAY_TYPES = {
+  1000: "bool[]",
+  1001: "bytea[]",
+  1005: "int2[]",
+  1007: "int4[]",
+  1009: "text[]",
+  1014: "bpchar[]",
+  1015: "varchar[]",
+  1016: "int8[]",
+  1021: "float4[]",
+  1022: "float8[]",
+  1115: "timestamp[]",
+  1182: "date[]",
+  1183: "time[]",
+  1185: "timestamptz[]",
+  1231: "numeric[]",
+  199: "json[]",
+  2951: "uuid[]",
+  3807: "jsonb[]",
+};
+
+function pgTypeName(oid) {
+  if (!typeNames) {
+    typeNames = { ...ARRAY_TYPES };
+    for (const [name, id] of Object.entries(require("pg").types.builtins)) typeNames[id] = name.toLowerCase();
+  }
+  return typeNames[oid] || null;
+}
+
+/** Columns from pg's field list; an extension's type (vector, …) has no name here. */
+function pgColumns(fields) {
+  return (Array.isArray(fields) ? fields : []).map((field) => column(field.name, pgTypeName(field.dataTypeID)));
+}
+
 async function execute(pool, compiled, options = {}) {
   if (options.resultSets) return executeSets(pool, compiled);
-  const result = await pool.query({ text: compiled.text, values: compiled.values.map(toPg) });
+  const result = await pool.query(pgQuery(compiled));
   return {
     rows: Array.isArray(result.rows) ? result.rows : [],
     rowCount: typeof result.rowCount === "number" ? result.rowCount : 0,
     command: result.command,
+    columns: pgColumns(result.fields),
   };
 }
 
@@ -175,7 +227,7 @@ async function executeSets(pool, compiled) {
   try {
     await client.query("BEGIN");
     try {
-      const result = await client.query({ text: compiled.text, values: compiled.values.map(toPg) });
+      const result = await client.query(pgQuery(compiled));
       const fields = Array.isArray(result.fields) ? result.fields : [];
       const cursorFields = fields.filter((field) => field.dataTypeID === REFCURSOR_OID);
       let sets;
@@ -237,4 +289,13 @@ function translateError(err) {
   return new QueryError(err.message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toPg, REFCURSOR_OID };
+module.exports = {
+  dialect: DIALECT,
+  createPool,
+  execute,
+  closePool,
+  translateError,
+  toPg,
+  pgTypeName,
+  REFCURSOR_OID,
+};

@@ -924,7 +924,8 @@ WHERE id = <span class="bind">:id</span></code></pre>
             <h3>Wire it up and deploy</h3>
             <p>
               inject → db query → debug. Rows arrive on <code>msg.payload</code> with <code>msg.rowCount</code> beside
-              them. The node's status reads <code>1 row</code> in green, or shows the error in red.
+              them, and the columns on <code>msg.columns</code> — <code>[{name, type}]</code>, there even when no row
+              matched. The node's status reads <code>1 row</code> in green, or shows the error in red.
             </p>
             <p>
               A filled <strong>dot</strong> is always this node's own doing. A hollow <strong>ring</strong> is the
@@ -1967,9 +1968,11 @@ BEGIN bump(:counter); END;                    -- Oracle, counter IN OUT NUMBER</
 
       <h3>One statement per node</h3>
       <p>
-        A query node runs a single statement. Multi-statement batches are not supported, and on MySQL they are disabled
-        at the driver. A stored procedure that returns several SELECTs is one statement — read it with
-        <a href="#result-sets">result sets</a>.
+        A query node runs a single statement. <code>UPDATE …; SELECT …</code> is refused with an error before anything
+        runs, on every database but SQL Server, where a T-SQL batch is one request by design. A trailing <code>;</code>,
+        comments, and a block that is one statement to its database (<code>DO $$ … $$</code>, a PL/SQL
+        <code>BEGIN … END;</code>) are fine. A stored procedure that returns several SELECTs is one statement — read it
+        with <a href="#result-sets">result sets</a>.
       </p>
 
       <h3>No streaming of huge results</h3>

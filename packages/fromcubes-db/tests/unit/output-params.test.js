@@ -318,6 +318,7 @@ describe("SQL Server: OUTPUT parameters", () => {
     expect(await mssql.execute(pool, compile("SELECT 1 AS a", {}, "mssql"))).toEqual({
       rows: [{ a: 1 }],
       rowCount: 1,
+      columns: [],
     });
   });
 });

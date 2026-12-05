@@ -304,6 +304,16 @@ PostgreSQL deliberately unsupported: CALL already returns INOUT/OUT values as
 its row, named after the procedure's parameters — mapping them onto
 placeholders would be a guess; send the value as a plain input (pinned).
 
+**Every row-returning result carries `columns`** (`[{name, type}]`, `column()`
+in `lib/adapters/read.js`), read from the driver's metadata so an empty SELECT
+still has them; `[]` for a statement without rows. `type` is the database's own
+spelling or `null` — never invented: pg names built-in OIDs (+ common arrays),
+mysql2's protocol codes map to information_schema names (blob vs text by
+charset 63), mssql's `declaration`, Oracle's `dbTypeName`, SQLite's declared
+type, Firebird's wire type to SQL, ClickHouse/DuckDB/Spanner as reported. The
+node sets `msg.columns` for every shape but count and result sets, only when
+non-empty. Result sets carry no columns (yet).
+
 **Rows are passed on exactly as the driver reported them.** No column renaming —
 Oracle's upper case is Oracle's. This was a deliberate removal; do not add a
 normalisation option back without asking.
@@ -454,7 +464,14 @@ Say so plainly when asked; none of these are oversights.
 
 - No SQL from `msg` — see The one rule.
 - No transactions across nodes. Each query node commits on its own.
-- One statement per node; multi-statement is off at the MySQL driver. A stored
+- One statement per node, refused before it runs: mysql2 `multipleStatements:
+  false`; PostgreSQL always `queryMode: "extended"` (the simple protocol pg
+  picks for a query without values ran `a; b` whole and returned an array the
+  adapter dropped); SQLite checks `statement.sourceSQL` (node:sqlite prepares
+  the first statement and silently drops the rest); ClickHouse checks the
+  lexed text (an INSERT reads everything after VALUES as data). Oracle,
+  Firebird, DuckDB and Spanner refuse it themselves. SQL Server is the
+  exception (`batches` in the contract): a T-SQL batch is one request. A stored
   procedure returning several SELECTs is one statement (the "result sets"
   shape); its OUTPUT parameters and RETURN value are output parameters.
 - No streaming — a result set is fully materialised before the message is sent.

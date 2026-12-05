@@ -359,4 +359,4 @@ function mergeOptions(base, extra) {
   return out;
 }
 
-module.exports = { driverConfigFor, FIELDS };
+module.exports = { driverConfigFor, FIELDS, APP_NAME };

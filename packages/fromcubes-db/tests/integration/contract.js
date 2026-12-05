@@ -1003,6 +1003,29 @@ export function runContract(spec) {
       expect(Array.isArray(read.rows)).toBe(true);
     });
 
+    // SQL Server runs a T-SQL batch as one request — a stored procedure body is
+    // one — so only there is `a; b` a single statement (spec.batches).
+    it.skipIf(spec.batches)("refuses two statements in one query and runs neither", async () => {
+      await pool.query(clear, {});
+      const one = "INSERT INTO users (name, full_name, age) VALUES ('multi-1', 'm', 1)";
+      const two = "INSERT INTO users (name, full_name, age) VALUES ('multi-2', 'm', 2)";
+      // No values: the case PostgreSQL's simple protocol used to run whole.
+      await expect(pool.query(`${one}; ${two}`, {})).rejects.toBeInstanceOf(DbError);
+      const { rows } = await pool.query("SELECT name FROM users", {});
+      expect(rows).toHaveLength(0);
+    });
+
+    it("names the columns of a result, also when no row matched", async () => {
+      await pool.query(clear, {});
+      const empty = await pool.query("SELECT name, age FROM users WHERE name = :name", { name: "nobody" });
+      expect(empty.rows).toHaveLength(0);
+      expect(empty.columns.map((c) => c.name.toLowerCase())).toEqual(["name", "age"]);
+      for (const c of empty.columns) expect(typeof c.type).toBe("string");
+
+      const written = await pool.query(insert, { name: "cols", full: "c", age: 3 });
+      expect(written.columns).toEqual([]);
+    });
+
     it("binds undefined as null only when the connection says so", async () => {
       await pool.query(clear, {});
       await expect(pool.query(insert, { name: "u", full: undefined, age: 1 })).rejects.toBeInstanceOf(DbError);
