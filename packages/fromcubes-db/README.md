@@ -620,8 +620,9 @@ npm run lint && npm run format:check
 
 Integration tests start one container per database (images in `tests/integration/images.js`;
 `FCDB_IMAGE_MYSQL=mysql:8.4` and the like swap one). CI runs the newest line of each product and
-the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7, MariaDB
-10.11, 11.4, 11.8 and 12.3, SQL Server 2022 — where types a version lacks (MySQL `VECTOR` before 9.0,
+the older ones still widely used — PostgreSQL 15, CockroachDB 25.4, YugabyteDB 2025.2, MySQL 8.4
+and 9.7, MariaDB 10.11, 11.4, 11.8 and 12.3, TiDB 8.1, SQL Server 2022, Firebird 4.0, ClickHouse
+26.8, 26.3 and 25.8 — where types a version lacks (MySQL `VECTOR` before 9.0,
 SQL Server `json` before 2025) are skipped, and the picker marks them `9.0+` — SQLite and DuckDB need none, they run against a temp
 file. SQL Server is amd64-only and runs under emulation on Apple Silicon; the Oracle image is
 large and slow on first pull.

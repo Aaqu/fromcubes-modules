@@ -4,14 +4,14 @@
     "type": "tab",
     "label": "YugabyteDB quick start",
     "disabled": false,
-    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on YugabyteDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.1-b6 bin/yugabyted start --background=false\n\nOpen the **YugabyteDB quick start** connection and enter user `yugabyte`, password `yugabyte` — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on YugabyteDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.2-b1 bin/yugabyted start --background=false\n\nOpen the **YugabyteDB quick start** connection and enter user `yugabyte`, password `yugabyte` — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**."
   },
   {
     "id": "fcdb-qs-yugabytedb-note",
     "type": "comment",
     "z": "fcdb-qs-yugabytedb",
     "name": "YugabyteDB: create → insert → select → clear (see the tab's info)",
-    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on YugabyteDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.1-b6 bin/yugabyted start --background=false\n\nOpen the **YugabyteDB quick start** connection and enter user `yugabyte`, password `yugabyte` — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
+    "info": "**What:** creates the table `fromcubes_demo` on deploy, inserts a row, reads the latest ten back and clears the table — on YugabyteDB.\n\n**How:**\n\nStart a local server:\n\n    docker run -d --name fromcubes-yugabytedb -p 5433:5433 yugabytedb/yugabyte:2026.1.3.2-b1 bin/yugabyted start --background=false\n\nOpen the **YugabyteDB quick start** connection and enter user `yugabyte`, password `yugabyte` — an example cannot carry credentials.\n\nDeploy, then press the buttons. Both parameters declare their column's type, so `reading: \"abc\"` is refused before it reaches the database.\n\n**Expected:** each result in the Debug sidebar and in the Node-RED log (the terminal it runs in); errors under **error**.",
     "x": 260,
     "y": 40,
     "wires": []

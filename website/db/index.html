@@ -4,7 +4,25 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>fromcubes-db — SQL databases for Node-RED</title>
+<meta
+  name="description"
+  content="fromcubes-db: Node-RED nodes for seventeen SQL databases. You write the SQL; values are always bound as parameters."
+/>
 <link rel="canonical" href="https://aaqu.github.io/fromcubes-modules/db/" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="fromcubes-db" />
+<meta property="og:title" content="fromcubes-db — SQL databases for Node-RED" />
+<meta
+  property="og:description"
+  content="Node-RED nodes for seventeen SQL databases. You write the SQL; values are always bound as parameters."
+/>
+<meta property="og:url" content="https://aaqu.github.io/fromcubes-modules/db/" />
+<meta property="og:image" content="https://aaqu.github.io/fromcubes-modules/img/og-image.png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="fromcubes-db — SQL databases for Node-RED" />
+<meta name="twitter:image" content="https://aaqu.github.io/fromcubes-modules/img/og-image.png" />
 
 <style>
   /* The palette of the main fromcubes site (website/index.html), mapped onto
@@ -72,6 +90,13 @@
   }
   header.site nav a:hover {
     color: var(--ink);
+  }
+  header.site nav a.discord-pill {
+    color: #fff;
+    background: #5865f2;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-weight: 600;
   }
 
   * {
@@ -587,13 +612,13 @@
 
 <header class="site">
   <div class="inner">
-    <a class="logo" href="../">fromcubes-<span>db</span></a>
+    <a class="logo" href="../" title="All fromcubes modules">fromcubes-<span>db</span></a>
     <nav>
       <a href="../">All modules</a>
       <a href="../react/">fromcubes-react</a>
       <a href="https://www.npmjs.com/package/@aaqu/fromcubes-db">npm</a>
       <a href="https://github.com/Aaqu/fromcubes-modules/tree/main/packages/fromcubes-db">GitHub</a>
-      <a href="https://discord.gg/KYzsfKkYxX">Discord</a>
+      <a class="discord-pill" href="https://discord.gg/KYzsfKkYxX">Discord</a>
     </nav>
   </div>
 </header>
@@ -628,7 +653,7 @@
         does.
       </p>
       <div class="chips">
-        <span class="chip">11 databases</span>
+        <span class="chip">17 databases</span>
         <span class="chip">Node-RED ≥ 5</span>
         <span class="chip">Node ≥ 24</span>
         <span class="chip">Apache-2.0</span>
@@ -1213,11 +1238,11 @@ WHERE id = <span class="bind">:id</span></code></pre>
         <code>geomcollection</code> came out of MariaDB, which refuses it.
       </p>
       <p>
-        The same suite runs on the older lines still widely used — PostgreSQL 15, CockroachDB 25.4, MySQL 8.4 and 9.7,
-        MariaDB 10.11, 11.4, 11.8 and 12.3, SQL Server 2022. The picker lists the newest catalogue and marks what an
-        older server has not got with the version that brought it: <code>vector(n) — 9.0+</code> on MySQL,
-        <code>json — 2025+</code> on SQL Server. MariaDB's <code>TIMESTAMP</code> reaches 2106 only from 11.5; before
-        that it ends in 2038.
+        The same suite runs on the older lines still widely used — PostgreSQL 15, CockroachDB 25.4, YugabyteDB 2025.2,
+        MySQL 8.4 and 9.7, MariaDB 10.11, 11.4, 11.8 and 12.3, TiDB 8.1, SQL Server 2022, Firebird 4.0, ClickHouse 26.8,
+        26.3 and 25.8. The picker lists the newest catalogue and marks what an older server has not got with the version
+        that brought it: <code>vector(n) — 9.0+</code> on MySQL, <code>json — 2025+</code> on SQL Server. MariaDB's
+        <code>TIMESTAMP</code> reaches 2106 only from 11.5; before that it ends in 2038.
       </p>
     </section>
 
@@ -2039,6 +2064,12 @@ await pool.close();</code></pre>
       <p>
         Documentation for <code>@aaqu/fromcubes-db</code>. Written by hand alongside the package — where this page and
         the node's own help pane in the editor disagree, the help pane ships with the code you are actually running.
+      </p>
+      <p>
+        © Aaqu — Apache-2.0 · <a href="https://github.com/Aaqu/fromcubes-modules">GitHub</a> ·
+        <a href="https://www.npmjs.com/package/@aaqu/fromcubes-db">npm</a> ·
+        <a href="https://discord.gg/KYzsfKkYxX">Discord</a> ·
+        <a href="https://github.com/sponsors/Aaqu">Sponsor</a>
       </p>
     </footer>
   </main>
