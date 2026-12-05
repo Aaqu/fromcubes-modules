@@ -27,6 +27,11 @@ updates:
       # the next majors are ESM-only and need a newer Node.
       - dependency-name: "@csstools/*"
         update-types: [version-update:semver-major]
+      # Tests only (devDependency): at runtime the packages borrow the express
+      # Node-RED ships (4.x in Node-RED 5). Testing against another major would
+      # test something that never runs — follow Node-RED, not npm.
+      - dependency-name: "express"
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directory: /
