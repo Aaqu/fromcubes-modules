@@ -38,6 +38,7 @@ const CONNECTION_CODES = new Set([
   "ER_ACCESS_DENIED_ERROR",
   "ER_BAD_DB_ERROR",
   "ER_CON_COUNT_ERROR",
+  "PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED", // caching_sha2_password without TLS
 ]);
 
 /**

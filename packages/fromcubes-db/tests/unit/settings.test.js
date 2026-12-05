@@ -55,6 +55,12 @@ describe("driverConfigFor — MySQL", () => {
     });
   });
 
+  it("fetches the server's RSA key only when allowed", () => {
+    expect(driverConfigFor("mysql", {}).options.allowPublicKeyRetrieval).toBeUndefined();
+    expect(driverConfigFor("mysql", { myPublicKey: false }).options.allowPublicKeyRetrieval).toBeUndefined();
+    expect(driverConfigFor("mysql", { myPublicKey: true }).options.allowPublicKeyRetrieval).toBe(true);
+  });
+
   it("passes charset and timezone only when set", () => {
     const empty = driverConfigFor("mysql", { myCharset: "  ", myTimezone: "" });
     expect(empty.options.charset).toBeUndefined();
