@@ -852,7 +852,8 @@ return msg;</pre>
               <td><code>send(payload, topic?)</code></td>
               <td>
                 Emits a message on the portal node's output wire. The message carries <code>msg._client</code> so
-                replies can target just this browser tab.
+                replies can target just this browser tab. Messages sent before the page first connects are held (up to
+                50) and delivered on connect; messages sent during a later disconnect are dropped.
               </td>
             </tr>
             <tr>

@@ -224,6 +224,12 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
           // Flushed in onopen so node status can go red even when the
           // exception fires synchronously during initial bundle execution.
           _pendingRuntimeError: null,
+          // Frames passed to send() before the FIRST connection opened; a mount
+          // effect usually runs a few ms ahead of it. Flushed in onopen, oldest
+          // first. Never used after a later disconnect: replaying an old "save"
+          // minutes afterwards would be worse than losing it.
+          _outbox: [],
+          _outboxMax: 50,
           // Page-load timestamp + guarded reload: never reload within 2s of
           // load, so a briefly-inconsistent server (error page served while a
           // "ready" version hash is advertised over WS) cannot drive a tight
@@ -252,6 +258,7 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
                 try { ws.send(JSON.stringify({ type: 'runtime_error', message: this._pendingRuntimeError })); } catch(_) {}
                 this._pendingRuntimeError = null;
               }
+              this._outbox.splice(0).forEach(frame => ws.send(frame));
             };
 
             ws.onmessage = (e) => {
@@ -366,8 +373,13 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
           },
 
           send(payload, topic) {
-            if (this._ws && this._ws.readyState === 1)
-              this._ws.send(JSON.stringify({ type: 'output', payload, topic: topic || '' }));
+            const open = this._ws && this._ws.readyState === 1;
+            if (!open && this._wasConnected) return;
+            // Serialized now, so a payload mutated before onopen goes out as it was.
+            const frame = JSON.stringify({ type: 'output', payload, topic: topic || '' });
+            if (open) this._ws.send(frame);
+            else if (this._outbox.length < this._outboxMax) this._outbox.push(frame);
+            else console.warn('[fromcubes] not connected yet, send() queue is full: message dropped');
           }
         };
         window.__NR.connect();
