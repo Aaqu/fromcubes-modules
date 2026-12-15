@@ -327,6 +327,12 @@ function toFirebird(value) {
     return toFirebird(v);
   }
   if (typeof value === "bigint") return value.toString();
+  // node-firebird sends every whole number past int32 as an INT64 and throws
+  // outside the request (the connection then hangs) when it does not fit: 1e30
+  // goes as text, which the server converts to the column's type.
+  if (typeof value === "number" && Number.isInteger(value) && (value < -(2 ** 63) || value >= 2 ** 63)) {
+    return String(value);
+  }
   return value;
 }
 

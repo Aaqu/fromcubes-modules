@@ -90,6 +90,13 @@ describe("firebird placeholders", () => {
 });
 
 describe("toFirebird", () => {
+  it("sends a whole number past INT64 as text, the driver would throw outside the request", () => {
+    expect(toFirebird(1e30)).toBe("1e+30");
+    expect(toFirebird(bindParam("v", -2e25, "double precision", "firebird"))).toBe("-2e+25");
+    expect(toFirebird(2 ** 63)).toBe("9223372036854776000");
+    for (const v of [7, 7.5, 5e12, -(2 ** 63)]) expect(toFirebird(v)).toBe(v);
+  });
+
   it("unwraps a declared value and sends a BigInt as its digits", () => {
     expect(toFirebird(bindParam("v", "żółw", "varchar(10)", "firebird"))).toBe("żółw");
     expect(toFirebird(12345678901234567890n)).toBe("12345678901234567890");

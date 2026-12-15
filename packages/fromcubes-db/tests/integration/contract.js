@@ -974,6 +974,49 @@ export function runContract(spec) {
           await pool.query(`DROP TABLE ${tp}`, {}).catch(() => {});
         }
       });
+
+      // A double that happens to be whole: drivers that infer a type from the
+      // JS value call 5e12 an integer and 1e30 a bigint it cannot be, and the
+      // row is refused, declared float or not. Each approximate type takes
+      // them all, declared and as a plain number.
+      const APPROX_VALUES = [7, 7.5, 5e12, 1e30, -2e25, null];
+      const approx = [];
+      for (const [name, type] of Object.entries(types)) {
+        if (type.category !== "number" || type.maxAbs === undefined || type.maxScale !== undefined) continue;
+        for (const declared of [true, false]) {
+          for (const value of APPROX_VALUES) {
+            approx.push([`${name} ${declared ? "declared" : "plain"} <- ${shown(value)}`, name, type, value, declared]);
+          }
+        }
+      }
+      it.for(approx)("%s", async ([, name, type, value, declared], ctx) => {
+        if (!has(type)) return ctx.skip();
+        const tp = table();
+        // ClickHouse refuses NULL into a column not declared Nullable (pinned in its own suite).
+        const column = product === "clickhouse" ? `Nullable(${name})` : name;
+        await pool.query(`CREATE TABLE ${tp} (c ${column})${spec.tableOptions || ""}`, {});
+        try {
+          const v = declared ? bindParam("v", value, name, product) : value;
+          const insert = pool.query(`INSERT INTO ${tp} (c) VALUES (:v)`, { v });
+          if (!declared && spec.plainRefused && spec.plainRefused(name, value)) {
+            await expect(insert).rejects.toThrow();
+            return;
+          }
+          await insert;
+          const read = await pool.query(`SELECT c AS r FROM ${tp}`, {});
+          expect(read.rows).toHaveLength(1);
+          const got = col(read.rows[0], "r");
+          if (value === null) {
+            expect(got).toBeNull();
+            return;
+          }
+          // bfloat16 keeps 8 bits of mantissa, the 32-bit types 24.
+          const tolerance = /bfloat16/i.test(name) ? 1e-2 : type.maxAbs < 1e39 ? 1e-6 : 1e-15;
+          expect(Math.abs(Number(got) - value)).toBeLessThanOrEqual(Math.abs(value) * tolerance);
+        } finally {
+          await pool.query(`DROP TABLE ${tp}`, {}).catch(() => {});
+        }
+      });
     });
 
     it("commits each statement on its own — no transaction spans two queries", async () => {

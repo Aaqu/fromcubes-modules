@@ -122,6 +122,24 @@ describe("SQL Server", () => {
     expect(input(new Date("2026-11-28T10:20:30.123Z"), "datetimeoffset")[1]).toBe("2026-11-28T10:20:30.123Z");
   });
 
+  it("binds float and real as a double, whole numbers too", () => {
+    for (const t of ["float", "float(53)", "real"]) {
+      for (const v of [7, 7.5, 5e12, 1e30, -2e25, null]) {
+        const [type, value] = input(v, t);
+        expect(type).toBe(sql.Float);
+        expect(value).toBe(v);
+      }
+    }
+  });
+
+  it("binds a plain whole number past bigint's range as a double, not as a bigint", () => {
+    expect(mssqlInput(sql, 1e30)).toEqual([sql.Float, 1e30]);
+    expect(mssqlInput(sql, -(2 ** 63) - 4096)).toEqual([sql.Float, -(2 ** 63) - 4096]);
+    expect(mssqlInput(sql, 2 ** 63)).toEqual([sql.Float, 2 ** 63]);
+    // In range: left to mssql's inference, as before.
+    for (const v of [7, 7.5, 5e12, -(2 ** 63)]) expect(mssqlInput(sql, v)).toEqual([v]);
+  });
+
   it("sends an untyped Date as datetime2", () => {
     const [type] = mssqlInput(sql, new Date());
     expect(type.type).toBe(sql.DateTime2);

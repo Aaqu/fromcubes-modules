@@ -102,6 +102,21 @@ describe("spanner binding", () => {
     });
   });
 
+  it("sends float32 and float64 as numbers, whole numbers too (the client would send 7 as text)", () => {
+    const { params, types } = spanner.bindAll({
+      a: bindParam("v", 7, "float64", "spanner"),
+      b: bindParam("v", 1e30, "float64", "spanner"),
+      c: bindParam("v", 5e12, "float32", "spanner"),
+      d: bindParam("v", null, "float64", "spanner"),
+      e: 1e30,
+      f: -(2 ** 63),
+    });
+    expect(types).toEqual({ a: "float64", b: "float64", c: "float32", d: "float64", e: "float64", f: "int64" });
+    expect(params.a.constructor.name).toBe("Float");
+    expect(params.c.constructor.name).toBe("Float32");
+    expect([params.a.value, params.b.value, params.c.value, params.d]).toEqual([7, 1e30, 5e12, null]);
+  });
+
   it("infers a type for an undeclared value, a STRING for an undeclared null", () => {
     const { types } = spanner.bindAll({
       a: 1,

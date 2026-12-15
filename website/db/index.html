@@ -1212,7 +1212,10 @@ WHERE id = <span class="bind">:id</span></code></pre>
           <code>bigint</code> holds nineteen and Oracle's <code>NUMBER</code> thirty-eight.
           <code>Number('9223372036854775807')</code> does not fail — it returns <code>9223372036854776000</code>, and
           the row lands with an id nobody sent. So a BigInt stays a BigInt and a numeric string stays a string, both of
-          which every driver here binds, and the range check compares in BigInt rather than in doubles.
+          which every driver here binds, and the range check compares in BigInt rather than in doubles. The other way
+          round, a double stays a double: <code>1e30</code> for a <code>float</code> column binds as a float. The
+          drivers used to call a whole number an integer: SQL Server refused the row, Firebird hung the connection, and
+          Spanner refused even <code>7</code> for a declared <code>float64</code>.
         </p>
       </div>
 
