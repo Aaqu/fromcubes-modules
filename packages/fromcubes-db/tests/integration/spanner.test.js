@@ -36,6 +36,9 @@ const spec = {
   // A NULL has to carry a type (the emulator refuses an untyped one); an
   // undeclared null is a STRING, so the INT64 column needs the declaration.
   nullNeedsType: "int64",
+  // Spanner converts no parameter type into FLOAT32 and none but INT64 into
+  // FLOAT64; an undeclared null is a STRING. Declaring the type is the way.
+  plainRefused: (name, value) => value === null || name === "float32",
   // No implicit FLOAT64 → NUMERIC: an undeclared 1234.56 is a FLOAT64.
   decimalNeedsType: "numeric",
   async start() {

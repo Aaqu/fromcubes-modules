@@ -238,7 +238,8 @@ function inferType(v) {
   if (v === null || v === undefined) return "string";
   if (typeof v === "boolean") return "bool";
   if (typeof v === "bigint") return "int64";
-  if (typeof v === "number") return Number.isInteger(v) ? "int64" : "float64";
+  // A whole double past INT64's range is still a double (1e30), never an int64.
+  if (typeof v === "number") return Number.isInteger(v) && v >= -(2 ** 63) && v < 2 ** 63 ? "int64" : "float64";
   if (v instanceof Date) return "timestamp";
   if (Buffer.isBuffer(v) || v instanceof Uint8Array) return "bytes";
   if (Array.isArray(v)) {
@@ -258,8 +259,14 @@ function encodeAs(type, v) {
     case "numeric":
       return typeof v === "number" || typeof v === "bigint" ? String(v) : v;
     case "float32":
-    case "float64":
-      return typeof v === "string" ? Number(v) : v;
+    case "float64": {
+      // The client sends a whole number (7, 5e12) as text, which a FLOAT
+      // parameter refuses; wrapped, it goes as a number.
+      const n = typeof v === "string" ? Number(v) : v;
+      if (typeof n !== "number") return n;
+      const { Spanner } = loadDriver();
+      return name === "float32" ? Spanner.float32(n) : Spanner.float(n);
+    }
     case "timestamp":
       return rfc3339(v);
     case "date":

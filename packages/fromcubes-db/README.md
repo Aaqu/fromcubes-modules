@@ -196,7 +196,12 @@ Date would lose (`timestamptz`, `datetimeoffset`), travels as text so nothing is
 **Numbers a double cannot hold are kept exactly.** `bigint` is 19 digits, Oracle's `NUMBER` 38,
 PostgreSQL's `numeric` a thousand — and `Number('9223372036854775807')` quietly returns
 9223372036854776000. A BigInt stays a BigInt and a numeric string stays a string, both of which
-every driver here binds, and range checks compare in BigInt rather than in doubles.
+every driver here binds, and range checks compare in BigInt rather than in doubles. The other way
+round, a double stays a double: `5000000000` or `1e30` for a `float`/`real` column binds as a float.
+The drivers used to call a whole number an integer: on SQL Server `1e30` (which no bigint holds)
+failed the whole row, on Firebird it hung the connection, and on Spanner a declared `float64` refused
+even `7`. On Spanner a plain number still has to match the column (`FLOAT32` takes none, a null
+needs a type): declare the type.
 
 SQLite is the exception worth knowing: it accepts `VARCHAR(5)` and then stores anything at all
 in it. The length check there is ours, not the database's — which is exactly why it is useful.

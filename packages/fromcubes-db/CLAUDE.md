@@ -130,7 +130,13 @@ adapter a `Bound` (value + catalogue entry + parsed declaration), and each
 adapter maps it to its driver: `toPg`, `toMysql`, `mssqlInput`, `toOracle`
 (`tests/unit/binding.test.js` pins each). The drivers' own inference corrupts
 data: tedious sends every Date as legacy DATETIME, pg turns a json array into an
-array literal, mysql2 cannot put an object into JSON. Unwrap a `Bound` before it
+array literal, mysql2 cannot put an object into JSON, mssql calls a whole double
+an int or bigint (1e30 for a float column refused the row: float/real bind as
+`sql.Float`, a plain whole number past int64 too; node-firebird threw outside
+the request on one and hung the connection — sent as text; @google-cloud/spanner
+sends a whole number as text a FLOAT refuses — wrapped in `Spanner.float(32)`).
+The contract's approximate-number block sends 7, 7.5, 5e12, 1e30, -2e25, null to
+every float type on every product. Unwrap a `Bound` before it
 reaches a driver — every adapter does, SQLite included.
 
 **oracledb reads any plain object as a bind definition** (`{val, dir, type}`).

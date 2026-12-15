@@ -75,6 +75,11 @@ async function createPool(config) {
  *
  * @returns {[unknown, unknown] | [unknown]} `[type, value]`, or `[value]` to let mssql infer
  */
+/** A whole double mssql would infer as bigint although bigint cannot hold it. */
+function beyondInt64(v) {
+  return typeof v === "number" && Number.isInteger(v) && (v < -(2 ** 63) || v >= 2 ** 63);
+}
+
 function mssqlInput(sql, value) {
   if (!(value instanceof Bound)) {
     if (value instanceof Date) return [sql.DateTime2(7), value];
@@ -82,6 +87,7 @@ function mssqlInput(sql, value) {
     if (value !== null && typeof value === "object" && !Buffer.isBuffer(value)) {
       return [sql.NVarChar(sql.MAX), JSON.stringify(value)];
     }
+    if (beyondInt64(value)) return [sql.Float, value];
     return [value];
   }
 
@@ -111,6 +117,12 @@ function mssqlInput(sql, value) {
     const INT_TYPES = { tinyint: sql.TinyInt, smallint: sql.SmallInt, int: sql.Int, bigint: sql.BigInt };
     return [INT_TYPES[value.type] || sql.BigInt, v];
   }
+  // mssql calls a whole double an int or a bigint, and 1e30 is neither: the row
+  // was refused. float and real are doubles, so they bind as one.
+  if ((value.type === "float" || value.type === "real") && (isNull || typeof v === "number")) {
+    return [sql.Float, isNull ? null : v];
+  }
+  if (beyondInt64(v)) return [sql.Float, v];
   // nvarchar(max) is refused where a value must fit in a row (sql_variant).
   if (typeof v === "string") return [sql.NVarChar(v.length <= 4000 ? 4000 : sql.MAX), v];
   if (typeof v === "bigint") return [sql.NVarChar(40), String(v)];
