@@ -132,6 +132,8 @@ useEffect(() => { send({}, "init"); }, []);
 
 In the flow, catch `topic === "init"`, look up the state (per-user via `msg._client.userId` if needed) and reply — `msg._client` is already set on the inbound message, so the response returns as a unicast to exactly that tab.
 
+A mount effect usually runs before the WebSocket is open. `send()` holds such messages (up to 50) and delivers them, in order, as soon as the page first connects, so no retry timer is needed. After a later disconnect `send()` does **not** queue: a message sent while offline is dropped, so an old "save" cannot arrive minutes late.
+
 ### Every message: `useNodeRedMessages()`
 
 `data` and `topic` are React state: they hold only the **last** message. When two messages arrive before React renders — a flow answering two requests at once, a function node returning several msgs — React renders once and a `useEffect(..., [data])` sees only the last one; the earlier ones are silently lost. The same effect also does not re-fire when the same primitive payload arrives twice in a row.

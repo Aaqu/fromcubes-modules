@@ -16,12 +16,12 @@ function bridgeSource() {
   return m[1];
 }
 
-function makeEnv() {
+function makeEnv({ connecting = false } = {}) {
   const sockets = [];
   class FakeWebSocket {
     constructor(url) {
       this.url = url;
-      this.readyState = 1;
+      this.readyState = connecting ? 0 : 1;
       this.sent = [];
       sockets.push(this);
     }
@@ -31,6 +31,8 @@ function makeEnv() {
     close() {}
   }
   const errors = [];
+  const warnings = [];
+  const timers = [];
   const window = {};
   const ctx = {
     window,
@@ -41,8 +43,8 @@ function makeEnv() {
       createElement: () => ({ style: {} }),
       body: { appendChild() {} },
     },
-    console: { error: (...a) => errors.push(a), log() {} },
-    setTimeout: () => 0,
+    console: { error: (...a) => errors.push(a), warn: (...a) => warnings.push(a), log() {} },
+    setTimeout: (fn) => timers.push(fn),
     Date,
     JSON,
   };
@@ -50,8 +52,75 @@ function makeEnv() {
   vm.runInContext(bridgeSource(), ctx);
   const ws = sockets[0];
   const frame = (obj) => ws.onmessage({ data: JSON.stringify(obj) });
-  return { ctx, NR: window.__NR || ctx.window.__NR, frame, errors };
+  const open = (s) => {
+    s.readyState = 1;
+    s.onopen();
+  };
+  const drop = (s) => {
+    s.readyState = 3;
+    s.onclose();
+  };
+  return { ctx, NR: window.__NR || ctx.window.__NR, frame, errors, warnings, timers, sockets, open, drop };
 }
+
+describe("window.__NR.send", () => {
+  const sent = (s) => s.sent.map((f) => JSON.parse(f));
+
+  it("holds messages sent before the first connection and flushes them in order, once", () => {
+    const { NR, sockets, open } = makeEnv({ connecting: true });
+    NR.send({ n: 1 }, "init");
+    NR.send({ n: 2 });
+    expect(sockets[0].sent).toEqual([]);
+    open(sockets[0]);
+    NR.send({ n: 3 }, "later");
+    expect(sent(sockets[0])).toEqual([
+      { type: "output", payload: { n: 1 }, topic: "init" },
+      { type: "output", payload: { n: 2 }, topic: "" },
+      { type: "output", payload: { n: 3 }, topic: "later" },
+    ]);
+  });
+
+  it("queues the payload as it was at the time of the call", () => {
+    const { NR, sockets, open } = makeEnv({ connecting: true });
+    const payload = { n: 1 };
+    NR.send(payload);
+    payload.n = 2;
+    open(sockets[0]);
+    expect(sent(sockets[0])[0].payload).toEqual({ n: 1 });
+  });
+
+  it("keeps the queue when the first attempt fails, until one connects", () => {
+    const { NR, sockets, timers, open, drop } = makeEnv({ connecting: true });
+    NR.send("a", "init");
+    drop(sockets[0]);
+    NR.send("b");
+    timers.shift()();
+    open(sockets[1]);
+    expect(sockets[0].sent).toEqual([]);
+    expect(sent(sockets[1]).map((f) => f.payload)).toEqual(["a", "b"]);
+  });
+
+  it("drops messages sent while disconnected after a connection, as before", () => {
+    const { NR, sockets, timers, open, drop } = makeEnv({ connecting: true });
+    open(sockets[0]);
+    drop(sockets[0]);
+    NR.send("stale save");
+    timers.shift()();
+    NR.send("still connecting");
+    open(sockets[1]);
+    expect(sockets[1].sent).toEqual([]);
+  });
+
+  it("caps the queue, keeps the oldest and warns about the rest", () => {
+    const { NR, sockets, open, warnings } = makeEnv({ connecting: true });
+    for (let i = 0; i < 52; i++) NR.send(i);
+    open(sockets[0]);
+    const got = sent(sockets[0]).map((f) => f.payload);
+    expect(got).toHaveLength(50);
+    expect([got[0], got[49]]).toEqual([0, 49]);
+    expect(warnings).toHaveLength(2);
+  });
+});
 
 describe("window.__NR.subscribeMessages", () => {
   it("calls the listener once per data frame, with topic", () => {
