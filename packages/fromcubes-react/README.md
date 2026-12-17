@@ -215,6 +215,7 @@ function App() {
 - **Utility-symbol completion** — top-level identifiers from any `fc-portal-utility` node, suggested in JS context
 - **Components / Utilities dialogs** — buttons in the JSX tab; Components inserts `<Tag></Tag>`, Utilities expands to the symbols declared in each node and inserts the bare identifier on click
 - **Portal Assets sidebar** — file manager for static assets (GLB, textures, fonts…)
+- **English and Polish** — the dialogs, help, Settings → Fromcubes and the React Editor follow the editor's language. If your Node-RED does not list Polish in its settings, leave the language at "Browser": a browser set to Polish turns it on. Node statuses, logs and the served pages stay in English
 
 ## Multi-user / Multi-tenancy
 

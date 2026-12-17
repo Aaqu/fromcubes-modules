@@ -128,6 +128,8 @@
    *   to its label. Only consulted when a level actually spans several flows.
    * @param {boolean} [opts.showHead] Include empty `head.html` files.
    * @param {"kind"|"flow"} [opts.groupBy] Layout, default `"kind"`.
+   * @param {Object<string, string>} [opts.groupLabels] Folder names of the kinds
+   *   in the editor's language, by GROUP_*; a missing one stays English.
    * @param {(flowId: string) => boolean} [opts.flowDisabled] Is that flow tab
    *   disabled? Files inherit it, since a disabled tab takes its nodes with it.
    * @returns {Array<Object>} File descriptors, sorted by group then path.
@@ -182,7 +184,7 @@
         if (byFlow) {
           if (flowLevel) segments.push(flowLevel);
         } else {
-          segments.push(spec.group);
+          segments.push((options.groupLabels && options.groupLabels[spec.group]) || spec.group);
           if (flowLevel) segments.push(flowLevel);
         }
         if (f.under) segments.push(primaryName);

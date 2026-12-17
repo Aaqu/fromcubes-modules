@@ -173,8 +173,8 @@ test("file colours never reuse the ones that mean changed or broken", () => {
 test("disabled nodes and flows are shown as such", () => {
   const js = fs.readFileSync(path.join(__dirname, "..", "nodes", "editor", "workspace.js"), "utf8");
   expect(js).toContain("markDisabled");
-  expect(js).toContain("flow disabled in Node-RED");
-  expect(js).toContain("node disabled in Node-RED");
+  expect(js).toContain("editor.flowDisabled");
+  expect(js).toContain("editor.nodeDisabled");
   // The flow's own disabled flag comes from the workspace, not the node.
   expect(js).toContain("ws.disabled");
 });
@@ -317,7 +317,7 @@ test("formatting stands the TS formatter down only after Prettier loads", () => 
 
   // Half-written code is normal in an editor: say why, do not silently no-op.
   expect(js).toContain("reportParseError");
-  expect(js).toContain("Cannot format");
+  expect(js).toContain("format.failed");
 });
 
 test("the editor template loads the formatting plugin", () => {

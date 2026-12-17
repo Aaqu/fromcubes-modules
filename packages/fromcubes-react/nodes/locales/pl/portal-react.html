@@ -1,0 +1,139 @@
+<script type="text/html" data-help-name="fc-portal-component">
+  <p>Komponent React, którego każdy portal może użyć jako znacznika.</p>
+
+  <h3>Szczegóły</h3>
+  <p>
+    Napisz komponent w polu <b>Kod JSX</b> i podaj jego nazwę w polu <b>Znacznik JSX</b>. Po wdrożeniu każdy
+    <b>React Portal</b> używa go jako <code>&lt;Nazwa /&gt;</code>, bez importów. Komponenty mogą korzystać z siebie
+    nawzajem i z <code>useNodeRed()</code>.
+  </p>
+  <pre>
+function Badge({ label }) {
+  return &lt;span className="badge"&gt;{label}&lt;/span&gt;;
+}</pre>
+
+  <h3>Właściwości</h3>
+  <dl>
+    <dt>Znacznik JSX</dt>
+    <dd>Nazwa komponentu, zaczynająca się wielką literą (<code>Badge</code>).</dd>
+    <dt>Kod JSX</dt>
+    <dd>Funkcja komponentu.</dd>
+  </dl>
+</script>
+
+<script type="text/html" data-help-name="fc-portal-utility">
+  <p>Wspólny JavaScript — funkcje pomocnicze, hooki, stałe — dla wszystkich portali.</p>
+
+  <h3>Szczegóły</h3>
+  <p>
+    W polu <b>Kod</b> zadeklaruj dowolną liczbę funkcji, stałych lub klas. Portale i komponenty używają ich po nazwie,
+    bez importów. Portal dołącza ten węzeł tylko wtedy, gdy czegoś z niego używa.
+  </p>
+  <pre>
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}</pre>
+
+  <h3>Właściwości</h3>
+  <dl>
+    <dt>Nazwa modułu</dt>
+    <dd>Nazwa tego węzła; nie może powtarzać nazwy komponentu ani innego węzła narzędzi.</dd>
+    <dt>Kod</dt>
+    <dd>Deklaracje na najwyższym poziomie; wiersze <code>import</code> są dozwolone.</dd>
+  </dl>
+</script>
+
+<script type="text/html" data-help-name="portal-react">
+  <p>
+    Strona React pod adresem <code>/fromcubes/&lt;podścieżka&gt;</code> (lub z innym prefiksem ścieżki), na bieżąco
+    zasilana danymi z przepływu.
+  </p>
+
+  <h3>Wejścia</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>Wysyłane do otwartych stron; odczytasz przez <code>useNodeRed().data</code>.</dd>
+    <dt class="optional">topic <span class="property-type">string</span></dt>
+    <dd>Wysyłany razem z payloadem; odczytasz przez <code>useNodeRed().topic</code>.</dd>
+    <dt class="optional">_client <span class="property-type">object</span></dt>
+    <dd>
+      Kto dostanie wiadomość: <code>{ portalClient }</code> jedna karta przeglądarki, <code>{ userId }</code> wszystkie
+      karty jednego użytkownika, <code>{ authenticated: true }</code> wszyscy zalogowani. Bez niego — wszystkie otwarte
+      strony.
+    </dd>
+  </dl>
+
+  <h3>Wyjścia</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>To, co strona przekazała do <code>send(payload, topic)</code>.</dd>
+    <dt>_client <span class="property-type">object</span></dt>
+    <dd>Karta i użytkownik, od których pochodzi wiadomość — odeślij go z odpowiedzią.</dd>
+  </dl>
+
+  <h3>Szczegóły</h3>
+  <p>
+    Napisz <code>function App()</code> w zakładce <b>JSX</b>. Kod jest kompilowany przy wdrożeniu, więc przeglądarka
+    dostaje gotowy JavaScript.
+  </p>
+  <pre>
+function App() {
+  const { data, send } = useNodeRed();
+  return &lt;button onClick={() =&gt; send("hi")}&gt;{data}&lt;/button&gt;;
+}</pre>
+  <p>
+    <code>useNodeRed()</code> daje <code>data</code> (ostatni payload, <code>null</code>, dopóki żaden nie przyszedł),
+    <code>topic</code> (topic tej wiadomości, <code>""</code>, gdy go nie ma), <code>send</code>,
+    <code>user</code> (odwiedzający albo <code>null</code>) i <code>portalClient</code> (identyfikator tej karty).
+  </p>
+  <p>
+    <code>data</code> przechowuje tylko najnowszy payload: wiadomości przychodzące szybciej, niż React renderuje, łączą
+    się w jedno renderowanie. Aby obsłużyć każdą wiadomość (zdarzenia, odpowiedzi na żądanie), użyj
+    <code>useNodeRedMessages</code> — wywołuje Twoją funkcję raz na wiadomość, po kolei:
+  </p>
+  <pre>
+useNodeRedMessages((payload, { topic }) =&gt; {
+  if (topic === "photos") setPhotos(payload);
+  else if (topic === "saved") setSaving(false);
+});</pre>
+  <p>Węzłów <b>React Component</b> i <b>React Utility</b> można tu używać po nazwie, bez importów.</p>
+
+  <h3>Właściwości</h3>
+  <dl>
+    <dt>Podścieżka</dt>
+    <dd>
+      Adres strony: <code>sensors</code> → <code>/fromcubes/sensors</code>. Pole przed nią wybiera prefiks ścieżki —
+      domyślnie <code>fromcubes</code> albo jeden ze zdefiniowanych w <b>Ustawienia → Fromcubes</b>:
+      <code>panel</code> + <code>sensors</code> → <code>/panel/sensors</code>. Prefiks jest zapisany w węźle, więc
+      usunięcie go z Ustawień nie przenosi strony.
+    </dd>
+    <dt>Tytuł</dt>
+    <dd>Tytuł karty przeglądarki.</dd>
+    <dt>Moduły</dt>
+    <dd>
+      Pakiety npm do użycia w kodzie (<code>chart.js/auto</code>,
+      <code>d3</code>, <code>three</code>); instalowane przy wdrożeniu, potem dołącz je przez <code>import</code>.
+    </dd>
+    <dt>Włącz nagłówki Portal Auth</dt>
+    <dd>
+      Rozpoznawaj odwiedzających za pomocą dostawcy tożsamości wybranego w
+      <b>Ustawienia → Fromcubes</b>. Wyłączone: wszyscy są anonimowi.
+    </dd>
+    <dt>Dostarczanie tylko do zalogowanych</dt>
+    <dd>
+      Wiadomości bez <code>_client</code> trafiają tylko do zalogowanych;
+      <code>_client = { authenticated: false }</code> nadal dociera do wszystkich.
+    </dd>
+    <dt>Pokaż wskaźnik stanu WebSocket</dt>
+    <dd>Mała plakietka połączono/rozłączono w rogu strony.</dd>
+    <dt>Head HTML</dt>
+    <dd>Dodatkowe znaczniki w <code>&lt;head&gt;</code> strony, np. czcionki lub arkusze stylów.</dd>
+  </dl>
+
+  <h3>Style</h3>
+  <p>
+    Arkusz stylów strony pochodzi z silnika CSS wybranego w
+    <b>Ustawienia → Fromcubes</b>. Zainstaluj <code>@aaqu/fromcubes-tailwind</code>, aby używać klas Tailwind CSS; bez
+    silnika CSS strona nie ma wygenerowanego arkusza.
+  </p>
+</script>

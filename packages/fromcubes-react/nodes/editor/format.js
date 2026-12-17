@@ -13,6 +13,7 @@
   "use strict";
 
   const PREFIX = "[FC-Format]";
+  const tr = window.__fcT;
   const BASE = (window.__fcAssetBase || "fromcubes-react/") + "prettier/";
   // UMD builds: each sets window.prettier / window.prettierPlugins.
   const SCRIPTS = ["standalone.js", "plugins/babel.js", "plugins/estree.js", "plugins/html.js"];
@@ -122,10 +123,11 @@
     const first = String((err && err.message) || err).split("\n")[0];
     // Prettier usually puts "(line:column)" in the message already; only add
     // one when it did not, so the notification says it once.
-    const where = loc && !/\(\d+:\d+\)/.test(first) ? " (line " + loc.line + ", column " + loc.column + ")" : "";
+    const where =
+      loc && !/\(\d+:\d+\)/.test(first) ? " " + tr("format.where", { line: loc.line, column: loc.column }) : "";
     console.warn(PREFIX, "not formatted:", err);
     if (typeof RED !== "undefined" && RED.notify) {
-      RED.notify("Cannot format — " + first + where, { type: "warning", timeout: 6000 });
+      RED.notify(tr("format.failed", { reason: first + where }), { type: "warning", timeout: 6000 });
     }
   }
 

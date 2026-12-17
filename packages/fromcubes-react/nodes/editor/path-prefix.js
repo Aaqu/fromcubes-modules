@@ -58,33 +58,41 @@
   const RESERVED_ANY = new Set(["_ws"]);
 
   /**
+   * A refusal: `error` in English for the runtime and its API, `code` (with
+   * `values`) for the editor, which says it in the user's language.
+   */
+  function refuse(code, error, values) {
+    return { ok: false, error: error, code: code, values: values };
+  }
+
+  /**
    * Validate and normalise a prefix. Surrounding whitespace and slashes are
    * forgiven (`/panel/` → `panel`); an empty value is the default.
    *
    * @param {unknown} input
-   * @returns {{ok: true, value: string, isDefault: boolean} | {ok: false, error: string}}
+   * @returns {{ok: true, value: string, isDefault: boolean} | {ok: false, error: string, code: string, values?: Object}}
    */
   function validatePathPrefix(input) {
     if (input === undefined || input === null) {
       return { ok: true, value: DEFAULT_PREFIX, isDefault: true };
     }
-    if (typeof input !== "string") return { ok: false, error: "Path prefix must be text" };
+    if (typeof input !== "string") return refuse("notText", "Path prefix must be text");
     const trimmed = input.trim().replace(/^\/+|\/+$/g, "");
     if (trimmed === "") return { ok: true, value: DEFAULT_PREFIX, isDefault: true };
     if (trimmed.length > MAX_LENGTH) {
-      return { ok: false, error: "Path prefix is longer than " + MAX_LENGTH + " characters" };
+      return refuse("tooLong", "Path prefix is longer than " + MAX_LENGTH + " characters", { max: MAX_LENGTH });
     }
-    if (/\s/.test(trimmed)) return { ok: false, error: "Path prefix must not contain whitespace" };
+    if (/\s/.test(trimmed)) return refuse("whitespace", "Path prefix must not contain whitespace");
     const segments = trimmed.split("/");
     for (let i = 0; i < segments.length; i++) {
       const seg = segments[i];
-      if (seg.length === 0) return { ok: false, error: "Path prefix must not contain empty segments" };
-      if (seg === "." || seg === "..") return { ok: false, error: "Path traversal not allowed in path prefix" };
+      if (seg.length === 0) return refuse("emptySegment", "Path prefix must not contain empty segments");
+      if (seg === "." || seg === "..") return refuse("traversal", "Path traversal not allowed in path prefix");
       if (RESERVED_ANY.has(seg.toLowerCase())) {
-        return { ok: false, error: 'Path prefix segment "' + seg + '" is reserved' };
+        return refuse("reservedSegment", 'Path prefix segment "' + seg + '" is reserved', { segment: seg });
       }
       if (!SEGMENT_RE.test(seg)) {
-        return { ok: false, error: 'Path prefix segment "' + seg + '" contains invalid characters' };
+        return refuse("badSegment", 'Path prefix segment "' + seg + '" contains invalid characters', { segment: seg });
       }
     }
     const first = segments[0].toLowerCase();
@@ -93,10 +101,14 @@
       // case-insensitive). Anything below it would share the default
       // namespace with /fromcubes/css and /fromcubes/public.
       if (segments.length === 1) return { ok: true, value: DEFAULT_PREFIX, isDefault: true };
-      return { ok: false, error: 'Path prefix must not start with "' + DEFAULT_PREFIX + '/"' };
+      return refuse("underDefault", 'Path prefix must not start with "' + DEFAULT_PREFIX + '/"', {
+        prefix: DEFAULT_PREFIX,
+      });
     }
     if (RESERVED_FIRST.has(first)) {
-      return { ok: false, error: 'Path prefix "' + segments[0] + '" is reserved by Node-RED or fromcubes' };
+      return refuse("reserved", 'Path prefix "' + segments[0] + '" is reserved by Node-RED or fromcubes', {
+        prefix: segments[0],
+      });
     }
     return { ok: true, value: trimmed, isDefault: false };
   }
