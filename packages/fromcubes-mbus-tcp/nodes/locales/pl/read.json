@@ -1,0 +1,16 @@
+{
+  "label": {
+    "name": "Nazwa",
+    "connection": "Połączenie",
+    "meters": "Liczniki",
+    "list": "lista",
+    "output": "Wyjście"
+  },
+  "output": {
+    "all": "jedna wiadomość ze wszystkimi licznikami",
+    "each": "osobna wiadomość dla każdego licznika"
+  },
+  "tip": {
+    "addresses": "Adresy pierwotne (<code>1</code>) lub wtórne (<code>114903787704160E</code>) albo 8-znakowe numery liczników, rozdzielone przecinkami lub spacjami."
+  }
+}

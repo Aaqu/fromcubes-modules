@@ -1,0 +1,15 @@
+{
+  "label": {
+    "name": "Name",
+    "host": "Host",
+    "port": "Port",
+    "responseTimeout": "Response timeout (ms)",
+    "retries": "Retries",
+    "connectTimeout": "Connect timeout (ms)",
+    "reconnectDelay": "Reconnect delay (ms)",
+    "silenceTimeout": "Reconnect after silence (ms)"
+  },
+  "tip": {
+    "silenceTimeout": "The connection stays open between readings. \"Reconnect after silence\" replaces it only when the gateway has sent nothing at all for that long while being asked; 0 turns this off."
+  }
+}

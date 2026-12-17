@@ -1,0 +1,15 @@
+{
+  "label": {
+    "name": "Nazwa",
+    "host": "Host",
+    "port": "Port",
+    "responseTimeout": "Czas na odpowiedź (ms)",
+    "retries": "Ponowienia",
+    "connectTimeout": "Czas na połączenie (ms)",
+    "reconnectDelay": "Przerwa przed wznowieniem (ms)",
+    "silenceTimeout": "Połącz ponownie po ciszy (ms)"
+  },
+  "tip": {
+    "silenceTimeout": "Połączenie pozostaje otwarte między odczytami. „Połącz ponownie po ciszy” wymienia je tylko wtedy, gdy mimo zapytań bramka przez ten czas nie przysłała ani jednego bajtu; 0 wyłącza tę funkcję."
+  }
+}

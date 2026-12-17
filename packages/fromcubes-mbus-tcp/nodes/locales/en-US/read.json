@@ -1,0 +1,16 @@
+{
+  "label": {
+    "name": "Name",
+    "connection": "Connection",
+    "meters": "Meters",
+    "list": "list",
+    "output": "Output"
+  },
+  "output": {
+    "all": "one message with all meters",
+    "each": "one message per meter"
+  },
+  "tip": {
+    "addresses": "Primary (<code>1</code>) or secondary (<code>114903787704160E</code>) addresses, or 8-character meter numbers, separated by commas or spaces."
+  }
+}

@@ -1,16 +1,16 @@
 {
   "name": "fromcubes-modules",
   "private": true,
-  "description": "Fromcubes monorepo: @aaqu/fromcubes-react, its add-ons and @aaqu/fromcubes-db",
+  "description": "Fromcubes monorepo: @aaqu/fromcubes-react, its add-ons, @aaqu/fromcubes-db and @aaqu/fromcubes-mbus-tcp",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
     "start": "node-red",
-    "test": "vitest run --project unit --project db-nodes",
+    "test": "vitest run --project unit --project db-nodes --project mbus-nodes",
     "test:watch": "vitest --project unit",
     "test:integration": "vitest run --project db-integration",
-    "lint": "eslint packages/fromcubes-db",
+    "lint": "eslint packages/fromcubes-db packages/fromcubes-mbus-tcp",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "docs": "npm run docs -w @aaqu/fromcubes-react"

@@ -1,11 +1,13 @@
 import { defineConfig } from "vitest/config";
 
-// Three projects, because @aaqu/fromcubes-db has two suites that cannot share
-// the default pool: its node tests boot Node-RED (one file at a time), and its
-// integration suite needs Docker. `npm test` runs `unit` and `db-nodes`;
+// Four projects, because some suites cannot share the default pool: the node
+// tests of @aaqu/fromcubes-db and @aaqu/fromcubes-mbus-tcp boot Node-RED (one file
+// at a time), and the integration suite of fromcubes-db needs Docker. `npm test`
+// runs all but that one;
 // `npm run test:integration` is the Docker one, run by hand or on GitHub's
 // runners (.github/workflows/db-integration.yml).
 const DB = "packages/fromcubes-db/tests";
+const MBUS = "packages/fromcubes-mbus-tcp/tests";
 
 export default defineConfig({
   test: {
@@ -16,7 +18,7 @@ export default defineConfig({
         test: {
           name: "unit",
           include: ["tests/**/*.test.js", "packages/*/tests/**/*.test.js"],
-          exclude: ["**/node_modules/**", `${DB}/nodes/**`, `${DB}/integration/**`],
+          exclude: ["**/node_modules/**", `${DB}/nodes/**`, `${DB}/integration/**`, `${MBUS}/nodes/**`],
         },
       },
       {
@@ -25,6 +27,17 @@ export default defineConfig({
         test: {
           name: "db-nodes",
           include: [`${DB}/nodes/**/*.test.js`],
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
+          fileParallelism: false,
+        },
+      },
+      {
+        // Drives packages/fromcubes-mbus-tcp/nodes/*.js the same way, against a simulated gateway.
+        extends: true,
+        test: {
+          name: "mbus-nodes",
+          include: [`${MBUS}/nodes/**/*.test.js`],
           testTimeout: 30_000,
           hookTimeout: 30_000,
           fileParallelism: false,

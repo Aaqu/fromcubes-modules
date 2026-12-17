@@ -1,0 +1,131 @@
+<script type="text/javascript">
+  (function () {
+    // The same rules as lib/address.js, for a list typed into the dialog.
+    function isAddress(text) {
+      if (/^\d{1,3}$/.test(text)) return Number(text) <= 250 || Number(text) === 254;
+      return /^([0-9a-f]{8}|[0-9a-f]{16})$/i.test(text);
+    }
+
+    RED.nodes.registerType("fromcubes-mbus-tcp-read", {
+      category: "fromcubes",
+      color: "#fcd34d",
+      defaults: {
+        name: { value: "" },
+        connection: { value: "", type: "fromcubes-mbus-tcp-connection", required: true },
+        addresses: {
+          value: "",
+          required: true,
+          validate: function (value) {
+            const field = $("#node-input-addressesType");
+            const type = field.length ? field.val() : this.addressesType;
+            if (type !== "str") return !!value;
+            const items = String(value || "")
+              .split(/[\s,;]+/)
+              .filter(Boolean);
+            return items.length > 0 && items.every(isAddress);
+          },
+        },
+        addressesType: { value: "str" },
+        output: { value: "all" },
+      },
+      inputs: 1,
+      outputs: 1,
+      icon: "fromcubes-mbus-tcp.svg",
+      paletteLabel: "mbus read",
+      label: function () {
+        return this.name || "mbus read";
+      },
+      labelStyle: function () {
+        return this.name ? "node_label_italic" : "";
+      },
+      oneditprepare: function () {
+        $("#node-input-addresses").typedInput({
+          default: "str",
+          types: [
+            { value: "str", label: this._("label.list"), icon: "fa fa-list-ol" },
+            "msg",
+            "flow",
+            "global",
+            "json",
+          ],
+          typeField: $("#node-input-addressesType"),
+        });
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="fromcubes-mbus-tcp-read">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="label.name"></span></label>
+    <input type="text" id="node-input-name" data-i18n="[placeholder]label.name" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-connection"><i class="fa fa-plug"></i> <span data-i18n="label.connection"></span></label>
+    <input type="text" id="node-input-connection" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-addresses"><i class="fa fa-tachometer"></i> <span data-i18n="label.meters"></span></label>
+    <input type="text" id="node-input-addresses" style="width: 70%" />
+    <input type="hidden" id="node-input-addressesType" />
+  </div>
+  <div class="form-row">
+    <label for="node-input-output"><i class="fa fa-sign-out"></i> <span data-i18n="label.output"></span></label>
+    <select id="node-input-output" style="width: 70%">
+      <option value="all" data-i18n="output.all"></option>
+      <option value="each" data-i18n="output.each"></option>
+    </select>
+  </div>
+  <div class="form-tips" data-i18n="[html]tip.addresses"></div>
+</script>
+
+<script type="text/html" data-help-name="fromcubes-mbus-tcp-read">
+  <p>Reads a list of M-Bus meters, once per incoming message.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">any</span></dt>
+    <dd>
+      Any message starts a reading. The list of meters can come from it too: set <b>Meters</b> to
+      <code>msg.payload</code>.
+    </dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">array | object</span></dt>
+    <dd>One result per meter, in the order of the list: together in an array, or one message each.</dd>
+    <dt>parts <span class="property-type">object</span></dt>
+    <dd>With one message per meter: lets a <b>join</b> node put the array back together.</dd>
+  </dl>
+  <h3>Meters</h3>
+  <p>Separate addresses with commas, spaces or new lines. In a message an array works as well.</p>
+  <ul>
+    <li>
+      <b>Primary address</b>: <code>0</code> to <code>250</code>. <code>254</code> is answered by every meter, so use it
+      with only one on the bus.
+    </li>
+    <li>
+      <b>Secondary address</b>: 16 characters, e.g. <code>114903787704160E</code>; <code>F</code> matches anything.
+    </li>
+    <li>
+      <b>Meter number</b>: 8 characters, e.g. <code>11490378</code>, any manufacturer. In a message it must be text, not
+      a number.
+    </li>
+  </ul>
+  <h3>Details</h3>
+  <p>
+    A result has <code>address</code>, <code>timestamp</code>, <code>error</code> and, unless the meter failed,
+    <code>primaryAddress</code>, <code>secondaryAddress</code>, <code>SlaveInformation</code> and
+    <code>DataRecord</code>.
+  </p>
+  <p>
+    A meter that fails does not stop the list. Its <code>error</code> holds a
+    <code>code</code> (<code>NO_RESPONSE</code>, <code>INVALID_FRAME</code>, <code>COLLISION</code>,
+    <code>DEVICE_ERROR</code>, <code>DECODE_ERROR</code>, <code>CONNECTION_LOST</code>, <code>NOT_CONNECTED</code>) and
+    a <code>message</code>; for the others it is <code>null</code>.
+  </p>
+  <p>
+    A <b>catch</b> node gets the message when nothing could be read: no connection to the gateway, a list that is not
+    valid, or a message that came while the previous list was still being read (<code>BUSY</code>; messages are not
+    queued).
+  </p>
+</script>

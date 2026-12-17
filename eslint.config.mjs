@@ -1,13 +1,14 @@
 import js from "@eslint/js";
 import globals from "globals";
 
-// Lints @aaqu/fromcubes-db only (`npm run lint`). The other packages predate
-// the linter; widen `DB` to a list when one of them is brought under it.
+// Lints @aaqu/fromcubes-db and @aaqu/fromcubes-mbus-tcp (`npm run lint`). The
+// other packages predate the linter.
 const DB = "packages/fromcubes-db";
+const MBUS = "packages/fromcubes-mbus-tcp";
 
 export default [
   { ignores: ["**/node_modules/**", "**/coverage/**", `${DB}/.playground/**`] },
-  { ...js.configs.recommended, files: [`${DB}/**/*.js`, `${DB}/**/*.mjs`] },
+  { ...js.configs.recommended, files: [DB, MBUS].flatMap((dir) => [`${dir}/**/*.js`, `${dir}/**/*.mjs`]) },
   {
     files: [`${DB}/**/*.js`],
     languageOptions: {
@@ -47,5 +48,18 @@ export default [
       globals: { ...globals.node },
     },
     rules: { "no-restricted-syntax": "off" },
+  },
+  {
+    files: [`${MBUS}/**/*.js`],
+    languageOptions: { ecmaVersion: 2023, sourceType: "commonjs", globals: { ...globals.node } },
+    rules: { eqeqeq: ["error", "always"], "no-unused-vars": ["error", { argsIgnorePattern: "^_" }] },
+  },
+  {
+    files: [`${MBUS}/tests/**/*.js`],
+    languageOptions: { globals: { ...globals.vitest } },
+  },
+  {
+    files: [`${MBUS}/tools/**/*.mjs`],
+    languageOptions: { ecmaVersion: 2023, sourceType: "module", globals: { ...globals.node } },
   },
 ];
