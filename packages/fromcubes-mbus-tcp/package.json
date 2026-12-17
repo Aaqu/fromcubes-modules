@@ -1,0 +1,61 @@
+{
+  "name": "@aaqu/fromcubes-mbus-tcp",
+  "version": "0.1.0",
+  "description": "Fromcubes M-Bus TCP: Node-RED nodes that read a list of M-Bus (EN 13757) meters through a TCP gateway over one lasting connection — pure JavaScript, no serial port, no scanning, no polling of its own",
+  "type": "commonjs",
+  "keywords": [
+    "node-red",
+    "fromcubes",
+    "m-bus",
+    "mbus",
+    "meter-bus",
+    "en13757",
+    "tcp",
+    "gateway",
+    "meter",
+    "metering",
+    "heat-meter",
+    "water-meter",
+    "electricity-meter"
+  ],
+  "node-red": {
+    "version": ">=4.0.0",
+    "nodes": {
+      "fromcubes-mbus-tcp-connection": "nodes/connection.js",
+      "fromcubes-mbus-tcp-read": "nodes/read.js"
+    }
+  },
+  "files": [
+    "lib",
+    "nodes",
+    "examples",
+    "README.md",
+    "THIRD-PARTY-NOTICES.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "engines": {
+    "node": ">=18.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aaqu/fromcubes-modules.git",
+    "directory": "packages/fromcubes-mbus-tcp"
+  },
+  "bugs": {
+    "url": "https://github.com/Aaqu/fromcubes-modules/issues"
+  },
+  "homepage": "https://github.com/Aaqu/fromcubes-modules/tree/main/packages/fromcubes-mbus-tcp",
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/Aaqu"
+  },
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Aaqu",
+    "url": "https://github.com/Aaqu"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

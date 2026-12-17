@@ -1,0 +1,25 @@
+<script type="text/html" data-help-name="fromcubes-mbus-tcp-connection">
+  <p>Połączenie TCP z bramką M-Bus, wspólne dla wszystkich węzłów <b>mbus read</b>, które go używają.</p>
+  <h3>Szczegóły</h3>
+  <p>
+    Połączenie otwiera się przy wdrożeniu i pozostaje otwarte między odczytami. Jest otwierane ponownie, gdy zerwie je
+    bramka lub sieć. Licznik, który nie odpowiada, nigdy go nie zamyka.
+  </p>
+  <dl class="message-properties">
+    <dt>Host, Port</dt>
+    <dd>Adres bramki. Port musi przekazywać ramki M-Bus bez zmian (zwykle nazywa się to trybem „transparent”).</dd>
+    <dt>Czas na odpowiedź</dt>
+    <dd>Ile czasu ma licznik na rozpoczęcie odpowiedzi.</dd>
+    <dt>Ponowienia</dt>
+    <dd>Ile razy jeszcze wysłać zapytanie, na które nie ma odpowiedzi lub przyszła uszkodzona.</dd>
+    <dt>Czas na połączenie</dt>
+    <dd>Ile może trwać otwieranie połączenia.</dd>
+    <dt>Przerwa przed wznowieniem</dt>
+    <dd>Przerwa, po której zerwane połączenie jest otwierane ponownie.</dd>
+    <dt>Połącz ponownie po ciszy</dt>
+    <dd>
+      Jeśli mimo zapytań bramka przez ten czas nie przysłała ani jednego bajtu, połączenie uznaje się za martwe i
+      otwiera ponownie przed odczytem następnego licznika. 0 wyłącza tę funkcję.
+    </dd>
+  </dl>
+</script>

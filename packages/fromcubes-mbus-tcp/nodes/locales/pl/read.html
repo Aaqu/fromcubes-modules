@@ -1,0 +1,47 @@
+<script type="text/html" data-help-name="fromcubes-mbus-tcp-read">
+  <p>Odczytuje listę liczników M-Bus, raz na każdą wiadomość wejściową.</p>
+  <h3>Wejście</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">dowolny</span></dt>
+    <dd>
+      Odczyt uruchamia każda wiadomość. Może też zawierać listę liczników: ustaw wtedy <b>Liczniki</b> na
+      <code>msg.payload</code>.
+    </dd>
+  </dl>
+  <h3>Wyjście</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">tablica | obiekt</span></dt>
+    <dd>Jeden wynik na licznik, w kolejności z listy: wszystkie w jednej tablicy albo każdy w osobnej wiadomości.</dd>
+    <dt>parts <span class="property-type">obiekt</span></dt>
+    <dd>Przy osobnych wiadomościach: pozwala węzłowi <b>join</b> złożyć z nich z powrotem tablicę.</dd>
+  </dl>
+  <h3>Liczniki</h3>
+  <p>Adresy rozdziel przecinkami, spacjami lub nowymi wierszami. W wiadomości może to być również tablica.</p>
+  <ul>
+    <li>
+      <b>Adres pierwotny</b>: od <code>0</code> do <code>250</code>. Na <code>254</code> odpowiada każdy licznik, więc
+      używaj go tylko wtedy, gdy na magistrali jest jeden.
+    </li>
+    <li><b>Adres wtórny</b>: 16 znaków, np. <code>114903787704160E</code>; <code>F</code> pasuje do wszystkiego.</li>
+    <li>
+      <b>Numer licznika</b>: 8 znaków, np. <code>11490378</code>, dowolny producent. W wiadomości musi to być tekst, a
+      nie liczba.
+    </li>
+  </ul>
+  <h3>Szczegóły</h3>
+  <p>
+    Wynik zawiera <code>address</code>, <code>timestamp</code>, <code>error</code> oraz, jeśli odczyt się udał,
+    <code>primaryAddress</code>, <code>secondaryAddress</code>, <code>SlaveInformation</code> i <code>DataRecord</code>.
+  </p>
+  <p>
+    Licznik, którego nie udało się odczytać, nie przerywa listy. Jego <code>error</code> zawiera
+    <code>code</code> (<code>NO_RESPONSE</code>, <code>INVALID_FRAME</code>, <code>COLLISION</code>,
+    <code>DEVICE_ERROR</code>, <code>DECODE_ERROR</code>, <code>CONNECTION_LOST</code>, <code>NOT_CONNECTED</code>) i
+    <code>message</code>; u pozostałych <code>error</code> to <code>null</code>.
+  </p>
+  <p>
+    Węzeł <b>catch</b> dostaje wiadomość, gdy nie dało się odczytać niczego: brak połączenia z bramką, nieprawidłowa
+    lista albo wiadomość, która przyszła w trakcie odczytu poprzedniej listy (<code>BUSY</code>; wiadomości nie są
+    kolejkowane).
+  </p>
+</script>

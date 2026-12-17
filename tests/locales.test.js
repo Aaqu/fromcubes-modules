@@ -42,11 +42,13 @@ test("there are catalogues to check", () => {
 });
 
 describe.each(dirs.map((d) => [path.relative(ROOT, d), d]))("%s", (_name, dir) => {
-  const files = fs.readdirSync(path.join(dir, "en-US"));
+  // English help stays in the node's own .html, so only catalogues are compared.
+  const jsonIn = (lang) => fs.readdirSync(path.join(dir, lang)).filter((f) => f.endsWith(".json"));
+  const files = jsonIn("en-US");
 
   test("every language has the same files", () => {
     expect(fs.readdirSync(dir).sort()).toEqual(LANGS);
-    for (const lang of LANGS) expect(fs.readdirSync(path.join(dir, lang)), lang).toEqual(files);
+    for (const lang of LANGS) expect(jsonIn(lang), lang).toEqual(files);
   });
 
   test.each(files)("%s: same keys, same placeholders, no empty text", (file) => {

@@ -1,7 +1,7 @@
 name: CI
 
-# Everything that needs no Docker: lint and formatting of @aaqu/fromcubes-db,
-# then every package's tests (`npm test` = unit + db-nodes). The database
+# Everything that needs no Docker: lint (fromcubes-db and
+# fromcubes-mbus-tcp) and formatting, then every package's tests (`npm test`). The database
 # suites run in db-integration.yml — a green CI here is not a release signal on
 # its own for fromcubes-db.
 # On main it runs only as part of publish.yml (workflow_call), which publishes

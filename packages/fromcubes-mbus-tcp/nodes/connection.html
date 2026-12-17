@@ -1,0 +1,119 @@
+<script type="text/javascript">
+  (function () {
+    // A whole number of at least `min`, or an environment variable.
+    function atLeast(min) {
+      return function (value) {
+        const text = String(value).trim();
+        return /^\$\{[^}]+\}$/.test(text) || (/^\d+$/.test(text) && Number(text) >= min);
+      };
+    }
+
+    RED.nodes.registerType("fromcubes-mbus-tcp-connection", {
+      category: "config",
+      defaults: {
+        name: { value: "" },
+        host: { value: "", required: true },
+        port: {
+          value: 10001,
+          required: true,
+          validate: function (value) {
+            return atLeast(1)(value) && !(Number(value) > 65535);
+          },
+        },
+        responseTimeout: { value: 4000, required: true, validate: atLeast(1) },
+        retries: { value: 1, required: true, validate: atLeast(0) },
+        connectTimeout: { value: 5000, required: true, validate: atLeast(1) },
+        reconnectDelay: { value: 5000, required: true, validate: atLeast(1) },
+        silenceTimeout: { value: 120000, required: true, validate: atLeast(0) },
+      },
+      label: function () {
+        return this.name || (this.host ? this.host + ":" + this.port : "mbus connection");
+      },
+      labelStyle: function () {
+        return this.name ? "node_label_italic" : "";
+      },
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="fromcubes-mbus-tcp-connection">
+  <style>
+    .fc-mbus-connection .form-row label {
+      width: 270px;
+    }
+    .fc-mbus-connection .form-row input {
+      width: calc(100% - 280px);
+    }
+  </style>
+  <div class="fc-mbus-connection">
+    <div class="form-row">
+      <label for="node-config-input-name"><i class="fa fa-tag"></i> <span data-i18n="label.name"></span></label>
+      <input type="text" id="node-config-input-name" data-i18n="[placeholder]label.name" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-host"><i class="fa fa-globe"></i> <span data-i18n="label.host"></span></label>
+      <input type="text" id="node-config-input-host" placeholder="192.168.1.50" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-port"><i class="fa fa-plug"></i> <span data-i18n="label.port"></span></label>
+      <input type="text" id="node-config-input-port" placeholder="10001" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-responseTimeout">
+        <i class="fa fa-clock-o"></i> <span data-i18n="label.responseTimeout"></span>
+      </label>
+      <input type="text" id="node-config-input-responseTimeout" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-retries">
+        <i class="fa fa-repeat"></i> <span data-i18n="label.retries"></span>
+      </label>
+      <input type="text" id="node-config-input-retries" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-connectTimeout">
+        <i class="fa fa-clock-o"></i> <span data-i18n="label.connectTimeout"></span>
+      </label>
+      <input type="text" id="node-config-input-connectTimeout" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-reconnectDelay">
+        <i class="fa fa-refresh"></i> <span data-i18n="label.reconnectDelay"></span>
+      </label>
+      <input type="text" id="node-config-input-reconnectDelay" />
+    </div>
+    <div class="form-row">
+      <label for="node-config-input-silenceTimeout">
+        <i class="fa fa-heartbeat"></i> <span data-i18n="label.silenceTimeout"></span>
+      </label>
+      <input type="text" id="node-config-input-silenceTimeout" />
+    </div>
+    <div class="form-tips" data-i18n="tip.silenceTimeout"></div>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="fromcubes-mbus-tcp-connection">
+  <p>The TCP connection to an M-Bus gateway, shared by every <b>mbus read</b> node that uses it.</p>
+  <h3>Details</h3>
+  <p>
+    The connection opens at deploy and stays open between readings. It is opened again when the gateway or the network
+    drops it. A meter that does not answer never closes it.
+  </p>
+  <dl class="message-properties">
+    <dt>Host, Port</dt>
+    <dd>The gateway's address. The port must pass M-Bus frames through unchanged (often called "transparent").</dd>
+    <dt>Response timeout</dt>
+    <dd>How long one meter may take to start answering.</dd>
+    <dt>Retries</dt>
+    <dd>How many more times an unanswered or damaged request is sent.</dd>
+    <dt>Connect timeout</dt>
+    <dd>How long opening the connection may take.</dd>
+    <dt>Reconnect delay</dt>
+    <dd>The pause before a lost connection is opened again.</dd>
+    <dt>Reconnect after silence</dt>
+    <dd>
+      If the gateway has been asked for this long and has not sent one byte, the connection counts as dead and is opened
+      again before the next meter is read. 0 turns this off.
+    </dd>
+  </dl>
+</script>

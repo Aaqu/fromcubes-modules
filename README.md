@@ -10,8 +10,8 @@
 </p>
 
 Node-RED modules: React portals — write JSX in the editor, deploy, open the URL; the page talks to your flow over
-WebSocket, no build step, no browser compiler — and SQL nodes for seventeen databases that never put a value into a
-statement.
+WebSocket, no build step, no browser compiler — SQL nodes for seventeen databases that never put a value into a statement,
+and M-Bus meters over TCP.
 
 ## Packages
 
@@ -22,6 +22,7 @@ statement.
 | [`@aaqu/fromcubes-auth-headers`](packages/fromcubes-auth-headers) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-auth-headers?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-auth-headers?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers) | Portal users from `x-portal-user-*` headers set by a reverse proxy |
 | [`@aaqu/fromcubes-assets`](packages/fromcubes-assets) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-assets?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-assets) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-assets?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-assets) | Static files for portals, managed from a sidebar tab |
 | [`@aaqu/fromcubes-db`](packages/fromcubes-db) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-db?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-db) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-db?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-db) | Standalone SQL nodes — PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, CrateDB, MySQL, MariaDB, TiDB, Vitess, OceanBase, SQL Server, Oracle, SQLite, Firebird, ClickHouse, DuckDB, Spanner — with injection-safe `:name` parameters. [Guide](https://aaqu.github.io/fromcubes-modules/db/) |
+| [`@aaqu/fromcubes-mbus-tcp`](packages/fromcubes-mbus-tcp) | [![npm](https://img.shields.io/npm/v/%40aaqu%2Ffromcubes-mbus-tcp?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-mbus-tcp) | [![downloads](https://img.shields.io/npm/dm/%40aaqu%2Ffromcubes-mbus-tcp?label=)](https://www.npmjs.com/package/@aaqu/fromcubes-mbus-tcp) | Standalone M-Bus nodes — read a list of meters through a TCP gateway over one lasting connection |
 
 ```bash
 cd ~/.node-red
@@ -40,7 +41,7 @@ own identity provider or CSS engine can be one too — see
 npm install                # workspaces: links the packages to each other
 npm test                   # every package, plus the cross-package tests in tests/
 npm run test:integration   # fromcubes-db against real databases in Docker
-npm run lint               # ESLint + Prettier cover fromcubes-db
+npm run lint               # ESLint covers fromcubes-db and fromcubes-mbus-tcp
 ```
 
 Internals and the plugin API: [README-DEV.md](packages/fromcubes-react/README-DEV.md).

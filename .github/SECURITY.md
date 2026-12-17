@@ -26,6 +26,7 @@ Only the latest published version of each package gets security fixes:
 | ------------------------------- | -------------- |
 | `@aaqu/fromcubes-react`         | latest release |
 | `@aaqu/fromcubes-db`            | latest release |
+| `@aaqu/fromcubes-mbus-tcp`      | latest release |
 | `@aaqu/fromcubes-tailwind`      | latest release |
 | `@aaqu/fromcubes-auth-headers`  | latest release |
 | `@aaqu/fromcubes-assets`        | latest release |
