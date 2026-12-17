@@ -1,6 +1,6 @@
 {
   "name": "@aaqu/fromcubes-assets",
-  "version": "0.1.4",
+  "version": "0.2.0",
   "description": "Fromcubes Assets: static files for portals, managed from a Node-RED sidebar",
   "type": "commonjs",
   "keywords": [
@@ -20,6 +20,7 @@
     "fromcubes-assets.js",
     "fromcubes-assets.html",
     "assets.js",
+    "locales",
     "README.md",
     "LICENSE"
   ],

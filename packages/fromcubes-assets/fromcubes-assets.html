@@ -5,6 +5,24 @@
     const nodeRoot = (RED.settings.httpNodeRoot || "/").replace(/\/$/, "");
     const publicBase = nodeRoot + "/fromcubes/public/";
 
+    // Texts live in locales/<lang>/fromcubes-assets.json, which Node-RED loads
+    // under the plugin's id; a key missing in a language falls back to en-US.
+    function t(key, values) {
+      return RED._("@aaqu/fromcubes-assets/fromcubes-assets:" + key, values);
+    }
+
+    // The reasons the move endpoint gives (assets.js), as catalogue keys.
+    const SERVER_ERRORS = {
+      "invalid path": "error.invalidPath",
+      "name cannot be empty": "error.nameEmpty",
+      "internal error": "error.internal",
+    };
+    function serverError(xhr) {
+      const msg = xhr.responseJSON && xhr.responseJSON.error;
+      if (!msg) return t("error.unknown");
+      return SERVER_ERRORS[msg] ? t(SERVER_ERRORS[msg]) : msg;
+    }
+
     /**
      * Human-readable byte formatter for the assets sidebar.
      * @param {number} bytes
@@ -25,17 +43,17 @@
     // ── Toolbar ──
     const toolbar = $('<div style="display:flex;align-items:center;gap:6px;margin:0 6px;padding:2px 0 0;"></div>');
     const fileInput = $('<input type="file" multiple style="display:none;">').appendTo(toolbar);
-    $(
-      '<button class="red-ui-button red-ui-button-small" style="flex-shrink:0;"><i class="fa fa-upload"></i> Upload</button>',
-    )
+    $('<button class="red-ui-button red-ui-button-small" style="flex-shrink:0;"><i class="fa fa-upload"></i> </button>')
+      .append(document.createTextNode(t("toolbar.upload")))
       .on("click", function (e) {
         e.preventDefault();
         fileInput.trigger("click");
       })
       .appendTo(toolbar);
     $(
-      '<button class="red-ui-button red-ui-button-small" style="flex-shrink:0;"><i class="fa fa-folder-open"></i> New folder</button>',
+      '<button class="red-ui-button red-ui-button-small" style="flex-shrink:0;"><i class="fa fa-folder-open"></i> </button>',
     )
+      .append(document.createTextNode(t("toolbar.newFolder")))
       .on("click", function (e) {
         e.preventDefault();
         showNewFolderInput("");
@@ -83,7 +101,7 @@
             return d.file.name;
           })
           .join(", ");
-        if (confirm("These files already exist: " + names + "\nOverwrite?")) {
+        if (confirm(t("confirm.overwriteFiles", { names: names }))) {
           toUpload = toUpload.concat(duplicates);
         }
       }
@@ -102,7 +120,7 @@
               if (--pending === 0) refreshList();
             },
             error: function () {
-              RED.notify("Upload failed: " + item.file.name, "error");
+              RED.notify(t("notify.uploadFailed", { name: item.file.name }), "error");
               if (--pending === 0) refreshList();
             },
           });
@@ -152,7 +170,7 @@
       const newPath = toDir ? toDir + "/" + filename : filename;
       if (fromPath === newPath) return;
       if (pathExists(newPath)) {
-        if (!confirm("'" + filename + "' already exists in this folder. Overwrite?")) return;
+        if (!confirm(t("confirm.overwriteInFolder", { name: filename }))) return;
       }
       $.ajax({
         type: "POST",
@@ -163,8 +181,7 @@
           refreshList();
         },
         error: function (xhr) {
-          const msg = xhr.responseJSON ? xhr.responseJSON.error : "move failed";
-          RED.notify("Move failed: " + msg, "error");
+          RED.notify(t("notify.moveFailed", { error: serverError(xhr) }), "error");
         },
       });
     }
@@ -184,15 +201,15 @@
         row,
       );
       const inp = $(
-        '<input type="text" placeholder="folder name" class="red-ui-searchBox-input" style="flex:1;padding:3px 6px;font-size:12px;">',
-      );
+        '<input type="text" class="red-ui-searchBox-input" style="flex:1;padding:3px 6px;font-size:12px;">',
+      ).attr("placeholder", t("placeholder.folderName"));
       inp.appendTo(row);
       const okBtn = $(
-        '<button class="red-ui-button red-ui-button-small" style="color:var(--red-ui-text-color-success);" title="Create"><i class="fa fa-check"></i></button>',
-      );
+        '<button class="red-ui-button red-ui-button-small" style="color:var(--red-ui-text-color-success);"><i class="fa fa-check"></i></button>',
+      ).attr("title", t("button.create"));
       const cancelBtn = $(
-        '<button class="red-ui-button red-ui-button-small" title="Cancel"><i class="fa fa-times"></i></button>',
-      );
+        '<button class="red-ui-button red-ui-button-small"><i class="fa fa-times"></i></button>',
+      ).attr("title", t("button.cancel"));
       function submit() {
         const name = inp.val().trim();
         if (!name) {
@@ -201,7 +218,7 @@
         }
         const p = parentDir ? parentDir + "/" + name : name;
         if (pathExists(p)) {
-          RED.notify("Folder '" + name + "' already exists", "warning");
+          RED.notify(t("notify.folderExists", { name: name }), "warning");
           return;
         }
         $.ajax({
@@ -214,7 +231,7 @@
             refreshList();
           },
           error: function () {
-            RED.notify("Failed to create folder", "error");
+            RED.notify(t("notify.createFolderFailed"), "error");
           },
         });
       }
@@ -309,11 +326,11 @@
         '<input type="text" class="red-ui-searchBox-input" style="flex:1;padding:3px 6px;font-size:12px;">',
       ).val(origText);
       const okBtn = $(
-        '<button class="red-ui-button red-ui-button-small" style="color:var(--red-ui-text-color-success);" title="Save"><i class="fa fa-check"></i></button>',
-      );
+        '<button class="red-ui-button red-ui-button-small" style="color:var(--red-ui-text-color-success);"><i class="fa fa-check"></i></button>',
+      ).attr("title", t("button.save"));
       const cancelBtn = $(
-        '<button class="red-ui-button red-ui-button-small" title="Cancel"><i class="fa fa-times"></i></button>',
-      );
+        '<button class="red-ui-button red-ui-button-small"><i class="fa fa-times"></i></button>',
+      ).attr("title", t("button.cancel"));
       const dotIdx = origText.lastIndexOf(".");
       const hasExt = dotIdx > 0; // has extension (not hidden file)
       const origExt = hasExt ? origText.slice(dotIdx) : "";
@@ -337,7 +354,7 @@
       function submit() {
         const newName = inp.val().trim();
         if (!newName) {
-          RED.notify("Name cannot be empty", "warning");
+          RED.notify(t("notify.nameEmpty"), "warning");
           return;
         }
         // Warn if extension changed or removed
@@ -345,7 +362,10 @@
           const newDot = newName.lastIndexOf(".");
           const newExt = newDot > 0 ? newName.slice(newDot) : "";
           if (newExt.toLowerCase() !== origExt.toLowerCase()) {
-            if (!confirm("Extension changed from '" + origExt + "' to '" + (newExt || "none") + "'. Continue?")) return;
+            const question = newExt
+              ? t("confirm.extensionChanged", { from: origExt, to: newExt })
+              : t("confirm.extensionRemoved", { from: origExt });
+            if (!confirm(question)) return;
           }
         }
         if (newName === origText) {
@@ -355,7 +375,7 @@
         const parentDir = fullPath.indexOf("/") >= 0 ? fullPath.slice(0, fullPath.lastIndexOf("/")) : "";
         const newPath = parentDir ? parentDir + "/" + newName : newName;
         if (pathExists(newPath)) {
-          RED.notify("'" + newName + "' already exists", "warning");
+          RED.notify(t("notify.nameExists", { name: newName }), "warning");
           return;
         }
         $.ajax({
@@ -367,8 +387,7 @@
             refreshList();
           },
           error: function (xhr) {
-            const msg = xhr.responseJSON ? xhr.responseJSON.error : "rename failed";
-            RED.notify("Rename failed: " + msg, "error");
+            RED.notify(t("notify.renameFailed", { error: serverError(xhr) }), "error");
             restore();
           },
         });
@@ -447,8 +466,10 @@
 
       if (allEntries.length === 0) {
         fileList.append(
-          $(
-            '<div style="padding:16px;color:var(--red-ui-secondary-text-color);text-align:center;">No files uploaded.<br><span style="font-size:11px;">Drop files here or click Upload.</span></div>',
+          $('<div style="padding:16px;color:var(--red-ui-secondary-text-color);text-align:center;"></div>').append(
+            document.createTextNode(t("empty.title")),
+            "<br>",
+            $('<span style="font-size:11px;"></span>').text(t("empty.hint")),
           ),
         );
         return;
@@ -524,14 +545,14 @@
               showMenu(dirMenuBtn, [
                 {
                   icon: "fa-pencil",
-                  label: "Rename",
+                  label: t("menu.rename"),
                   action: function () {
                     showRenameInput(row, fp, nm);
                   },
                 },
                 {
                   icon: "fa-plus",
-                  label: "New subfolder",
+                  label: t("menu.newSubfolder"),
                   action: function () {
                     if (collapsed[fp]) {
                       collapsed[fp] = false;
@@ -545,10 +566,10 @@
                 { divider: true },
                 {
                   icon: "fa-trash",
-                  label: "Delete folder",
+                  label: t("menu.deleteFolder"),
                   danger: true,
                   action: function () {
-                    if (!confirm("Delete folder '" + nm + "' and all contents?")) return;
+                    if (!confirm(t("confirm.deleteFolder", { name: nm }))) return;
                     $.ajax({
                       type: "DELETE",
                       url: "fromcubes-react/assets/" + fp.split("/").map(encodeURIComponent).join("/"),
@@ -556,7 +577,7 @@
                         refreshList();
                       },
                       error: function () {
-                        RED.notify("Delete failed", "error");
+                        RED.notify(t("notify.deleteFailed", { name: nm }), "error");
                       },
                     });
                   },
@@ -620,8 +641,8 @@
           });
 
           const copyBtn = $(
-            '<button class="red-ui-button red-ui-button-small" style="padding:1px 5px;" title="Copy public path"><i class="fa fa-clipboard"></i></button>',
-          );
+            '<button class="red-ui-button red-ui-button-small" style="padding:1px 5px;"><i class="fa fa-clipboard"></i></button>',
+          ).attr("title", t("button.copyPath"));
           const fileMenuBtn = $(
             '<button class="red-ui-button red-ui-button-small" style="padding:1px 5px;"><i class="fa fa-ellipsis-v"></i></button>',
           );
@@ -631,7 +652,7 @@
               ev.stopPropagation();
               const url = publicBase + fp;
               navigator.clipboard.writeText(url).then(function () {
-                RED.notify("Copied: " + url, { type: "success", timeout: 2000 });
+                RED.notify(t("notify.copied", { url: url }), { type: "success", timeout: 2000 });
               });
             });
             fileMenuBtn.on("click", function (ev) {
@@ -640,14 +661,14 @@
               showMenu(fileMenuBtn, [
                 {
                   icon: "fa-pencil",
-                  label: "Rename",
+                  label: t("menu.rename"),
                   action: function () {
                     showRenameInput(row, fp, nm);
                   },
                 },
                 {
                   icon: "fa-download",
-                  label: "Download",
+                  label: t("menu.download"),
                   action: function () {
                     const a = document.createElement("a");
                     a.href =
@@ -661,7 +682,7 @@
                 { divider: true },
                 {
                   icon: "fa-trash",
-                  label: "Delete",
+                  label: t("menu.delete"),
                   danger: true,
                   action: function () {
                     $.ajax({
@@ -671,7 +692,7 @@
                         refreshList();
                       },
                       error: function () {
-                        RED.notify("Delete failed: " + nm, "error");
+                        RED.notify(t("notify.deleteFailed", { name: nm }), "error");
                       },
                     });
                   },
@@ -701,8 +722,8 @@
 
     RED.sidebar.addTab({
       id: "fromcubes-public",
-      label: "Portal Assets",
-      name: "fromcubes portal assets",
+      label: t("tab.label"),
+      name: t("tab.name"),
       iconClass: "fa fa-desktop",
       content: content[0],
       toolbar: toolbar[0],
