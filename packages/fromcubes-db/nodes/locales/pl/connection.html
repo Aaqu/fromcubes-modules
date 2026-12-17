@@ -1,0 +1,184 @@
+<script type="text/html" data-help-name="fromcubes-db-connection">
+  <p>Pula połączeń wspólna dla wszystkich węzłów zapytań, które ją wybiorą.</p>
+  <p>
+    Najpierw wybierz bazę danych — okno pokaże wtedy tylko te ustawienia, które ta baza przyjmuje. Pula otwiera się przy
+    pierwszym zapytaniu, a zamyka, gdy ten węzeł połączenia zostanie usunięty lub wdrożony ponownie — nie wtedy, gdy
+    zmieniają się jego węzły zapytań — więc ponowne wdrożenie nie zostawia sesji na serwerze. Nowa pula ponownie
+    wdrożonego połączenia łączy się dopiero po zamknięciu starej.
+  </p>
+  <p>
+    Każda baza danych jest na liście osobno: <code>CockroachDB</code>, <code>YugabyteDB</code>,
+    <code>TimescaleDB</code> i <code>CrateDB</code> nie są ukryte pod PostgreSQL, a <code>MariaDB</code>,
+    <code>TiDB</code>, <code>Vitess</code> i <code>OceanBase</code> pod MySQL. Niektóre mają dziś wspólny sterownik, ale
+    to stan na dziś — jeśli wybierzesz tę bazę, której naprawdę używasz, Twoje przepływy będą już poprawnie opisane, gdy
+    to się zmieni. Grupy pól poniżej noszą nazwy sterowników, więc dwie bazy ze wspólnym sterownikiem są tam razem.
+  </p>
+  <p>
+    Pole wyboru pod listą baz danych wypisuje małą czcionką nazwę bazy — <code>PostgreSQL</code>, <code>SQLite</code> —
+    nad każdym węzłem zapytania używającym tego połączenia. Węzeł pokazuje więc i własną nazwę, i bazę, na której
+    działa. Po odznaczeniu węzły zapytań wyglądają jak wszystkie inne.
+  </p>
+
+  <h3>PostgreSQL</h3>
+  <dl class="message-properties">
+    <dt>SSL</dt>
+    <dd>
+      <code>wymagane</code> (<code>require</code>) szyfruje bez sprawdzania certyfikatu; <code>verify-ca</code> i
+      <code>verify-full</code> sprawdzają go, opcjonalnie względem wklejonego CA.
+    </dd>
+    <dt>Schemat</dt>
+    <dd>Ustawia <code>search_path</code> dla każdego połączenia w puli.</dd>
+  </dl>
+
+  <h3>MySQL / MariaDB</h3>
+  <dl class="message-properties">
+    <dt>Zezwalaj na pobranie klucza publicznego</dt>
+    <dd>
+      MySQL 8 i nowsze logują się przez <code>caching_sha2_password</code>, co bez SSL wymaga klucza RSA serwera. Gdy
+      klucz jest pobierany jawnym tekstem, każdy na trasie w sieci może podstawić własny i odzyskać hasło, dlatego opcja
+      jest wyłączona, a takie logowanie kończy się błędem <code>ConnectionError</code>. Lepiej włącz <b>Używaj SSL</b>;
+      tę opcję zaznacz tylko w sieci, której ufasz.
+    </dd>
+    <dt>Zestaw znaków</dt>
+    <dd>Domyślnie taki jak na serwerze. Dla pełnego Unicode podaj <code>utf8mb4</code>.</dd>
+    <dt>Strefa czasowa</dt>
+    <dd>
+      Strefa, w której zapisywane i odczytywane są wartości DATETIME i TIMESTAMP. Puste pole oznacza <code>Z</code> —
+      UTC, jak w każdej innej bazie tutaj — z odpowiednio ustawionym <code>time_zone</code> sesji.
+      <code>+02:00</code> działa tak samo z tym przesunięciem; <code>local</code> używa strefy Node-RED i nie zmienia
+      sesji — tylko dla tabel, które inne programy już tak wypełniają.
+    </dd>
+  </dl>
+
+  <h3>SQL Server</h3>
+  <dl class="message-properties">
+    <dt>Szyfruj połączenie</dt>
+    <dd>Domyślnie włączone; oczekują tego SQL Server 2022 i Azure.</dd>
+    <dt>Ufaj certyfikatowi serwera</dt>
+    <dd>Potrzebne przy certyfikacie samopodpisanym, jakiego używa instancja lokalna lub w kontenerze.</dd>
+    <dt>Instancja</dt>
+    <dd>Instancja nazwana, np. <code>SQLEXPRESS</code>. Jeśli jej używasz, zostaw port pusty.</dd>
+    <dt>Domena</dt>
+    <dd>Przełącza logowanie na NTLM z podanym użytkownikiem i hasłem.</dd>
+  </dl>
+
+  <h3>SQLite</h3>
+  <dl class="message-properties">
+    <dt>Baza danych</dt>
+    <dd>
+      Nazwa, nie ścieżka: <code>sensors</code> to <code>&lt;userDir&gt;/fromcubes-db/sensors.db</code>. Brakujący folder
+      i plik powstają przy pierwszym zapytaniu, a pole podpowiada bazy, które już tam są. Każde połączenie może mieć
+      własną bazę. Dozwolone są litery, cyfry i <code>. _ -</code>; końcówki <code>.sqlite</code>/<code>.sqlite3</code>
+      zostają, w pozostałych przypadkach dodawane jest <code>.db</code>. <code>:memory:</code> to baza tymczasowa. Nie
+      ma hosta ani logowania.
+    </dd>
+    <dt>Dziennik WAL</dt>
+    <dd>Pozwala czytać, gdy ktoś inny zapisuje do pliku. Wyłączony dla baz tylko do odczytu.</dd>
+    <dt>Limit czekania na blokadę</dt>
+    <dd>Jak długo zapis czeka na blokadę, zanim zakończy się błędem.</dd>
+  </dl>
+  <p>
+    Używa <code>node:sqlite</code>, wbudowanego w samo Node, więc przy instalacji nic nie trzeba kompilować. Zapytania
+    są synchroniczne: wolne blokuje całą pętlę zdarzeń Node-RED. Przy danych lokalnych to w porządku, przy tabeli
+    liczącej wiele gigabajtów już nie.
+  </p>
+
+  <h3>Spanner</h3>
+  <dl class="message-properties">
+    <dt>Projekt, Instancja, Baza danych</dt>
+    <dd>
+      Identyfikatory z konsoli Google Cloud. Obsługiwany jest dialekt GoogleSQL; baza Spanner w dialekcie PostgreSQL nie
+      jest obsługiwana.
+    </dd>
+    <dt>Klucz usługi</dt>
+    <dd>
+      Klucz JSON konta usługi z rolą Cloud Spanner Database User, wklejony w całości. Jest trzymany w szyfrowanych
+      danych uwierzytelniających Node-RED, nigdy w przepływie, i nigdy nie trafia do logów. Puste pole: Application
+      Default Credentials (<code>GOOGLE_APPLICATION_CREDENTIALS</code> albo własne konto maszyny w Google Cloud).
+    </dd>
+    <dt>Host emulatora</dt>
+    <dd>
+      <code>host:port</code> emulatora Spanner od Google (<code>gcr.io/cloud-spanner-emulator/emulator</code>, port
+      9010). Nie wymaga logowania, a instancja i baza danych powstają tam przy pierwszym zapytaniu. Używa go tylko to
+      połączenie — <code>SPANNER_EMULATOR_HOST</code> nie jest odczytywane.
+    </dd>
+  </dl>
+  <p>
+    <code>SELECT</code> działa na migawce tylko do odczytu; <code>INSERT</code>/<code>UPDATE</code>/<code>DELETE</code>
+    w transakcji zatwierdzanej, zanim węzeł odpowie (wiersze z <code>THEN RETURN</code> wracają tak jak z
+    <code>SELECT</code>); <code>CREATE</code>/<code>ALTER</code>/<code>DROP</code> jako zmiana schematu, bez parametrów.
+    <code>NULL</code> wymaga typu: zadeklaruj typ kolumny przy parametrze, inaczej zostanie wysłany jako STRING.
+  </p>
+
+  <h3>DuckDB</h3>
+  <dl class="message-properties">
+    <dt>Baza danych</dt>
+    <dd>
+      Nazwa, jak w SQLite: <code>analytics</code> to <code>&lt;userDir&gt;/fromcubes-db/analytics.duckdb</code>,
+      tworzona przy pierwszym zapytaniu. <code>:memory:</code> to baza tymczasowa. Nie ma hosta ani logowania.
+    </dd>
+    <dt>Tylko do odczytu</dt>
+    <dd>
+      Otwiera plik bez blokady zapisu. Wszystkie połączenia z tą samą bazą muszą mieć to ustawione tak samo: mają w
+      Node-RED jedną wspólną instancję DuckDB.
+    </dd>
+  </dl>
+  <p>
+    Działa w procesie Node-RED przez <code>@duckdb/node-api</code>, gotowy plik binarny dla Linuksa (x64, arm64), macOS
+    i Windows. Tam, gdzie go nie ma (32-bitowy ARM albo instalacja bez pakietów opcjonalnych), błędem kończą się tylko
+    połączenia DuckDB, z podaniem przyczyny. DuckDB dopuszcza jeden proces zapisujący na plik: najpierw zamknij DuckDB
+    CLI lub inny Node-RED, który go używa. Zapytania działają poza pętlą zdarzeń; <b>maksimum puli</b> to liczba
+    połączeń z tą jedną instancją, działających równolegle. Limit czasu zapytania przerywa jego wykonanie.
+  </p>
+
+  <h3>Oracle</h3>
+  <dl class="message-properties">
+    <dt>Połącz przez</dt>
+    <dd>
+      Host, port i nazwa usługi w typowym przypadku; pełny ciąg połączenia lub alias z <code>tnsnames.ora</code>, gdy
+      deskryptor jest bardziej złożony.
+    </dd>
+    <dt>Identyfikator to</dt>
+    <dd>Nazwa usługi (<code>host:port/usługa</code>) lub SID (<code>host:port:sid</code>).</dd>
+  </dl>
+
+  <h3>Pula</h3>
+  <dl class="message-properties">
+    <dt>Pula min / maks</dt>
+    <dd>Liczba połączeń utrzymywanych jako otwarte i górna granica. Zapytania ponad tę granicę czekają.</dd>
+    <dt>Limit kolejki</dt>
+    <dd>
+      Ile zapytań może czekać na wolne połączenie. Kolejne kończą się błędem QueueOverflowError, zamiast ustawiać się w
+      nieograniczonej kolejce, więc przy przeciążeniu zużycie pamięci nie rośnie. Pilnuje tego węzeł, dlatego działa tak
+      samo w każdej bazie danych.
+    </dd>
+    <dt>Limit czasu zapytania</dt>
+    <dd>
+      Obejmuje cały czas oczekiwania, razem z kolejką. Jeśli sterownik na to pozwala, jest ustawiany na połączeniu, więc
+      limit w węźle zapytania może go skrócić, ale nie wydłużyć.
+    </dd>
+    <dt>Zaawansowane</dt>
+    <dd>
+      JSON dołączany do konfiguracji sterownika, dla wszystkiego, na co nie ma pola. Ma pierwszeństwo przed polami
+      powyżej.
+    </dd>
+  </dl>
+
+  <h3>Użytkownik i hasło</h3>
+  <p>
+    Każde z nich to albo <b>wartość</b> — przechowywana w postaci zaszyfrowanej, poza plikiem przepływów, więc nigdy nie
+    trafia do eksportu — albo nazwa <b>zmiennej środowiskowej</b>, odczytywanej przy starcie węzła.
+  </p>
+  <p>
+    Zmienna przydaje się, gdy przepływ powstaje, zanim istnieje login, którego użyje: na przykład obraz trafia na
+    urządzenie z własnym hasłem, podanym kontenerowi przez <code>--env-file</code>. Jako źródło wybierz zmienną
+    środowiskową i wpisz jej <em>nazwę</em>, np. <code>POSTGRES_PASSWORD</code> — nazwa jest zwykłym ustawieniem, tajna
+    jest tylko wartość, i należy ona wtedy do urządzenia, a nie do przepływu.
+  </p>
+  <p>
+    Zmienna jest szukana tak jak każda inna w Node-RED: najpierw ta ustawiona w grupie lub przepływie, potem zmienna
+    procesu. Jeśli przy starcie węzła nie jest ustawiona, węzeł zatrzymuje się od razu: jest błąd, czerwony stan i nie
+    ma puli — zamiast połączenia, które padłoby przy pierwszym zapytaniu z komunikatem serwera.
+  </p>
+  <p>Oba ustawienia są niezależne: typowy zestaw to stały użytkownik i hasło ze środowiska.</p>
+</script>

@@ -1,0 +1,230 @@
+{
+  "label": {
+    "name": "Name",
+    "parameters": "Parameters",
+    "connection": "Connection",
+    "result": "Result",
+    "setNames": "Set names",
+    "to": "to",
+    "timeout": "Timeout"
+  },
+  "placeholder": {
+    "optional": "optional",
+    "timeout": "connection default"
+  },
+  "title": {
+    "sqlEditor": "Edit the SQL and its parameters against a sample message"
+  },
+  "tip": {
+    "placeholders": "Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never pasted into the statement.",
+    "timeout": "Covers the whole wait, queueing included. Setting it above the connection's own Query timeout changes nothing on PostgreSQL, Oracle and SQL Server — their drivers cancel at the connection's value."
+  },
+  "output": {
+    "rows": "all rows (array)",
+    "single": "first row only",
+    "count": "affected row count",
+    "msgPerRow": "one message per row",
+    "resultSets": "result sets (stored procedure)"
+  },
+  "category": {
+    "binary": "binary",
+    "date": "date",
+    "integer": "integer",
+    "literal": "literal",
+    "number": "number",
+    "other": "other",
+    "string": "string",
+    "vector": "vector",
+    "generic": "generic",
+    "notIn": "not in __product__",
+    "notInThis": "not in this database"
+  },
+  "setName": {
+    "tooLong": "\"__name__\" is too long",
+    "invalid": "\"__name__\" is not a valid name",
+    "reserved": "\"__name__\" is reserved",
+    "twice": "\"__name__\" is named twice"
+  },
+  "tab": {
+    "query": "Query"
+  },
+  "notify": {
+    "editorMissing": "The SQL Editor did not load — reload the editor page."
+  },
+  "param": {
+    "format": "format",
+    "name": "name",
+    "output": "output",
+    "inoutTitle": "INOUT: also return the value the statement leaves here, in msg.output",
+    "out": "out",
+    "typeTitle": "expected type",
+    "argsTitle": "length or precision"
+  },
+  "sets": {
+    "unsupported": "This database does not return several result sets — the node will refuse to start.",
+    "noNames": "No names: msg.payload is an array with one array of rows per result set.",
+    "exactlyOne": "msg.payload = { __names__ } — exactly 1 result set, or the message fails.",
+    "exactly": "msg.payload = { __names__ } — exactly __total__ result sets, or the message fails."
+  },
+  "hint": {
+    "missing": "no value for __names__",
+    "untyped": "an output needs a type: __names__",
+    "unused": "never used: __names__"
+  },
+  "editor": {
+    "tree": {
+      "noFlow": "(no flow)",
+      "noDatabase": "No database",
+      "noConnection": "No connection",
+      "noConnectionDetail": "no connection",
+      "noMatch": "No query matches the filter.",
+      "empty": "No db query nodes yet — drop one on the canvas.",
+      "flowDisabled": "This flow is disabled",
+      "dirty": "Changed, not deployed",
+      "problem": "A parameter or the SQL has a problem",
+      "nodeDisabled": "This node is disabled",
+      "itsFlowDisabled": "Its flow is disabled"
+    },
+    "group": {
+      "flow": "Flow tab",
+      "flowTitle": "One group per flow tab, as on the canvas",
+      "product": "Database",
+      "productTitle": "One group per database product (PostgreSQL, SQL Server, …)",
+      "connection": "Connection",
+      "connectionTitle": "One group per connection node",
+      "none": "None — flat list",
+      "noneTitle": "Every query in one list, by name"
+    },
+    "hint": {
+      "contextKey": "context key",
+      "envName": "NAME",
+      "text": "text"
+    },
+    "source": {
+      "str": "string",
+      "num": "number",
+      "bool": "boolean",
+      "bin": "buffer",
+      "date": "timestamp",
+      "out": "output"
+    },
+    "date": {
+      "ms": "now — milliseconds",
+      "iso": "now — ISO 8601 string",
+      "object": "now — Date object"
+    },
+    "paste": {
+      "convertedOne": "Converted 1 parameter: __list__. Ctrl+Z restores the pasted text.",
+      "converted": "Converted __total__ parameters: __list__. Ctrl+Z restores the pasted text."
+    },
+    "sample": {
+      "notObject": "a message is an object: { \"payload\": … }",
+      "notJson": "Not JSON: __error__"
+    },
+    "preview": {
+      "pickConnection": "Pick a connection",
+      "unavailable": "Preview unavailable (__status__)"
+    },
+    "action": {
+      "save": "Save to the node",
+      "filter": "Filter queries"
+    },
+    "complete": {
+      "bind": "bind msg.__path__ = __preview__"
+    },
+    "marker": {
+      "unbound": "No value bound to :__name__ — add it under Input"
+    },
+    "param": {
+      "outTitle": "Written by the statement; needs a declared type",
+      "inoutOn": "INOUT: the value is sent and read back into msg.output.__name__ — click for input only",
+      "inoutOff": "Input only — click to also return it in msg.output (INOUT); needs a declared type",
+      "noValue": "in the SQL, no value bound",
+      "bind": "bind",
+      "bindTitle": "Bind :__name__ to msg.__path__",
+      "sourceTitle": "Where the value comes from",
+      "typeTitle": "SQL type the value is bound as",
+      "argsTitle": "length, precision or inner type",
+      "remove": "Remove",
+      "add": "parameter",
+      "unused": "not in the SQL",
+      "readBack": "read back into msg.output"
+    },
+    "column": {
+      "placeholder": "Placeholder",
+      "source": "Source",
+      "value": "Value",
+      "type": "SQL type"
+    },
+    "tab": {
+      "deleted": "(deleted)",
+      "close": "Close tab"
+    },
+    "connection": {
+      "pick": "— pick a connection —"
+    },
+    "fields": {
+      "empty": "Type a message on the left, or capture one.",
+      "clickTitle": "Click: write :__name__ at the cursor, bound to msg.__path__"
+    },
+    "receives": {
+      "statement": "Statement — the same text whatever the values are",
+      "valuesNamed": "Values — sent apart from it, by name",
+      "valuesOrdered": "Values — sent apart from it, in order",
+      "noValues": "No values: the statement has no placeholders."
+    },
+    "sets": {
+      "title": "Result sets — set in the node's dialog",
+      "noNames": "No names: msg.payload[0], [1], … — one array of rows per set, as many as the statement returns.",
+      "emptyName": "(empty name)",
+      "exactlyOne": "The statement must return exactly 1 set — checked when it runs, not here.",
+      "exactly": "The statement must return exactly __total__ sets — checked when it runs, not here."
+    },
+    "status": {
+      "pending": "not deployed"
+    },
+    "notify": {
+      "closeDialog": "Close the node edit dialog first",
+      "externalChange": "__name__ changed outside the SQL Editor — keeping your version."
+    },
+    "capture": {
+      "waiting": "waiting for a message…",
+      "prompt": "Send a message into this node — the next one is copied here.",
+      "done": "Captured __time__",
+      "error": "The message __error__",
+      "timeout": "No message arrived in five minutes.",
+      "notDeployed": "Deploy this node first — only a running node can capture.",
+      "failed": "Capture failed (__status__)",
+      "button": "Capture next message",
+      "title": "Copy the next message this deployed node receives"
+    },
+    "button": {
+      "cancel": "Cancel",
+      "cancelTitle": "Undo every edit made since the editor opened, and close",
+      "done": "Done",
+      "doneTitle": "Save the edits onto the nodes and close — deploy from Node-RED when you are ready"
+    },
+    "filter": {
+      "placeholder": "Filter queries…",
+      "title": "Matches the name, flow, connection and database"
+    },
+    "settings": {
+      "title": "Settings",
+      "groupBy": "Group by",
+      "paste": "Paste",
+      "convertTitle": "Pasted @name, $1, ? (and Oracle :1) become :name placeholders with a parameter row each — not inside strings, comments or quoted names. Ctrl+Z restores the pasted text. Also in the node's dialog.",
+      "convert": "Convert pasted placeholders to :name"
+    },
+    "placeholder": "Pick a query on the left.<br /><kbd>Esc</kbd> done (keeps edits) · <kbd>Ctrl/Cmd+S</kbd> saves to the node · <kbd>:</kbd> offers parameters",
+    "panel": {
+      "input": "Input",
+      "receives": "What the database receives",
+      "sample": "Sample message",
+      "fields": "Fields — click to bind",
+      "connection": "Connection"
+    },
+    "statusBar": {
+      "title": "fromcubes-db — open the SQL Editor"
+    }
+  }
+}

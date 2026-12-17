@@ -16,27 +16,45 @@
   "use strict";
 
   var PANE_ID = "fromcubes";
+  var tr = window.__fcT;
   var URL = "fromcubes-react/providers";
   var PATHS_URL = "fromcubes-react/paths";
+
+  /**
+   * Options of ours, translated here: `<kind>.<id>` → the package that must
+   * offer it. Any other plugin's label is shown as the plugin wrote it.
+   */
+  var OWN_LABELS = {
+    "css.none": "",
+    "css.tailwind": "@aaqu/fromcubes-tailwind",
+    "identity.none": "",
+    "identity.headers": "@aaqu/fromcubes-auth-headers",
+  };
+
+  function optionLabel(kind, opt) {
+    var key = kind + "." + opt.id;
+    var own = Object.prototype.hasOwnProperty.call(OWN_LABELS, key);
+    return own && (opt.builtin || opt.module === OWN_LABELS[key]) ? tr("provider." + key) : opt.label;
+  }
 
   var KINDS = [
     {
       kind: "css",
-      title: "CSS engine",
-      hint: "Generates each portal's stylesheet at deploy. Changing it rebuilds every portal.",
+      title: tr("settings.css"),
+      hint: tr("settings.cssHint"),
       setting: "cssEngine",
     },
     {
       kind: "identity",
-      title: "Identity provider",
-      hint: "Who is behind a portal session — used by Portal Auth, auth-cast and per-user delivery.",
+      title: tr("settings.identity"),
+      hint: tr("settings.identityHint"),
       setting: "identityProvider",
     },
   ];
 
   function errorText(xhr) {
     var body = xhr && xhr.responseJSON;
-    return (body && body.error) || (xhr && xhr.statusText) || "request failed";
+    return (body && body.error) || (xhr && xhr.statusText) || tr("settings.requestFailed");
   }
 
   function renderKind(container, def, info, onPick) {
@@ -47,7 +65,7 @@
     if (info.locked) {
       $('<p class="fc-ps-note"></p>')
         .append($("<i></i>").addClass("fa fa-lock"))
-        .append(document.createTextNode(" Set in settings.js (portalReact." + def.setting + ") — change it there."))
+        .append(document.createTextNode(" " + tr("settings.locked", { setting: "portalReact." + def.setting })))
         .appendTo(section);
     }
     if (info.missing) {
@@ -55,10 +73,8 @@
         .append($("<i></i>").addClass("fa fa-warning"))
         .append(
           document.createTextNode(
-            ' "' +
-              info.selected +
-              '" is selected but not installed' +
-              (def.kind === "identity" ? " — every session is anonymous." : " — portals are served without CSS."),
+            " " +
+              tr(def.kind === "identity" ? "settings.identityMissing" : "settings.cssMissing", { id: info.selected }),
           ),
         )
         .appendTo(section);
@@ -76,9 +92,9 @@
       var label = $("<label></label>").attr("for", inputId).appendTo(row);
       $('<span class="fc-ps-id"></span>').text(opt.id).appendTo(label);
       $('<span class="fc-ps-module"></span>')
-        .text(opt.missing ? "not installed" : opt.module)
+        .text(opt.missing ? tr("settings.notInstalled") : opt.builtin ? tr("settings.builtIn") : opt.module)
         .appendTo(label);
-      if (opt.label) $('<span class="fc-ps-label"></span>').text(opt.label).appendTo(label);
+      if (opt.label) $('<span class="fc-ps-label"></span>').text(optionLabel(def.kind, opt)).appendTo(label);
       if (opt.problem) $('<span class="fc-ps-problem"></span>').text(opt.problem).appendTo(label);
       input.on("change", function () {
         if (this.checked) onPick(def, opt.id, info.selected);
@@ -106,7 +122,8 @@
   }
 
   function portalsText(n) {
-    return n ? n + (n === 1 ? " portal" : " portals") : "unused";
+    if (!n) return tr("settings.unused");
+    return n === 1 ? tr("settings.onePortal") : tr("settings.portals", { total: n });
   }
 
   /**
@@ -121,17 +138,12 @@
 
     function render(info) {
       section.empty();
-      $("<h3></h3>").text("Path prefixes").appendTo(section);
-      $('<p class="fc-ps-hint"></p>')
-        .text(
-          "Offered in a portal's Sub-path box: /<prefix>/<sub-path>. Each portal saves its own prefix, " +
-            "so changing this list moves no page.",
-        )
-        .appendTo(section);
+      $("<h3></h3>").text(tr("settings.paths")).appendTo(section);
+      $('<p class="fc-ps-hint"></p>').text(tr("settings.pathsHint")).appendTo(section);
       if (info.locked) {
         $('<p class="fc-ps-note"></p>')
           .append($("<i></i>").addClass("fa fa-lock"))
-          .append(document.createTextNode(" Set in settings.js (portalReact.pathPrefixes) — change it there."))
+          .append(document.createTextNode(" " + tr("settings.locked", { setting: "portalReact.pathPrefixes" })))
           .appendTo(section);
       }
       (info.problems || []).forEach(function (p) {
@@ -143,7 +155,7 @@
       $('<span class="fc-ps-id"></span>')
         .text("/" + info.default + "/")
         .appendTo(defRow);
-      $('<span class="fc-ps-module"></span>').text("default").appendTo(defRow);
+      $('<span class="fc-ps-module"></span>').text(tr("settings.default")).appendTo(defRow);
       $('<span class="fc-ps-prefix-usage"></span>')
         .text(portalsText(usage[""] || 0))
         .appendTo(defRow);
@@ -157,16 +169,18 @@
         $('<span class="fc-ps-prefix-usage"></span>').text(portalsText(used)).appendTo(row);
         if (!info.locked) {
           $('<button type="button" class="red-ui-button red-ui-button-small"></button>')
-            .attr("title", "Remove /" + p + "/ from the list")
+            .attr("title", tr("settings.removeTitle", { prefix: p }))
             .append($("<i></i>").addClass("fa fa-trash"))
             .on("click", function () {
               save(
                 info.paths.filter(function (x) {
                   return x !== p;
                 }),
-                used
-                  ? "/" + p + "/ removed from the list — " + portalsText(used) + " keep serving under it."
-                  : "/" + p + "/ removed",
+                !used
+                  ? tr("settings.removed", { prefix: p })
+                  : used === 1
+                    ? tr("settings.removedOne", { prefix: p })
+                    : tr("settings.removedUsed", { prefix: p, total: used }),
               );
             })
             .appendTo(row);
@@ -178,7 +192,7 @@
       var input = $('<input type="text" placeholder="panel">').appendTo(add);
       var btn = $('<button type="button" class="red-ui-button"></button>')
         .append($("<i></i>").addClass("fa fa-plus"))
-        .append(document.createTextNode(" Add"))
+        .append(document.createTextNode(" " + tr("settings.add")))
         .appendTo(add);
       var err = $('<p class="fc-ps-warn"></p>').hide().appendTo(section);
       function submit() {
@@ -186,21 +200,21 @@
         var raw = input.val();
         var r = pp ? pp.validatePathPrefix(raw) : { ok: true, value: String(raw).trim() };
         if (!r.ok) {
-          err.text(r.error).show();
+          err.text(window.__fcPrefixError(r)).show();
           return;
         }
         if (r.isDefault) {
-          err.text("/" + info.default + "/ is the default and always offered.").show();
+          err.text(tr("settings.isDefault", { prefix: info.default })).show();
           return;
         }
         var exists = info.paths.some(function (x) {
           return x.toLowerCase() === r.value.toLowerCase();
         });
         if (exists) {
-          err.text("/" + r.value + "/ is already in the list.").show();
+          err.text(tr("settings.exists", { prefix: r.value })).show();
           return;
         }
-        save(info.paths.concat(r.value), "/" + r.value + "/ added");
+        save(info.paths.concat(r.value), tr("settings.added", { prefix: r.value }));
       }
       btn.on("click", submit);
       input.on("keydown", function (e) {
@@ -215,13 +229,13 @@
     }
 
     function load() {
-      section.empty().append($('<p class="fc-ps-hint"></p>').text("Loading path prefixes…"));
+      section.empty().append($('<p class="fc-ps-hint"></p>').text(tr("settings.loadingPaths")));
       $.ajax({ url: PATHS_URL, method: "GET", dataType: "json" })
         .done(render)
         .fail(function (xhr) {
           section.empty();
           $('<p class="fc-ps-warn"></p>')
-            .text("Cannot load path prefixes: " + errorText(xhr))
+            .text(tr("settings.pathsLoadFailed", { reason: errorText(xhr) }))
             .appendTo(section);
         });
     }
@@ -239,7 +253,7 @@
           render(data);
         })
         .fail(function (xhr) {
-          RED.notify("Path prefixes not changed: " + errorText(xhr), "error");
+          RED.notify(tr("settings.pathsSaveFailed", { reason: errorText(xhr) }), "error");
           load();
         });
     }
@@ -260,13 +274,13 @@
     }
 
     function load() {
-      body.empty().append($('<p class="fc-ps-hint"></p>').text("Loading…"));
+      body.empty().append($('<p class="fc-ps-hint"></p>').text(tr("settings.loading")));
       $.ajax({ url: URL, method: "GET", dataType: "json" })
         .done(render)
         .fail(function (xhr) {
           body.empty();
           $('<p class="fc-ps-warn"></p>')
-            .text("Cannot load providers: " + errorText(xhr))
+            .text(tr("settings.loadFailed", { reason: errorText(xhr) }))
             .appendTo(body);
         });
     }
@@ -288,7 +302,7 @@
           }
         })
         .fail(function (xhr) {
-          RED.notify(def.title + " not changed: " + errorText(xhr), "error");
+          RED.notify(tr("settings.saveFailed", { what: def.title, reason: errorText(xhr) }), "error");
           load();
         });
     }
@@ -302,12 +316,7 @@
         return;
       }
       var note = RED.notify(
-        "<p>Switch the identity provider from <b>" +
-          RED.utils.sanitize(previous) +
-          "</b> to <b>" +
-          RED.utils.sanitize(id) +
-          "</b>?</p><p>This changes who counts as logged in on every portal. " +
-          "Every open portal tab reloads.</p>",
+        tr("settings.switchQuestion", { from: RED.utils.sanitize(previous), to: RED.utils.sanitize(id) }),
         {
           modal: true,
           fixed: true,
@@ -321,7 +330,7 @@
               },
             },
             {
-              text: "Switch",
+              text: tr("settings.switch"),
               class: "primary",
               click: function () {
                 note.close();

@@ -10,6 +10,16 @@
   (function () {
     const base = (RED.settings && RED.settings.portalReactAssetBase) || "fromcubes-react/";
     window.__fcAssetBase = base;
+    // Editor texts: nodes/locales/<lang>/portal-react.json. Usable outside a
+    // node (`node._`) too — by the pickers, Monaco actions and the overlay.
+    window.__fcT = function (key, values) {
+      return RED._("@aaqu/fromcubes-react/portal-react:" + key, values);
+    };
+    // Why a path prefix was refused. path-prefix.js is shared with the
+    // runtime, so it answers in English plus a code this looks up.
+    window.__fcPrefixError = function (result) {
+      return window.__fcT("prefix." + result.code, result.values);
+    };
     // The pathPrefix validator lives in path-prefix.js; flows loaded before it
     // were validated without it (and passed), so check the portals again.
     function revalidatePortals() {
@@ -49,6 +59,7 @@
 <script type="text/javascript">
   (function () {
     const PREFIX = "[FC-Monaco]";
+    const tr = window.__fcT;
 
     // Shared editor options — used by both component and portal-react editors
     window.__fcEditorOpts = {
@@ -435,9 +446,25 @@
         });
       }
 
+      const cssTexts = {
+        and: tr("css.and"),
+        conflict: function (name, others) {
+          return tr("css.conflict", { name: name, others: others });
+        },
+        remove: function (others) {
+          return tr("css.remove", { others: others });
+        },
+        canonical: function (name, spelling) {
+          return tr("css.canonical", { name: name, spelling: spelling });
+        },
+        replace: function (spelling) {
+          return tr("css.replace", { spelling: spelling });
+        },
+      };
+
       function publishCssMarkers(model, version, data, lists) {
         if (model.isDisposed() || model.getVersionId() !== version || cssData() !== data) return;
-        const diagnostics = window.__fcClassCompletion.diagnose(lists, data._described, data._canonical);
+        const diagnostics = window.__fcClassCompletion.diagnose(lists, data._described, data._canonical, cssTexts);
         cssDiagnostics.set(model, diagnostics);
         monaco.editor.setModelMarkers(
           model,
@@ -1023,7 +1050,7 @@
       window.__fcAttachKeybindings = function (editor) {
         editor.addAction({
           id: "fc-duplicate-line",
-          label: "Duplicate Line/Selection",
+          label: tr("monaco.duplicate"),
           keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyD],
           run: function (ed) {
             const action = ed.getAction("editor.action.copyLinesDownAction");
@@ -1032,7 +1059,7 @@
         });
         editor.addAction({
           id: "fc-jsx-toggle-comment",
-          label: "Toggle Line Comment (JSX-aware)",
+          label: tr("monaco.comment"),
           keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash],
           run: function (ed) {
             const model = ed.getModel();
@@ -1343,20 +1370,20 @@
      ============================================================ -->
 <script type="text/html" data-template-name="fc-portal-component">
   <div class="form-row">
-    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
-    <input type="text" id="node-input-name" placeholder="Label on canvas" />
+    <label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="common.name"></span></label>
+    <input type="text" id="node-input-name" data-i18n="[placeholder]common.canvasLabel" />
   </div>
   <div class="form-row">
-    <label for="node-input-compName"><i class="fa fa-cube"></i> JSX Tag</label>
+    <label for="node-input-compName"><i class="fa fa-cube"></i> <span data-i18n="component.tag"></span></label>
     <input type="text" id="node-input-compName" placeholder="MyComponent" />
   </div>
   <div class="form-row" style="margin-bottom:4px;display:flex;align-items:center;">
-    <label style="flex:1"><i class="fa fa-code"></i> JSX Code</label>
+    <label style="flex:1"><i class="fa fa-code"></i> <span data-i18n="component.code"></span></label>
     <button
       type="button"
       class="red-ui-button red-ui-button-small"
       id="fcc-btn-react-editor"
-      title="Open this component in the full-screen React Editor"
+      data-i18n="[title]component.openTitle"
     >
       <i class="fa fa-expand"></i> React Editor
     </button>
@@ -1378,6 +1405,7 @@
 
 <script type="text/javascript">
   (function () {
+    const tr = window.__fcT;
     let compEditorInstance = null;
 
     const COMP_STARTER = [
@@ -1448,7 +1476,7 @@
        * @returns {string}
        */
       label: function () {
-        return this.name || this.compName || "component";
+        return this.name || this.compName || tr("component.defaultLabel");
       },
 
       /**
@@ -1468,7 +1496,7 @@
         // closes itself first (its oneditsave owns the same field).
         $("#fcc-btn-react-editor").on("click", function () {
           if (!window.__fcPortalWorkspace) {
-            RED.notify("React Editor is not available", "warning");
+            RED.notify(tr("common.noEditor"), "warning");
             return;
           }
           window.__fcPortalWorkspace.openNodeFile(node.id, "compCode");
@@ -1604,29 +1632,26 @@ function Badge({ label }) {
      ============================================================ -->
 <script type="text/html" data-template-name="fc-portal-utility">
   <div class="form-row">
-    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
-    <input type="text" id="node-input-name" placeholder="Label on canvas" />
+    <label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="common.name"></span></label>
+    <input type="text" id="node-input-name" data-i18n="[placeholder]common.canvasLabel" />
   </div>
   <div class="form-row">
-    <label for="node-input-utilName"><i class="fa fa-wrench"></i> Module name</label>
+    <label for="node-input-utilName"><i class="fa fa-wrench"></i> <span data-i18n="utility.moduleName"></span></label>
     <input type="text" id="node-input-utilName" placeholder="mathHelpers" />
   </div>
   <div class="form-row" style="margin-bottom:4px;">
     <div style="display:flex;align-items:center;">
-      <label style="flex:1"><i class="fa fa-code"></i> Code</label>
+      <label style="flex:1"><i class="fa fa-code"></i> <span data-i18n="utility.code"></span></label>
       <button
         type="button"
         class="red-ui-button red-ui-button-small"
         id="fcu-btn-react-editor"
-        title="Open this utility in the full-screen React Editor"
+        data-i18n="[title]utility.openTitle"
       >
         <i class="fa fa-expand"></i> React Editor
       </button>
     </div>
-    <div style="font-size:11px;opacity:.5;margin-top:2px;">
-      Top-level helpers, custom hooks and constants. Available globally to portals that reference any of the symbols
-      declared here.
-    </div>
+    <div style="font-size:11px;opacity:.5;margin-top:2px;" data-i18n="utility.codeHint"></div>
   </div>
   <div class="form-row node-text-editor-row">
     <div
@@ -1645,6 +1670,7 @@ function Badge({ label }) {
 
 <script type="text/javascript">
   (function () {
+    const tr = window.__fcT;
     let utilEditorInstance = null;
 
     // Local copy of the identifier validator — each editor <script> block is
@@ -1732,7 +1758,7 @@ function Badge({ label }) {
        * @returns {string}
        */
       label: function () {
-        return this.name || this.utilName || "utility";
+        return this.name || this.utilName || tr("utility.defaultLabel");
       },
 
       /**
@@ -1750,7 +1776,7 @@ function Badge({ label }) {
         // closes itself first (its oneditsave owns the same field).
         $("#fcu-btn-react-editor").on("click", function () {
           if (!window.__fcPortalWorkspace) {
-            RED.notify("React Editor is not available", "warning");
+            RED.notify(tr("common.noEditor"), "warning");
             return;
           }
           window.__fcPortalWorkspace.openNodeFile(node.id, "utilCode");
@@ -1869,39 +1895,38 @@ function clamp(n, min, max) {
         </div>
       </div>
       <div class="form-row" style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;">
-        <button type="button" class="red-ui-button" id="fc-btn-starter"><i class="fa fa-magic"></i> Default</button>
+        <button type="button" class="red-ui-button" id="fc-btn-starter">
+          <i class="fa fa-magic"></i> <span data-i18n="portal.default"></span>
+        </button>
         <button type="button" class="red-ui-button" id="fc-btn-components">
-          <i class="fa fa-cube"></i> Components
+          <i class="fa fa-cube"></i> <span data-i18n="portal.components"></span>
         </button>
         <button type="button" class="red-ui-button" id="fc-btn-utilities">
-          <i class="fa fa-wrench"></i> Utilities
+          <i class="fa fa-wrench"></i> <span data-i18n="portal.utilities"></span>
         </button>
-        <button
-          type="button"
-          class="red-ui-button"
-          id="fc-btn-react-editor"
-          title="Open this file in the full-screen React Editor"
-        >
+        <button type="button" class="red-ui-button" id="fc-btn-react-editor" data-i18n="[title]portal.openTitle">
           <i class="fa fa-expand"></i> React Editor
         </button>
         <span style="flex:1"></span>
-        <button type="button" class="red-ui-button" id="fc-btn-preview"><i class="fa fa-eye"></i> Preview</button>
+        <button type="button" class="red-ui-button" id="fc-btn-preview">
+          <i class="fa fa-eye"></i> <span data-i18n="portal.preview"></span>
+        </button>
       </div>
     </div>
 
     <!-- ── Tab: Properties ── -->
     <div id="fc-tab-props" class="fc-tab-pane" style="display:none;">
       <div class="form-row">
-        <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
-        <input type="text" id="node-input-name" placeholder="My Portal" />
+        <label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="common.name"></span></label>
+        <input type="text" id="node-input-name" data-i18n="[placeholder]portal.namePlaceholder" />
       </div>
       <div class="form-row">
-        <label for="node-input-subPath"><i class="fa fa-globe"></i> Sub-path</label>
+        <label for="node-input-subPath"><i class="fa fa-globe"></i> <span data-i18n="portal.subPath"></span></label>
         <div style="display:inline-flex;align-items:stretch;width:70%;">
           <select
             id="node-input-pathPrefix"
-            title="Path prefix — the list is kept in Settings → Fromcubes"
             style="width:auto;max-width:50%;margin:0;border-right:none;border-radius:4px 0 0 4px;background:var(--red-ui-secondary-background,#f3f3f3);font-family:monospace;"
+            data-i18n="[title]portal.prefixTitle"
           ></select>
           <input type="text" id="node-input-subPath" placeholder="sensors" style="flex:1;border-radius:0 4px 4px 0;" />
         </div>
@@ -1909,15 +1934,15 @@ function clamp(n, min, max) {
         <div style="font-size:11px;opacity:.5;margin-top:2px;margin-left:105px;" id="fc-url-hint"></div>
       </div>
       <div class="form-row">
-        <label for="node-input-pageTitle"><i class="fa fa-file-text-o"></i> Title</label>
+        <label for="node-input-pageTitle"
+          ><i class="fa fa-file-text-o"></i> <span data-i18n="portal.title"></span
+        ></label>
         <input type="text" id="node-input-pageTitle" placeholder="Portal" />
       </div>
       <div class="form-row node-input-libs-container-row">
-        <label style="width:auto;"><i class="fa fa-archive"></i> Modules</label>
+        <label style="width:auto;"><i class="fa fa-archive"></i> <span data-i18n="portal.modules"></span></label>
         <ol id="node-input-libs-container"></ol>
-        <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;">
-          npm packages to bundle. Node-RED auto-installs them at deploy time.
-        </div>
+        <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;" data-i18n="portal.modulesHint"></div>
       </div>
       <div class="form-row" style="margin-top:12px;">
         <label style="width:auto;">
@@ -1926,22 +1951,19 @@ function clamp(n, min, max) {
             id="node-input-portalAuth"
             style="width:auto;margin:0 8px 0 0;vertical-align:middle;"
           />
-          Enable Portal Auth headers
+          <span data-i18n="portal.auth"></span>
         </label>
-        <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;">
-          Read <code>X-Portal-*</code> headers from reverse proxy.
-        </div>
+        <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;" data-i18n="[html]portal.authHint"></div>
       </div>
       <div class="form-row" style="margin-top:12px;">
         <label style="width:auto;">
           <input type="checkbox" id="node-input-authOnly" style="width:auto;margin:0 8px 0 0;vertical-align:middle;" />
-          Authenticated-only delivery
+          <span data-i18n="portal.authOnly"></span>
         </label>
-        <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;">
-          Messages without <code>msg._client</code> go only to sessions with portal identity headers. Anonymous sessions
-          get an <code>auth_required</code> frame on connect (<code>useNodeRed().authRequired</code>). Force a true
-          broadcast with <code>msg._client = { authenticated: false }</code>.
-        </div>
+        <div
+          style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;"
+          data-i18n="[html]portal.authOnlyHint"
+        ></div>
       </div>
       <div class="form-row" style="margin-top:12px;">
         <label style="width:auto;">
@@ -1950,21 +1972,19 @@ function clamp(n, min, max) {
             id="node-input-showWsStatus"
             style="width:auto;margin:0 8px 0 0;vertical-align:middle;"
           />
-          Show WebSocket status indicator
+          <span data-i18n="portal.wsStatus"></span>
         </label>
-        <div style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;">
-          Displays a small <em>fromcubes</em> badge in the bottom-right corner showing connection state.
-        </div>
+        <div
+          style="font-size:11px;opacity:.5;margin-top:4px;margin-left:4px;"
+          data-i18n="[html]portal.wsStatusHint"
+        ></div>
       </div>
     </div>
 
     <!-- ── Tab: Head HTML ── -->
     <div id="fc-tab-head" class="fc-tab-pane" style="display:none;">
       <div class="form-row">
-        <div style="font-size:11px;opacity:.6;margin-bottom:6px;">
-          Extra tags injected into <code>&lt;head&gt;</code>. CDN links, fonts, stylesheets, meta tags. Trusted authors
-          only: scripts and event handlers run in the public portal page.
-        </div>
+        <div style="font-size:11px;opacity:.6;margin-bottom:6px;" data-i18n="[html]portal.headHint"></div>
         <div
           id="fc-head-wrap"
           style="width:100%;height:420px;border:1px solid var(--red-ui-form-input-border-color,#555);border-radius:4px;overflow:hidden;position:relative;"
@@ -1986,6 +2006,7 @@ function clamp(n, min, max) {
 
 <script type="text/javascript">
   (function () {
+    const tr = window.__fcT;
     let editorInstance = null;
     let headEditorInstance = null;
 
@@ -2074,8 +2095,8 @@ function clamp(n, min, max) {
       // the end of a flow. This portal is hybrid: the input wire pushes msgs
       // into the browser, while the output wire forwards UI events out. Left
       // alignment matches the dominant "msg → render" direction.
-      inputLabels: ["broadcast / unicast msg → page"],
-      outputLabels: ["UI event from page"],
+      inputLabels: [tr("portal.input")],
+      outputLabels: [tr("portal.output")],
       /**
        * Canvas label — shows `name` or the deployed URL (`/<pathPrefix>/<subPath>`).
        * @returns {string}
@@ -2108,7 +2129,7 @@ function clamp(n, min, max) {
         // the tab you were on: JSX → App.jsx, Head HTML → head.html.
         $("#fc-btn-react-editor").on("click", function () {
           if (!window.__fcPortalWorkspace) {
-            RED.notify("React Editor is not available", "warning");
+            RED.notify(tr("common.noEditor"), "warning");
             return;
           }
           const field = $("#fc-tab-head").is(":visible") ? "customHead" : "componentCode";
@@ -2130,7 +2151,7 @@ function clamp(n, min, max) {
           },
         });
         fcTabs.addTab({ id: "fc-tab-jsx", label: "JSX" });
-        fcTabs.addTab({ id: "fc-tab-props", label: "Properties" });
+        fcTabs.addTab({ id: "fc-tab-props", label: tr("portal.properties") });
         fcTabs.addTab({ id: "fc-tab-head", label: "Head HTML" });
         fcTabs.activateTab("fc-tab-jsx");
 
@@ -2145,7 +2166,7 @@ function clamp(n, min, max) {
           } else if (legacy !== "" && legacy !== "/fromcubes") {
             $("#fc-url-hint")
               .css("color", "#c00")
-              .text("Legacy endpoint detected: '" + legacy + "'. Set a Sub-path and redeploy.");
+              .text(tr("portal.legacy", { endpoint: legacy }));
           }
         }
 
@@ -2162,7 +2183,10 @@ function clamp(n, min, max) {
         function fillPrefixes(defined) {
           const keep = $prefix.val() === null || $prefix.val() === undefined ? own.value : $prefix.val();
           $prefix.empty();
-          $("<option>").val("").text("/fromcubes/ (default)").appendTo($prefix);
+          $("<option>")
+            .val("")
+            .text("/fromcubes/ " + tr("portal.prefixDefault"))
+            .appendTo($prefix);
           const listed = new Set();
           (defined || []).forEach(function (p) {
             listed.add(p.toLowerCase());
@@ -2174,7 +2198,7 @@ function clamp(n, min, max) {
           if (own.value && !listed.has(own.value.toLowerCase())) {
             $("<option>")
               .val(own.value)
-              .text("/" + own.value + "/ " + (own.bad ? "(invalid)" : "(not in Settings)"))
+              .text("/" + own.value + "/ " + (own.bad ? tr("portal.prefixInvalid") : tr("portal.prefixUnlisted")))
               .appendTo($prefix);
           }
           $prefix.val(keep);
@@ -2194,16 +2218,16 @@ function clamp(n, min, max) {
           const root = (RED.settings.httpNodeRoot || "/").replace(/\/$/, "");
           const check = pp ? pp.validatePathPrefix(prefix) : { ok: true };
           if (!check.ok) {
-            $("#fc-url-hint").css("color", "#c00").text(check.error);
+            $("#fc-url-hint").css("color", "#c00").text(window.__fcPrefixError(check));
           } else if (sp) {
             const urlPath = pp ? pp.portalPath(prefix, sp) : "/" + (prefix || "fromcubes") + "/" + sp;
             $("#fc-url-hint")
               .css("color", "")
-              .text("Page served at: http://<host>:1880" + root + urlPath);
+              .text(tr("portal.servedAt", { url: "http://<host>:1880" + root + urlPath }));
           } else if (!node.endpoint || node.endpoint.indexOf("/fromcubes/") === 0) {
             $("#fc-url-hint")
               .css("color", "")
-              .text("Sub-path required (will be served under /" + (prefix || "fromcubes") + "/<sub-path>)");
+              .text(tr("portal.subPathRequired", { prefix: prefix || "fromcubes" }));
           }
         }
         $("#node-input-subPath").on("input", updateHint);
@@ -2220,12 +2244,12 @@ function clamp(n, min, max) {
               const row = $("<div/>", { style: "display:flex;gap:8px;align-items:center;" }).appendTo(container);
               const modInput = $("<input/>", {
                 type: "text",
-                placeholder: "e.g. chart.js/auto@^4.4.0",
+                placeholder: tr("portal.moduleExample"),
                 style: "flex:1;",
               }).appendTo(row);
               const varInput = $("<input/>", {
                 type: "text",
-                placeholder: "Import as (e.g. Chart)",
+                placeholder: tr("portal.importAs"),
                 style: "width:140px;",
               }).appendTo(row);
               modInput.val(lib.module || "");
@@ -2305,31 +2329,33 @@ function clamp(n, min, max) {
 
         // Buttons
         $("#fc-btn-starter").on("click", function () {
-          $("<div>Replace current JSX with default starter code?</div>").dialog({
-            title: "Load Default",
-            modal: true,
-            width: 360,
-            buttons: [
-              {
-                text: "Cancel",
-                click: function () {
-                  $(this).dialog("close");
+          $("<div>")
+            .text(tr("portal.replaceQuestion"))
+            .dialog({
+              title: tr("portal.loadDefault"),
+              modal: true,
+              width: 360,
+              buttons: [
+                {
+                  text: RED._("common.label.cancel"),
+                  click: function () {
+                    $(this).dialog("close");
+                  },
                 },
-              },
-              {
-                text: "Replace",
-                class: "primary",
-                click: function () {
-                  if (editorInstance) editorInstance.setValue(STARTER);
-                  else $("#fc-fallback").val(STARTER);
-                  $(this).dialog("close");
+                {
+                  text: tr("portal.replace"),
+                  class: "primary",
+                  click: function () {
+                    if (editorInstance) editorInstance.setValue(STARTER);
+                    else $("#fc-fallback").val(STARTER);
+                    $(this).dialog("close");
+                  },
                 },
+              ],
+              close: function () {
+                $(this).remove();
               },
-            ],
-            close: function () {
-              $(this).remove();
-            },
-          });
+            });
         });
 
         $("#fc-btn-preview").on("click", function () {
@@ -2345,7 +2371,7 @@ function clamp(n, min, max) {
           $.getJSON("fromcubes-react/registry", function (reg) {
             const names = Object.keys(reg).sort();
             if (!names.length) {
-              RED.notify("No component nodes on canvas.", "warning");
+              RED.notify(tr("picker.noComponents"), "warning");
               return;
             }
 
@@ -2363,7 +2389,9 @@ function clamp(n, min, max) {
 
             let html =
               '<div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">' +
-              '<input type="text" id="fc-comp-search" placeholder="Search..." ' +
+              '<input type="text" id="fc-comp-search" placeholder="' +
+              tr("picker.search") +
+              '" ' +
               'style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:5px 8px;border:1px solid rgba(128,128,128,.4);border-radius:3px;' +
               'background:var(--red-ui-form-input-background-color,#fff);color:var(--red-ui-form-text-color,#333);font-size:12px;flex-shrink:0;" />' +
               '<div id="fc-comp-list" style="flex:1;overflow-y:auto;">';
@@ -2418,12 +2446,12 @@ function clamp(n, min, max) {
             const $dlg = $("<div></div>")
               .html(html)
               .dialog({
-                title: "Components",
+                title: tr("portal.components"),
                 modal: true,
                 width: 380,
                 buttons: [
                   {
-                    text: "Close",
+                    text: RED._("common.label.close"),
                     click: function () {
                       $(this).dialog("close");
                     },
@@ -2506,13 +2534,15 @@ function clamp(n, min, max) {
             if (window.__fcRefreshUtilities) window.__fcRefreshUtilities();
             const names = Object.keys(reg).sort();
             if (!names.length) {
-              RED.notify("No utility nodes on canvas.", "warning");
+              RED.notify(tr("picker.noUtilities"), "warning");
               return;
             }
 
             let html =
               '<div style="display:flex;flex-direction:column;height:100%;overflow:hidden;">' +
-              '<input type="text" id="fc-util-search" placeholder="Search..." ' +
+              '<input type="text" id="fc-util-search" placeholder="' +
+              tr("picker.search") +
+              '" ' +
               'style="width:100%;box-sizing:border-box;margin-bottom:6px;padding:5px 8px;border:1px solid rgba(128,128,128,.4);border-radius:3px;' +
               'background:var(--red-ui-form-input-background-color,#fff);color:var(--red-ui-form-text-color,#333);font-size:12px;flex-shrink:0;" />' +
               '<div id="fc-util-list" style="flex:1;overflow-y:auto;">';
@@ -2523,7 +2553,9 @@ function clamp(n, min, max) {
               const errBadge = u.error
                 ? '<span style="margin-left:6px;font-size:10px;color:#ef4444;" title="' +
                   String(u.error).replace(/"/g, "&quot;") +
-                  '">syntax error</span>'
+                  '">' +
+                  tr("picker.syntaxError") +
+                  "</span>"
                 : "";
               const symBadges = syms
                 .map(function (s) {
@@ -2539,7 +2571,7 @@ function clamp(n, min, max) {
                 .join("");
               const detail = syms.length
                 ? '<div style="margin:4px 0 0 0;">' + symBadges + "</div>"
-                : '<div style="margin:4px 0 0 0;font-size:11px;opacity:.5;">(no top-level symbols detected)</div>';
+                : '<div style="margin:4px 0 0 0;font-size:11px;opacity:.5;">' + tr("picker.noSymbols") + "</div>";
               const searchKey = (n + " " + syms.join(" ")).toLowerCase();
 
               html +=
@@ -2567,12 +2599,12 @@ function clamp(n, min, max) {
             const $dlg = $("<div></div>")
               .html(html)
               .dialog({
-                title: "Utilities",
+                title: tr("portal.utilities"),
                 modal: true,
                 width: 420,
                 buttons: [
                   {
-                    text: "Close",
+                    text: RED._("common.label.close"),
                     click: function () {
                       $(this).dialog("close");
                     },

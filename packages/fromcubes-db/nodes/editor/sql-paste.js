@@ -448,18 +448,17 @@
     return { edits: edits, conversions: conversions, newParams: newParams, text: result };
   }
 
-  /** "Converted 3 parameters: @a → :a, $1 → :p1, ? → :p2" (at most `max` listed). */
-  function describeConversions(conversions, max) {
+  /** "@a → :a, $1 → :p1, ? → :p2" (at most `max` listed); the sentence around it is the editor's. */
+  function listConversions(conversions, max) {
     const limit = max || 5;
-    const n = conversions.length;
     const list = conversions
       .slice(0, limit)
       .map(function (c) {
         return c.from + " → " + c.to;
       })
       .join(", ");
-    return "Converted " + n + " parameter" + (n === 1 ? "" : "s") + ": " + list + (n > limit ? ", …" : "");
+    return list + (conversions.length > limit ? ", …" : "");
   }
 
-  return { STYLES: STYLES, lex: lex, convertPasted: convertPasted, describeConversions: describeConversions };
+  return { STYLES: STYLES, lex: lex, convertPasted: convertPasted, listConversions: listConversions };
 });

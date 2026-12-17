@@ -674,10 +674,27 @@
     return true;
   }
 
-  function joinWithAnd(strings) {
+  /** Texts of diagnose(); the editor passes its own language's. */
+  const TEXTS = {
+    and: " and ",
+    conflict: function (name, others) {
+      return name + " applies the same CSS properties as " + others + ".";
+    },
+    remove: function (others) {
+      return "Delete " + others;
+    },
+    canonical: function (name, spelling) {
+      return "The class `" + name + "` can be written as `" + spelling + "`";
+    },
+    replace: function (spelling) {
+      return "Replace with '" + spelling + "'";
+    },
+  };
+
+  function joinWithAnd(strings, and) {
     return strings.reduce(function (acc, cur, i) {
       if (i === 0) return cur;
-      if (strings.length > 1 && i === strings.length - 1) return acc + " and " + cur;
+      if (strings.length > 1 && i === strings.length - 1) return acc + (and || TEXTS.and) + cur;
       return acc + ", " + cur;
     }, "");
   }
@@ -773,9 +790,11 @@
    * @param {Array<Object>} classLists  findClassListsInText()
    * @param {Map<string, Object|null>} described  describe() results by class
    * @param {Map<string, string|null>} [canonical]  canonical spellings by class
+   * @param {Object} [texts]  TEXTS in the editor's language
    * @returns {Array<Object>}
    */
-  function diagnose(classLists, described, canonical) {
+  function diagnose(classLists, described, canonical, texts) {
+    const words = texts || TEXTS;
     const diagnostics = [];
     const quote = function (c) {
       return "'" + c.className + "'";
@@ -789,18 +808,19 @@
         if (d && d.rules) groups.set(c.className, d.rules);
       }
       for (const [className, others] of findConflicts(classNames, groups)) {
+        const names = joinWithAnd(others.map(quote), words.and);
         diagnostics.push({
           code: "cssConflict",
           severity: "warning",
           start: className.start,
           end: className.end,
-          message: quote(className) + " applies the same CSS properties as " + joinWithAnd(others.map(quote)) + ".",
+          message: words.conflict(quote(className), names),
           related: others.map(function (o) {
             return { start: o.start, end: o.end, message: o.className };
           }),
           fixes: [
             {
-              title: "Delete " + joinWithAnd(others.map(quote)),
+              title: words.remove(names),
               start: list.start,
               end: list.end,
               text: removeRangesFromString(
@@ -824,9 +844,9 @@
           severity: "warning",
           start: c.start,
           end: c.end,
-          message: "The class `" + c.className + "` can be written as `" + spelling + "`",
+          message: words.canonical(c.className, spelling),
           related: [],
-          fixes: [{ title: "Replace with '" + spelling + "'", start: c.start, end: c.end, text: spelling }],
+          fixes: [{ title: words.replace(spelling), start: c.start, end: c.end, text: spelling }],
         });
       }
     }

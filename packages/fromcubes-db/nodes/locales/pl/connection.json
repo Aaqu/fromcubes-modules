@@ -1,0 +1,81 @@
+{
+  "label": {
+    "name": "Nazwa",
+    "database": "Baza danych",
+    "showDialect": "Pokazuj nazwę bazy danych nad węzłami zapytań używającymi tego połączenia",
+    "host": "Host",
+    "port": "Port",
+    "connectString": "Ciąg połączenia",
+    "user": "Użytkownik",
+    "password": "Hasło",
+    "caCertificate": "Certyfikat CA",
+    "schema": "Schemat",
+    "useSsl": "Używaj SSL",
+    "verifyCertificate": "Sprawdzaj certyfikat serwera",
+    "publicKey": "Zezwalaj na pobranie klucza publicznego",
+    "charset": "Zestaw znaków",
+    "timezone": "Strefa czasowa",
+    "encrypt": "Szyfruj połączenie",
+    "trustCertificate": "Ufaj certyfikatowi serwera (potrzebne przy certyfikatach samopodpisanych)",
+    "instance": "Instancja",
+    "domain": "Domena",
+    "connectUsing": "Połącz przez",
+    "identifier": "Identyfikator to",
+    "role": "Rola",
+    "readOnly": "Tylko do odczytu",
+    "wal": "Dziennik WAL (odczyt działa, gdy ktoś zapisuje do pliku)",
+    "foreignKeys": "Wymuszaj klucze obce",
+    "busyTimeout": "Limit czekania na blokadę",
+    "project": "Projekt",
+    "serviceKey": "Klucz usługi",
+    "emulatorHost": "Host emulatora",
+    "appName": "Nazwa aplikacji",
+    "pool": "Pula min / maks",
+    "connectTimeout": "Limit czasu połączenia",
+    "queryTimeout": "Limit czasu zapytania",
+    "idleTimeout": "Limit bezczynności",
+    "queueMax": "Limit kolejki",
+    "undefinedAsNull": "Wiąż brakujące parametry jako NULL zamiast zgłaszać błąd",
+    "advanced": "Zaawansowane",
+    "serviceName": "Nazwa usługi"
+  },
+  "placeholder": {
+    "optional": "opcjonalnie",
+    "pem": "zawartość PEM, opcjonalnie",
+    "ntlm": "domena NTLM, opcjonalnie",
+    "none": "brak",
+    "sqliteFile": "sensors lub :memory:",
+    "serviceKey": "wklej JSON klucza — puste: Application Default Credentials",
+    "emulator": "localhost:9010 — puste dla Google Cloud",
+    "duckdbFile": "analytics lub :memory:"
+  },
+  "tip": {
+    "connectString": "Easy Connect, pełny deskryptor TNS albo alias z <code>tnsnames.ora</code>.",
+    "env": "Nazwa zmiennej, nie jej wartość. Jest odczytywana przy starcie węzła, więc przepływ może powstać, zanim istnieje hasło. Jeśli przy starcie zmienna nie jest ustawiona, połączenie się nie otworzy.",
+    "thin": "Tryb Thin — Oracle Instant Client nie jest potrzebny.",
+    "firebird": "Baza danych to ścieżka lub alias na serwerze, np. <code>/var/lib/firebird/data/sensors.fdb</code> albo alias z <code>databases.conf</code>. Firebird 4.0 lub nowszy.",
+    "clickhouse": "Interfejs HTTP (8123, a z HTTPS 8443). Bez transakcji i bez ograniczeń UNIQUE i FOREIGN KEY; UPDATE i DELETE nie podają liczby wierszy.",
+    "sqlite": "Zapytania działają synchronicznie, więc wolne zapytanie blokuje całą pętlę zdarzeń Node-RED.",
+    "emulator": "Z hostem emulatora nie ma logowania, a brakująca instancja lub baza danych zostanie tam utworzona.",
+    "duckdb": "Działa wewnątrz Node-RED. Plik bazy może mieć otwarty do zapisu tylko jeden proces: najpierw zatrzymaj inne programy, które go używają."
+  },
+  "source": {
+    "value": "wartość",
+    "env": "zmienna środowiskowa"
+  },
+  "ssl": {
+    "off": "wyłączone",
+    "require": "wymagane (bez sprawdzania certyfikatu)",
+    "verifyCa": "sprawdzaj CA",
+    "verifyFull": "sprawdzaj CA i nazwę hosta"
+  },
+  "oracle": {
+    "easy": "host, port i nazwa usługi",
+    "descriptor": "pełny ciąg połączenia / alias TNS",
+    "service": "nazwa usługi"
+  },
+  "target": {
+    "memory": "W pamięci — znika przy każdym wdrożeniu i restarcie.",
+    "directory": "Bazy danych są w __dir__"
+  }
+}

@@ -433,7 +433,7 @@ describe("the edit dialog and the SQL Editor offer the output source", () => {
 
   it("the dialog's typedInput has it, reading no value", () => {
     expect(read("nodes/query.html")).toMatch(
-      /\{ value: "out", label: "output", icon: "fa fa-sign-out", hasValue: false \}/,
+      /\{ value: "out", label: tr\("param\.output"\), icon: "fa fa-sign-out", hasValue: false \}/,
     );
   });
 

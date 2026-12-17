@@ -16,6 +16,7 @@
   "use strict";
 
   const PREFIX = "[FC-Workspace]";
+  const tr = window.__fcT;
   const EDITOR_NAME = "React Editor";
   const FLUSH_DEBOUNCE_MS = 400;
   const MIN_TREE_WIDTH = 150;
@@ -92,7 +93,7 @@
       label = ws.label || id;
     } else {
       const sf = RED.nodes.subflow ? RED.nodes.subflow(id) : null;
-      label = sf ? "Subflow: " + (sf.name || id) : id;
+      label = sf ? tr("editor.subflow", { name: sf.name || id }) : id;
     }
     // Two tabs may carry the same label — without a suffix their folders would
     // merge into one and look like duplicated files.
@@ -126,6 +127,11 @@
       flowLabel: flowLabel,
       showHead: settings.showHead,
       groupBy: settings.groupBy,
+      groupLabels: {
+        Portals: tr("editor.portals"),
+        Components: tr("portal.components"),
+        Utilities: tr("portal.utilities"),
+      },
       flowDisabled: function (id) {
         const ws = RED.nodes.workspace(id);
         return !!(ws && ws.disabled);
@@ -734,7 +740,7 @@
     row.attr(
       "title",
       (row.attr("title") ? row.attr("title") + " — " : "") +
-        (reason === "flow" ? "flow disabled in Node-RED" : "node disabled in Node-RED"),
+        (reason === "flow" ? tr("editor.flowDisabled") : tr("editor.nodeDisabled")),
     );
   }
 
@@ -749,11 +755,7 @@
     if (!visible.length) {
       $("<div>")
         .addClass("fc-ws-empty")
-        .text(
-          files.length
-            ? "No file matches the filter."
-            : "No portal-react, component or utility nodes in this flow yet.",
-        )
+        .text(files.length ? tr("editor.noMatch") : tr("editor.noNodes"))
         .appendTo(treeEl);
       return;
     }
@@ -812,11 +814,7 @@
       if (err) {
         $("<span>").addClass("fc-ws-mark fc-ws-error").attr("title", err).text("\u25CF").appendTo(row);
       } else if (isDirty(file)) {
-        $("<span>")
-          .addClass("fc-ws-mark fc-ws-dirty")
-          .attr("title", "Changed since last deploy")
-          .text("\u25CF")
-          .appendTo(row);
+        $("<span>").addClass("fc-ws-mark fc-ws-dirty").attr("title", tr("editor.changed")).text("\u25CF").appendTo(row);
       }
       if (file.key === activeKey) row.addClass("fc-ws-active");
       row.attr("title", file.path);
@@ -915,7 +913,7 @@
   function updateStatus() {
     if (!statusEl) return;
     const dirtyCount = files.filter(isDirty).length;
-    statusEl.text(dirtyCount ? dirtyCount + " file(s) changed — not deployed" : "All changes deployed");
+    statusEl.text(dirtyCount ? tr("editor.notDeployed", { total: dirtyCount }) : tr("editor.allDeployed"));
     statusEl.toggleClass("fc-ws-has-changes", dirtyCount > 0);
     if (deployBtn) deployBtn.toggleClass("disabled", !RED.nodes.dirty());
   }
@@ -952,7 +950,7 @@
     const url = portalUrlFor(activeKey);
     openPortalBtn.toggle(!!url);
     if (url) {
-      openPortalBtn.attr("title", "Open " + url + " in a new tab");
+      openPortalBtn.attr("title", tr("editor.openUrl", { url: url }));
     }
   }
 
@@ -1011,7 +1009,7 @@
   function deploy() {
     flushAll();
     if (!RED.nodes.dirty()) {
-      RED.notify("Nothing to deploy", "info");
+      RED.notify(tr("editor.nothingToDeploy"), "info");
       return;
     }
     try {
@@ -1040,10 +1038,10 @@
   function buildSettingsPanel() {
     const panel = $("<div>").addClass("fc-ws-settings").hide();
 
-    $("<div>").addClass("fc-ws-settings-title").text("Group by").appendTo(panel);
+    $("<div>").addClass("fc-ws-settings-title").text(tr("editor.groupBy")).appendTo(panel);
     [
-      ["flow", "Flow tab", "Each flow holds its own Components / Portals / Utilities"],
-      ["kind", "Kind", "Portals / Components / Utilities at the top level"],
+      ["flow", tr("editor.byFlow"), tr("editor.byFlowTitle")],
+      ["kind", tr("editor.byKind"), tr("editor.byKindTitle")],
     ].forEach(function (opt) {
       const row = $("<label>").addClass("fc-ws-settings-row").attr("title", opt[2]);
       $("<input>")
@@ -1058,10 +1056,10 @@
       row.appendTo(panel);
     });
 
-    $("<div>").addClass("fc-ws-settings-title").text("Show").appendTo(panel);
+    $("<div>").addClass("fc-ws-settings-title").text(tr("editor.show")).appendTo(panel);
     [
-      ["showHead", "head.html files", "Custom <head> markup of each portal, empty ones included"],
-      ["showJs", "Utility .js files", "Code from fc-portal-utility nodes"],
+      ["showHead", tr("editor.showHead"), tr("editor.showHeadTitle")],
+      ["showJs", tr("editor.showJs"), tr("editor.showJsTitle")],
     ].forEach(function (opt) {
       const row = $("<label>").addClass("fc-ws-settings-row").attr("title", opt[2]);
       $("<input>")
@@ -1126,7 +1124,9 @@
     deployBtn = $(
       '<a class="red-ui-deploy-button" href="#">' +
         '<span class="red-ui-deploy-button-content">' +
-        '<img src="red/images/deploy-full-o.svg" alt="" /> <span>Deploy</span>' +
+        '<img src="red/images/deploy-full-o.svg" alt="" /> <span>' +
+        tr("editor.deploy") +
+        "</span>" +
         "</span>" +
         "</a>",
     )
@@ -1137,7 +1137,9 @@
       .appendTo(header);
     $(
       '<button type="button" class="red-ui-button red-ui-button-small fc-ws-close">' +
-        '<i class="fa fa-times"></i> Close <span class="fc-ws-kbd">Esc</span>' +
+        '<i class="fa fa-times"></i> ' +
+        RED._("common.label.close") +
+        ' <span class="fc-ws-kbd">Esc</span>' +
         "</button>",
     )
       .on("click", function () {
@@ -1152,13 +1154,14 @@
     filterEl = $("<input>")
       .addClass("fc-ws-filter")
       .attr("type", "text")
-      .attr("placeholder", "Filter files…")
+      .attr("placeholder", tr("editor.filter"))
       .on("input", function () {
         filterText = this.value;
         renderTree();
       })
       .appendTo(filterRow);
-    const gear = $('<span class="fc-ws-toggle fc-ws-gear" title="Tree settings"><i class="fa fa-cog"></i></span>')
+    const gear = $('<span class="fc-ws-toggle fc-ws-gear"><i class="fa fa-cog"></i></span>')
+      .attr("title", tr("editor.treeSettings"))
       .on("click", function (ev) {
         ev.stopPropagation();
         toggleSettingsPanel();
@@ -1194,10 +1197,7 @@
 
     const editorPane = $("<div>").addClass("fc-ws-editor-pane").appendTo(body);
     tabsEl = $("<div>").addClass("fc-ws-tabs").appendTo(editorPane);
-    placeholderEl = $("<div>")
-      .addClass("fc-ws-placeholder")
-      .html("Pick a file on the left.<br /><kbd>Esc</kbd> closes · <kbd>Ctrl/Cmd+S</kbd> deploys")
-      .appendTo(editorPane);
+    placeholderEl = $("<div>").addClass("fc-ws-placeholder").html(tr("editor.pickFile")).appendTo(editorPane);
     monacoHost = $("<div>").addClass("fc-ws-monaco").hide().appendTo(editorPane);
     fallbackEl = $("<textarea>")
       .addClass("fc-ws-fallback")
@@ -1246,7 +1246,7 @@
       if (window.__fcAttachKeybindings) window.__fcAttachKeybindings(editor);
       editor.addAction({
         id: "fc-ws-save",
-        label: "Save & Deploy",
+        label: tr("editor.saveDeploy"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
         run: function () {
           deploy();
@@ -1254,7 +1254,7 @@
       });
       editor.addAction({
         id: "fc-ws-goto-definition",
-        label: "Go to Definition (fromcubes)",
+        label: tr("editor.goToDefinition"),
         keybindings: [monaco.KeyCode.F12],
         contextMenuGroupId: "navigation",
         contextMenuOrder: 1,
@@ -1276,7 +1276,7 @@
       });
       editor.addAction({
         id: "fc-ws-filter",
-        label: "Filter files",
+        label: tr("editor.filterAction"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP],
         run: function () {
           if (filterEl) filterEl.trigger("focus").trigger("select");
@@ -1305,7 +1305,7 @@
    */
   function open(key) {
     if (trayOpen()) {
-      RED.notify("Close the node edit dialog first", "warning");
+      RED.notify(tr("editor.closeDialogFirst"), "warning");
       return;
     }
     buildOverlay();
@@ -1353,7 +1353,7 @@
       }
       waited += 100;
       if (waited > 3000) {
-        RED.notify("Close the node edit dialog first", "warning");
+        RED.notify(tr("editor.closeDialogFirst"), "warning");
         return;
       }
       setTimeout(tick, 100);
@@ -1453,7 +1453,7 @@
       return;
     }
     const el = $('<button type="button" class="red-ui-footer-button fc-ws-statusbar-btn"></button>')
-      .attr("title", "fromcubes-react — open " + EDITOR_NAME)
+      .attr("title", tr("editor.openTitle", { name: EDITOR_NAME }))
       .on("click", function (ev) {
         ev.preventDefault();
         open();
@@ -1508,7 +1508,7 @@
         entry.lastSynced = nodeValue;
         entry.model.setValue(nodeValue);
       } else {
-        RED.notify(entry.file.path + " changed outside the editor — keeping your version.", {
+        RED.notify(tr("editor.changedOutside", { path: entry.file.path }), {
           type: "warning",
           timeout: 6000,
         });

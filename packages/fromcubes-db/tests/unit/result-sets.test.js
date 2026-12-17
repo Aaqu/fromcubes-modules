@@ -202,7 +202,7 @@ describe("the edit dialog checks names the way the runtime does", () => {
   });
 
   it("offers the shape and keeps rows the default", () => {
-    expect(html).toContain('<option value="resultSets">');
+    expect(html).toContain('<option value="resultSets" data-i18n="output.resultSets">');
     expect(html).toMatch(/output: \{ value: "rows" \}/);
     expect(html).toContain('id="node-input-setNames"');
   });

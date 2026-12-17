@@ -1,0 +1,218 @@
+<script type="text/html" data-help-name="fromcubes-db-query">
+  <p>Wykonuje zapytanie SQL z wartościami wiązanymi jako parametry.</p>
+  <p>
+    Zapytanie pochodzi wyłącznie z tego okna. Wartości przychodzą przez listę parametrów i wiąże je sterownik, więc
+    treść wiadomości nie może zmienić działania zapytania — wstrzyknięcie SQL nie ma jak się dostać.
+  </p>
+  <p>
+    Zakładka <b>Zapytanie</b> zawiera zapytanie i jego parametry. Zakładka <b>Połączenie</b> zawiera to, co ustawia się
+    raz: bazę danych, postać wyniku, właściwość wiadomości, do której trafia, i limit czasu.
+  </p>
+
+  <h3>Symbole parametrów</h3>
+  <dl class="message-properties">
+    <dt>:nazwa</dt>
+    <dd>Jedna wartość: tekst, liczba, wartość logiczna, data, bufor lub null.</dd>
+    <dt>:...nazwa</dt>
+    <dd>Tablica rozwijana w listę wartości, dla <code>IN (:...ids)</code>. Pusta tablica nie pasuje do niczego.</dd>
+  </dl>
+  <p>
+    W SQL wklejonym z innego narzędzia symbole parametrów są zamieniane na <code>:nazwa</code>, a każdy nowy dostaje
+    wiersz parametru — <code>@name</code> na SQL Server, <code>$1</code> na PostgreSQL, <code>?</code> na MySQL i
+    innych; nigdy wewnątrz tekstów, komentarzy ani nazw w cudzysłowach i nigdy <code>@x</code> zadeklarowane przez
+    <code>DECLARE</code>. <kbd>Ctrl+Z</kbd> przywraca wklejony tekst; zamianę wyłącza się w ustawieniach SQL Editora
+    (ikona koła zębatego).
+  </p>
+  <h3>Typy parametrów</h3>
+  <p>
+    Lista obok każdego parametru określa, czym musi być wartość. Przy <code>auto</code> jest wiązana tak, jak przyszła.
+    Każdy inny typ jest najpierw sprawdzany, więc zła wartość daje błąd z nazwą parametru, a nie błąd sterownika o
+    kolumnie, o której nie wspominasz.
+  </p>
+  <dl class="message-properties">
+    <dt>string</dt>
+    <dd>Liczby, wartości logiczne i daty są zamieniane na tekst; obiekty są odrzucane — użyj json.</dd>
+    <dt>number / integer</dt>
+    <dd>Przyjmowany jest też tekst z liczbą; <code>"abc"</code>, NaN i Infinity nie.</dd>
+    <dt>boolean</dt>
+    <dd><code>true</code>/<code>false</code>, <code>"yes"</code>/<code>"no"</code>, <code>1</code>/<code>0</code>.</dd>
+    <dt>date</dt>
+    <dd>Obiekt Date, tekst ISO lub liczba epoch. Data, której nie da się odczytać, to błąd.</dd>
+    <dt>json</dt>
+    <dd>Obiekt, tablica lub tekst JSON, który jest najpierw parsowany.</dd>
+    <dt>buffer</dt>
+    <dd>Buffer, Uint8Array lub tekst base64.</dd>
+  </dl>
+  <p>
+    Przy parametrze listowym sprawdzany jest każdy element, więc <code>IN (:...ids)</code> z typem
+    <code>integer</code> odrzuca całą wiadomość, jeśli choć jeden identyfikator jest błędny.
+  </p>
+
+  <h3>Typy kolumn</h3>
+  <p>
+    Pod typami ogólnymi lista zawiera typy kolumn bazy danych, na którą wskazuje połączenie tego węzła, z polem na
+    długość lub precyzję. Wartość jest wtedy sprawdzana według definicji typu w tej bazie. Deklaracja jest czytana przed
+    wiązaniem i nigdy nie trafia do tekstu SQL.
+  </p>
+  <p>
+    Obowiązują reguły danej bazy i właśnie dlatego warto wybrać typ: <code>varchar(50)</code> to 50 znaków na
+    PostgreSQL, MySQL, MariaDB i CockroachDB, ale 50 <b>bajtów</b> na SQL Server — <code>'ółć'</code> zajmuje sześć.
+    Oracle też liczy bajty, chyba że długość mówi <code>varchar2(50 char)</code>. <code>tinyint</code> to 0…255 na SQL
+    Server i −128…127 na MySQL.
+  </p>
+  <p>
+    Oprócz długości sprawdzane są zakresy liczb całkowitych, liczba cyfr dziesiętnych, zakresy dat —
+    <code>datetime</code> na SQL Server zaczyna się w 1753 roku, a <code>TIMESTAMP</code> w MySQL kończy w 2038; ułamek,
+    który kolumna zaokrągla, jest sprawdzany po zaokrągleniu — oraz postać <code>uuid</code>, <code>inet</code>,
+    <code>macaddr</code>, <code>bit</code>, zakresów i typu <code>time</code> z SQL Server.
+  </p>
+  <p>
+    <code>vector</code> przyjmuje liczbę wymiarów, a na SQL Server i Oracle po niej format zapisu:
+    <code>3, float32</code>. Wartość to tablica liczb, tablica typowana lub jej tekst JSON.
+  </p>
+  <p>
+    Zadeklarowany typ wybiera też typ wiązania w sterowniku — Date dla <code>datetime2</code> nie jest wysyłana jako
+    stary <code>DATETIME</code>, a tablica JSON nie staje się tablicą PostgreSQL. Na Oracle każdy obiekt jest wiązany
+    jako JSON, z deklaracją lub bez, więc treść wiadomości nigdy nie zostanie odczytana jako definicja wiązania.
+  </p>
+  <p>
+    <b>Daty są w UTC.</b> Kolumna bez strefy czasowej otrzymuje datę i godzinę w UTC i tak samo jest odczytywana,
+    niezależnie od strefy, w której działa Node-RED; tekst bez strefy oznacza UTC. Więcej cyfr, niż mieści Date, lub
+    przesunięcie (<code>timestamptz</code>, <code>datetimeoffset</code>) są przesyłane jako tekst, więc nic nie zostaje
+    ucięte.
+  </p>
+  <p>
+    Liczby za duże dla typu double w JavaScripcie są zachowywane dokładnie: BigInt pozostaje BigIntem, a tekst z liczbą
+    tekstem, więc 19-cyfrowy identyfikator trafia do bazy taki, jaki został wysłany, a nie taki, do jakiego zaokrągla go
+    <code>Number()</code>.
+  </p>
+  <p>
+    SQLite przyjmuje <code>VARCHAR(5)</code>, a potem zapisuje w niej cokolwiek. Długość sprawdza tam ten węzeł, a nie
+    baza danych.
+  </p>
+
+  <p>
+    Każda baza automatycznie dostaje własną składnię wiązania — <code>$1</code> na Postgres, <code>@p1</code> na SQL
+    Server, <code>:p1</code> na Oracle, <code>?</code> na MySQL.
+  </p>
+
+  <h3>Wyjścia</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">array | object | number</span></dt>
+    <dd>Wiersze, pierwszy wiersz, liczba zmienionych wierszy lub zbiory wyników, zależnie od pola Wynik.</dd>
+    <dt>rowCount <span class="property-type">number</span></dt>
+    <dd>
+      Liczba zwróconych wierszy lub wierszy zmienionych przez INSERT/UPDATE/DELETE. Przy zbiorach wyników łączna liczba
+      wierszy ze wszystkich zbiorów.
+    </dd>
+    <dt class="optional">columns <span class="property-type">array</span></dt>
+    <dd>
+      Dla zapytania zwracającego wiersze: <code>[{name, type}]</code>, po jednym na kolumnę, także gdy nie pasuje żaden
+      wiersz. <code>type</code> to nazwa typu w bazie danych lub <code>null</code>, gdy sterownik nie potrafi jej podać.
+    </dd>
+    <dt class="optional">rowCounts <span class="property-type">array</span></dt>
+    <dd>Tylko przy zbiorach wyników: liczba wierszy w każdym zbiorze, po kolei.</dd>
+    <dt class="optional">output <span class="property-type">object</span></dt>
+    <dd>Parametry wyjściowe według nazw: <code>msg.output.total</code>. Tylko gdy węzeł ma parametr wyjściowy.</dd>
+  </dl>
+
+  <h3>Zbiory wyników</h3>
+  <p>
+    Dla procedury składowanej, która zwraca kilka SELECT-ów. Bez nazw <code>msg.payload</code> to tablica, w której
+    każdy zbiór jest tablicą wierszy (<code>payload[0]</code>, <code>payload[1]</code>, …) — tym, czym w
+    node-red-contrib-mssql-plus było <code>payload.recordsets</code>. Z nazwami, na przykład
+    <code>cabinets, items, ports</code>, to obiekt: <code>payload.cabinets</code>, <code>payload.items</code>, … i
+    procedura musi wtedy zwrócić dokładnie tyle zbiorów; inaczej wiadomość kończy się błędem
+    <code>ResultSetCountError</code> (<code>expected 3 result sets (cabinets…ports), got 2</code>). Puste zbiory
+    zachowują swoje miejsce. Nazwy to identyfikatory JavaScript, każda użyta raz.
+  </p>
+  <dl class="message-properties">
+    <dt>SQL Server</dt>
+    <dd><code>EXEC dbo.load @id = :id</code> — każdy SELECT wykonany przez procedurę (lub wsad).</dd>
+    <dt>MySQL, MariaDB, OceanBase</dt>
+    <dd><code>CALL load(:id)</code> — każdy SELECT wewnątrz procedury.</dd>
+    <dt>Oracle</dt>
+    <dd>
+      <code>BEGIN load(:id); END;</code> — kursory, które procedura przekazuje do <code>DBMS_SQL.RETURN_RESULT</code>.
+    </dd>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB</dt>
+    <dd>
+      <code>SELECT * FROM load(:id)</code> dla funkcji <code>RETURNS SETOF refcursor</code> lub
+      <code>CALL load(:id, NULL, NULL)</code> dla procedury z parametrami <code>INOUT … refcursor</code> — każdy kursor
+      jest odczytywany w tej samej transakcji, która go otworzyła.
+    </dd>
+    <dt>TiDB, Vitess, CrateDB, SQLite, Firebird, ClickHouse</dt>
+    <dd>
+      Nieobsługiwane — żadna z nich nie zwraca więcej niż jednego zbioru; węzeł pokazuje czerwony stan i odrzuca
+      wiadomości.
+    </dd>
+  </dl>
+  <p>Zwykły SELECT przy tym ustawieniu to jeden zbiór, a zapytanie, które nie zwraca wierszy — żaden.</p>
+  <p>
+    Liczby dokładne są liczbami JS tylko wtedy, gdy oddają wartość bez zmian — <code>BIGINT</code> powyżej 2<sup
+      >53</sup
+    >
+    przychodzi jako tekst, nigdy zaokrąglony. Wektory są tablicami, dane binarne to Buffer. <code>decimal</code> i
+    <code>money</code> z SQL Server przychodzą jako double: gdy liczy się każda cyfra, rzutuj je w SQL na
+    <code>varchar</code>.
+  </p>
+
+  <h3>Parametry wyjściowe</h3>
+  <p>
+    Parametr o źródle <b>wyjście</b> nie czyta niczego z wiadomości: zapisuje go zapytanie, a węzeł umieszcza go w
+    <code>msg.output</code> pod nazwą parametru, obok tego, co daje pole Wynik. Wymaga zadeklarowanego typu — w takim
+    typie sterownik odbiera wartość. To SQL określa, gdzie trafia wartość, jak w każdym innym zapytaniu:
+  </p>
+  <dl class="message-properties">
+    <dt>SQL Server</dt>
+    <dd>
+      <code>EXEC :rc = dbo.load @id = :id, @total = :total OUTPUT</code> — kod powrotu i argument <code>OUTPUT</code>.
+      Bez słowa <code>OUTPUT</code> SQL Server zostawia wartość NULL; SQL Editor na to zwraca uwagę.
+    </dd>
+    <dt>Oracle</dt>
+    <dd>
+      <code>BEGIN load(:id, :total); END;</code> dla parametru <code>OUT</code>,
+      <code>BEGIN :rc := f(:id); END;</code> dla funkcji. Wyjścia tekstowe i binarne kończą się na 32767 bajtach —
+      dłuższy CLOB zwróć przez SELECT.
+    </dd>
+    <dt>PostgreSQL, CockroachDB, YugabyteDB, TimescaleDB, Firebird</dt>
+    <dd>Niepotrzebne — <code>CALL</code> i <code>EXECUTE PROCEDURE</code> zwracają parametry wyjściowe jako wiersz.</dd>
+    <dt>MySQL, MariaDB, TiDB, Vitess, OceanBase, CrateDB, SQLite, ClickHouse</dt>
+    <dd>
+      Nieobsługiwane — MySQL trzyma parametry OUT w zmiennych sesji, których połączenie z puli nie może zagwarantować;
+      zwróć je przez SELECT wewnątrz procedury.
+    </dd>
+  </dl>
+  <p>
+    <b>INOUT:</b> zaznacz <b>wyj.</b> przy parametrze wejściowym, a jego wartość pójdzie w obie strony — jest czytana ze
+    źródła i sprawdzana jak każde wejście, a to, co zostawi w niej zapytanie, trafia też do
+    <code>msg.output</code> (<code>EXEC dbo.bump @counter = :counter OUTPUT</code>,
+    <code>BEGIN bump(:counter); END;</code>). Wymaga zadeklarowanego typu, który obowiązuje w obu kierunkach. Na SQL
+    Server wartość INOUT typu <code>decimal</code>/<code>money</code> dłuższa niż 15 cyfr znaczących jest odrzucana
+    (sterownik wysyła ją jako double); na Oracle — wartość dłuższa niż 32767 bajtów. PostgreSQL nie potrzebuje tego
+    ustawienia: powiąż wartość jako zwykłe wejście, a <code>CALL</code> zwróci zmienioną jako swój wiersz.
+  </p>
+
+  <h3>W obszarze roboczym</h3>
+  <p>
+    Nazwa bazy danych, na której działa węzeł, jest wypisana małą czcionką nad nim, więc etykieta węzła zostaje na
+    nadaną przez Ciebie nazwę. Wyłącza to pole wyboru pod listą baz danych w połączeniu.
+  </p>
+  <p>
+    Znacznik stanu mówi, czego dotyczy. <b>Pierścień</b> to wspólne połączenie — <code>connected</code> pojawia się na
+    każdym węźle używającym tego połączenia, gdy tylko któryś je otworzy, bo wszystkie mają tę samą pulę, a czerwony
+    pojawia się na wszystkich, gdy serwer zniknie. <b>Pełna kropka</b> dotyczy tylko tego węzła: <code>querying</code>,
+    a potem liczba wierszy lub błąd z jego własnego zapytania.
+  </p>
+
+  <h3>Błędy</h3>
+  <p>
+    Błędy są zgłaszane przez <code>done()</code>, więc odbiera je węzeł Catch. Naruszenia ograniczeń przychodzą jako
+    rozpoznawalne błędy (<code>UniqueViolationError</code>, <code>ForeignKeyViolationError</code>, ...) niezależnie od
+    tego, która baza danych je zgłosiła. Treść błędów jest po angielsku.
+  </p>
+  <p>
+    Komunikat nazywa parametry tak jak SQL: tam, gdzie sterownik podał <code>$2</code> lub <code>@p2</code>, przepływ
+    zobaczy <code>:total</code>. Oryginalny tekst sterownika zostaje w <code>msg.error.cause.message</code>.
+  </p>
+</script>
