@@ -11,14 +11,24 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
+  /** The words the tree shows; the SQL Editor passes translated ones. */
+  const TEXTS = {
+    noFlow: "(no flow)",
+    noDatabase: "No database",
+    noConnection: "No connection",
+    noConnectionDetail: "no connection",
+  };
+
   /**
    * Every query node as the tree shows it, ordered by flow tab, then name.
    *
    * @param {Array<object>} nodes            RED.nodes' query nodes
    * @param {(id: string) => object|null} flowOf     the tab (or subflow) a node is on
    * @param {(id: string) => object|null} connectionOf
+   * @param {typeof TEXTS} [texts]
    */
-  function collectQueries(nodes, flowOf, connectionOf) {
+  function collectQueries(nodes, flowOf, connectionOf, texts) {
+    const words = texts || TEXTS;
     const out = nodes.map(function (n) {
       const flow = flowOf(n.z) || null;
       const conn = n.connection ? connectionOf(n.connection) : null;
@@ -27,7 +37,7 @@
         name: n.name || "",
         label: n.name || "db query",
         flowId: n.z || "",
-        flowLabel: flow ? flow.label || flow.name || flow.id : "(no flow)",
+        flowLabel: flow ? flow.label || flow.name || flow.id : words.noFlow,
         disabled: n.d ? "node" : flow && flow.disabled ? "flow" : "",
         connection: n.connection || "",
         product: conn && conn.dialect ? conn.dialect : "",
@@ -64,13 +74,14 @@
    * called "Flow 1") get ` #<id prefix>` so they never read as one.
    *
    * @param {Array<object>} queries   collectQueries' result
-   * @param {{ groupBy?: string, filter?: string, productLabels?: Object<string,string> }} [opts]
+   * @param {{ groupBy?: string, filter?: string, productLabels?: Object<string,string>, texts?: typeof TEXTS }} [opts]
    * @returns {Array<{ key: string, label: string, kind: string, disabled: boolean, items: Array<object> }>}
    */
   function groupQueries(queries, opts) {
     const o = opts || {};
     const groupBy = GROUPINGS.indexOf(o.groupBy) === -1 ? "flow" : o.groupBy;
     const labels = o.productLabels || {};
+    const words = o.texts || TEXTS;
     const f = String(o.filter || "")
       .trim()
       .toLowerCase();
@@ -95,10 +106,10 @@
         label = q.flowLabel;
       } else if (groupBy === "product") {
         key = q.product;
-        label = q.product ? productLabelOf(q, labels) : "No database";
+        label = q.product ? productLabelOf(q, labels) : words.noDatabase;
       } else {
         key = q.connectionLabel ? q.connection : "";
-        label = key ? q.connectionLabel : "No connection";
+        label = key ? q.connectionLabel : words.noConnection;
       }
       if (!Object.prototype.hasOwnProperty.call(byKey, key)) {
         byKey[key] = {
@@ -143,10 +154,11 @@
    * By flow it is the database; by database, the connection; by connection
    * or flat, the flow.
    */
-  function detailFor(q, groupBy, productLabels) {
-    if (groupBy === "product") return q.connectionLabel || "no connection";
+  function detailFor(q, groupBy, productLabels, texts) {
+    const none = (texts || TEXTS).noConnectionDetail;
+    if (groupBy === "product") return q.connectionLabel || none;
     if (groupBy === "connection" || groupBy === "none") return q.flowLabel;
-    return q.connectionLabel ? productLabelOf(q, productLabels) || q.connectionLabel : "no connection";
+    return q.connectionLabel ? productLabelOf(q, productLabels) || q.connectionLabel : none;
   }
 
   /**

@@ -464,6 +464,14 @@ API lives under `/fromcubes-db/sql/…`, not under `editor/`.
 - No "Run" button, by the user's decision (2026-12): the SQL Editor never
   executes a statement against a database. Do not add one or propose it.
 
+## Editor texts
+
+`nodes/locales/{en-US,pl}/{connection,query}.json` hold every dialog and SQL Editor text (`query.json` → `editor.*`
+for the overlay), `nodes/locales/pl/*.html` the Polish help; English help stays in `nodes/*.html`. Templates use
+`data-i18n`, code `tr("key")` / `node._`. An element whose text JS sets must not carry `data-i18n` (Node-RED applies
+it after `oneditprepare`). The pure modules keep English defaults and take `texts`. Statuses and errors are English
+only. Changing the English help means changing the Polish one; `tests/locales.test.js` checks keys, use and structure.
+
 ## Deliberate non-features
 
 Say so plainly when asked; none of these are oversights.

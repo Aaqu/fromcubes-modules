@@ -109,6 +109,10 @@ The dialog is split in two: **Query** carries the statement and its parameters, 
 carries what you set once — the connection itself, the result shape, the message property it
 lands on, and the timeout.
 
+The dialogs, their help and the SQL Editor speak English and Polish, following the editor's
+language. If your Node-RED does not list Polish in its settings, leave the language at
+"Browser": a browser set to Polish turns it on. Node statuses and error messages stay in English.
+
 ### Placeholders
 
 | Syntax      | Meaning                                                                |

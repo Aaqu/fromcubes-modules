@@ -251,9 +251,9 @@ describe("pasted placeholders → :name", () => {
   });
 
   it("describes what it did, briefly", () => {
-    expect(P.describeConversions([{ from: "@a", to: ":a" }])).toBe("Converted 1 parameter: @a → :a");
+    expect(P.listConversions([{ from: "@a", to: ":a" }])).toBe("@a → :a");
     const many = Array.from({ length: 7 }, (_, i) => ({ from: "?", to: ":p" + (i + 1) }));
-    expect(P.describeConversions(many)).toBe("Converted 7 parameters: ? → :p1, ? → :p2, ? → :p3, ? → :p4, ? → :p5, …");
+    expect(P.listConversions(many)).toBe("? → :p1, ? → :p2, ? → :p3, ? → :p4, ? → :p5, …");
   });
 
   it("produces SQL whose placeholders the server's parser reads as the new names", () => {

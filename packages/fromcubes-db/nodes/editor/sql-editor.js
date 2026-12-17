@@ -33,19 +33,41 @@
     groupBy: "flow",
     convertPaste: true,
   };
+  /** [groupBy, label key, tooltip key] */
   const GROUP_OPTIONS = [
-    ["flow", "Flow tab", "One group per flow tab, as on the canvas"],
-    ["product", "Database", "One group per database product (PostgreSQL, SQL Server, …)"],
-    ["connection", "Connection", "One group per connection node"],
-    ["none", "None — flat list", "Every query in one list, by name"],
+    ["flow", "editor.group.flow", "editor.group.flowTitle"],
+    ["product", "editor.group.product", "editor.group.productTitle"],
+    ["connection", "editor.group.connection", "editor.group.connectionTitle"],
+    ["none", "editor.group.none", "editor.group.noneTitle"],
   ];
-  /** Value sources — the typedInput types a query node accepts, in words a user reads at a glance. */
+  /**
+   * Value sources — the typedInput types a query node accepts, in words a user
+   * reads at a glance. `label` and `placeholder` are the English fallback;
+   * SOURCE_WORDS and `hint` name the ones that have a translation.
+   */
+  const SOURCE_WORDS = ["str", "num", "bool", "bin", "date", "out"];
   const SOURCES = [
     { id: "msg", label: "msg", value: "path", prefix: "msg.", initial: "payload", placeholder: "payload.value" },
-    { id: "flow", label: "flow", value: "path", prefix: "flow.", initial: "", placeholder: "context key" },
-    { id: "global", label: "global", value: "path", prefix: "global.", initial: "", placeholder: "context key" },
-    { id: "env", label: "env", value: "path", prefix: "$", initial: "", placeholder: "NAME" },
-    { id: "str", label: "string", value: "text", initial: "", placeholder: "text" },
+    {
+      id: "flow",
+      label: "flow",
+      value: "path",
+      prefix: "flow.",
+      initial: "",
+      placeholder: "context key",
+      hint: "contextKey",
+    },
+    {
+      id: "global",
+      label: "global",
+      value: "path",
+      prefix: "global.",
+      initial: "",
+      placeholder: "context key",
+      hint: "contextKey",
+    },
+    { id: "env", label: "env", value: "path", prefix: "$", initial: "", placeholder: "NAME", hint: "envName" },
+    { id: "str", label: "string", value: "text", initial: "", placeholder: "text", hint: "text" },
     { id: "num", label: "number", value: "text", initial: "0", placeholder: "0" },
     { id: "bool", label: "boolean", value: "bool", initial: "true" },
     { id: "json", label: "JSON", value: "code", initial: "", placeholder: '{"a": 1}' },
@@ -56,9 +78,9 @@
     { id: "out", label: "output", value: "none", initial: "" },
   ];
   const DATE_FORMATS = [
-    { id: "", label: "now — milliseconds" },
-    { id: "iso", label: "now — ISO 8601 string" },
-    { id: "object", label: "now — Date object" },
+    { id: "", label: "editor.date.ms" },
+    { id: "iso", label: "editor.date.iso" },
+    { id: "object", label: "editor.date.object" },
   ];
   const PARAM_TYPES = ["auto", "string", "number", "integer", "boolean", "date", "json", "buffer"];
   const DEFAULT_SAMPLE = '{\n  "payload": {}\n}\n';
@@ -66,6 +88,30 @@
   const ASSET_BASE = (RED.settings && RED.settings.fromcubesDbQueryAssetBase) || "fromcubes-db/";
 
   let M = null; // window.__fcdbSqlModel
+
+  /**
+   * A text in the editor's language: locales/<lang>/query.json, the query
+   * node's catalogue, which Node-RED loads before any node's editor file runs.
+   */
+  function tr(key, values) {
+    return RED._("@aaqu/fromcubes-db/fromcubes-db-query:" + key, values);
+  }
+
+  /** A column type's category from lib/sql/types.js. */
+  const CATEGORIES = ["binary", "date", "integer", "literal", "number", "other", "string", "vector"];
+  function categoryLabel(category) {
+    return CATEGORIES.indexOf(category) === -1 ? category : tr("category." + category);
+  }
+
+  /** What sql-model.js says in words; it is pure and knows no catalogue. */
+  function modelTexts() {
+    return {
+      noFlow: tr("editor.tree.noFlow"),
+      noDatabase: tr("editor.tree.noDatabase"),
+      noConnection: tr("editor.tree.noConnection"),
+      noConnectionDetail: tr("editor.tree.noConnectionDetail"),
+    };
+  }
 
   // DOM
   let overlay = null;
@@ -230,7 +276,10 @@
         ed.pushUndoStop();
         if (result.newParams.length) ctx.addParams(result.newParams);
         RED.notify(
-          window.__fcdbSqlPaste.describeConversions(result.conversions) + ". Ctrl+Z restores the pasted text.",
+          tr(result.conversions.length === 1 ? "editor.paste.convertedOne" : "editor.paste.converted", {
+            total: result.conversions.length,
+            list: window.__fcdbSqlPaste.listConversions(result.conversions),
+          }),
           {
             type: "success",
             timeout: 6000,
@@ -277,9 +326,14 @@
   }
 
   function collect() {
-    queries = M.collectQueries(queryNodes(), flowOf, function (id) {
-      return RED.nodes.node(id);
-    });
+    queries = M.collectQueries(
+      queryNodes(),
+      flowOf,
+      function (id) {
+        return RED.nodes.node(id);
+      },
+      modelTexts(),
+    );
   }
 
   function productOf(entry) {
@@ -352,7 +406,7 @@
   function parseSample(entry) {
     try {
       const v = entry.sample.trim() === "" ? {} : JSON.parse(entry.sample);
-      if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error('a message is an object: { "payload": … }');
+      if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error(tr("editor.sample.notObject"));
       entry.sampleMsg = v;
       entry.sampleError = "";
     } catch (err) {
@@ -480,7 +534,7 @@
     if (!entry) return;
     const product = productOf(entry);
     if (!product) {
-      entry.preview = { error: { kind: "connection", message: "Pick a connection" } };
+      entry.preview = { error: { kind: "connection", message: tr("editor.preview.pickConnection") } };
       renderPreview();
       return;
     }
@@ -507,7 +561,9 @@
       })
       .fail(function (xhr) {
         if (seq !== previewSeq) return;
-        entry.preview = { error: { kind: "server", message: "Preview unavailable (" + xhr.status + ")" } };
+        entry.preview = {
+          error: { kind: "server", message: tr("editor.preview.unavailable", { status: xhr.status }) },
+        };
         if (entry.id === activeId) renderPreview();
       });
   }
@@ -589,13 +645,13 @@
       );
       editor.addAction({
         id: "fcdb-save",
-        label: "Save to the node",
+        label: tr("editor.action.save"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
         run: save,
       });
       editor.addAction({
         id: "fcdb-filter",
-        label: "Filter queries",
+        label: tr("editor.action.filter"),
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP],
         run: function () {
           filterEl.trigger("focus").trigger("select");
@@ -682,7 +738,7 @@
           suggestions.push({
             label: name,
             kind: monaco.languages.CompletionItemKind.Field,
-            detail: "bind msg." + f.path + " = " + f.preview,
+            detail: tr("editor.complete.bind", { path: f.path, preview: f.preview }),
             insertText: name,
             range: range,
             sortText: "1" + name,
@@ -711,7 +767,7 @@
         let message = "";
         if (!r) {
           severity = monaco.MarkerSeverity.Warning;
-          message = "No value bound to :" + ph.name + " — add it under Input";
+          message = tr("editor.marker.unbound", { name: ph.name });
         } else if (r.status === "error") {
           severity = monaco.MarkerSeverity.Error;
           message = r.message;
@@ -801,21 +857,24 @@
 
   function fillTypes(select, args, product, selected) {
     select.empty();
-    const generic = $("<optgroup/>", { label: "generic" }).appendTo(select);
+    const generic = $("<optgroup/>", { label: tr("category.generic") }).appendTo(select);
     PARAM_TYPES.forEach(function (t) {
       generic.append($("<option/>", { value: t }).text(t));
     });
     loadColumnTypes(product).then(function (types) {
       const groups = {};
       types.forEach(function (t) {
-        if (!groups[t.category]) groups[t.category] = $("<optgroup/>", { label: t.category }).appendTo(select);
+        if (!groups[t.category])
+          groups[t.category] = $("<optgroup/>", { label: categoryLabel(t.category) }).appendTo(select);
         let suffix = t.args === "none" ? "" : t.args === "precision" ? "(p,s)" : t.args === "type" ? "(…)" : "(n)";
         if (t.since) suffix += " — " + t.since + "+";
         groups[t.category].append($("<option/>", { value: t.name }).text(t.name + suffix));
       });
       select.val(selected);
       if (select.val() === null) {
-        $("<optgroup/>", { label: "not in " + (product || "this database") })
+        $("<optgroup/>", {
+          label: product ? tr("category.notIn", { product: product }) : tr("category.notInThis"),
+        })
           .append($("<option/>", { value: selected }).text(selected))
           .appendTo(select);
         select.val(selected);
@@ -837,14 +896,18 @@
     })[0];
   }
 
+  function sourceLabel(s) {
+    return SOURCE_WORDS.indexOf(s.id) === -1 ? s.label : tr("editor.source." + s.id);
+  }
+
   /** The value cell, shaped by the source: a path after its prefix, a literal, a true/false or a date format. */
   function renderValueInput(entry, p, wrap) {
     const src = sourceOf(p.type) || { value: "text", placeholder: "" };
     wrap.empty().attr("data-kind", src.value);
     if (src.value === "none") {
       $('<span class="fcdb-value-out fcdb-mono"></span>')
-        .text("→ msg.output." + (String(p.name || "").trim() || "name"))
-        .attr("title", "Written by the statement; needs a declared type")
+        .text("→ msg.output." + (String(p.name || "").trim() || tr("param.name")))
+        .attr("title", tr("editor.param.outTitle"))
         .appendTo(wrap);
       return;
     }
@@ -859,7 +922,9 @@
               { id: "true", label: "true" },
               { id: "false", label: "false" },
             ]
-          : DATE_FORMATS;
+          : DATE_FORMATS.map(function (f) {
+              return { id: f.id, label: tr(f.label) };
+            });
       const sel = $('<select class="fcdb-select"></select>').appendTo(wrap);
       options.forEach(function (o) {
         sel.append($("<option/>", { value: o.id }).text(o.label));
@@ -876,7 +941,7 @@
     if (src.prefix) $('<span class="fcdb-value-prefix"></span>').text(src.prefix).appendTo(field);
     $('<input type="text" spellcheck="false">')
       .toggleClass("fcdb-mono", src.value !== "text")
-      .attr("placeholder", src.placeholder || "")
+      .attr("placeholder", src.hint ? tr("editor.hint." + src.hint) : src.placeholder || "")
       .val(p.value === undefined ? "" : p.value)
       .attr("title", p.value === undefined ? "" : String(p.value))
       .on("input", function () {
@@ -896,9 +961,7 @@
       .attr("aria-pressed", on ? "true" : "false")
       .attr(
         "title",
-        on
-          ? "INOUT: the value is sent and read back into msg.output." + (p.name || "name") + " — click for input only"
-          : "Input only — click to also return it in msg.output (INOUT); needs a declared type",
+        on ? tr("editor.param.inoutOn", { name: p.name || tr("param.name") }) : tr("editor.param.inoutOff"),
       )
       .on("click", function () {
         if (p.inout === true) delete p.inout;
@@ -918,8 +981,10 @@
     const table = $('<div class="fcdb-params"></div>').appendTo(paramsEl);
     if (rows.length) {
       const head = $('<div class="fcdb-param fcdb-param--head"></div>').appendTo(table);
-      ["Placeholder", "Source", "Value", "SQL type", ""].forEach(function (t) {
-        $("<span></span>").text(t).appendTo(head);
+      ["placeholder", "source", "value", "type", ""].forEach(function (t) {
+        $("<span></span>")
+          .text(t && tr("editor.column." + t))
+          .appendTo(head);
       });
     }
     rows.forEach(function (row) {
@@ -932,9 +997,16 @@
         $('<span class="fcdb-param-name"></span>')
           .text(":" + row.name)
           .appendTo(el);
-        $('<span class="fcdb-param-hint"></span>').text("in the SQL, no value bound").appendTo(el);
-        $('<button type="button" class="red-ui-button red-ui-button-small"><i class="fa fa-link"></i> bind</button>')
-          .attr("title", "Bind :" + row.name + " to msg." + M.suggestPath(row.name, M.messageFields(entry.sampleMsg)))
+        $('<span class="fcdb-param-hint"></span>').text(tr("editor.param.noValue")).appendTo(el);
+        $('<button type="button" class="red-ui-button red-ui-button-small"><i class="fa fa-link"></i> </button>')
+          .append(document.createTextNode(tr("editor.param.bind")))
+          .attr(
+            "title",
+            tr("editor.param.bindTitle", {
+              name: row.name,
+              path: M.suggestPath(row.name, M.messageFields(entry.sampleMsg)),
+            }),
+          )
           .on("click", function () {
             addParam(entry, M.newParam(row.name, M.messageFields(entry.sampleMsg)));
           })
@@ -944,19 +1016,22 @@
       }
       const p = entry.params[row.index];
       $('<span class="fcdb-param-colon">:</span>').appendTo(el);
-      const name = $('<input type="text" class="fcdb-param-name-input" placeholder="name">')
+      const name = $('<input type="text" class="fcdb-param-name-input">')
+        .attr("placeholder", tr("param.name"))
         .val(p.name)
         .on("input", function () {
           p.name = this.value.trim();
-          el.find(".fcdb-value-out").text("→ msg.output." + (p.name || "name"));
+          el.find(".fcdb-value-out").text("→ msg.output." + (p.name || tr("param.name")));
           paramsChanged(entry, false);
         })
         .appendTo(el);
       const sourceWrap = $('<span class="fcdb-param-source"></span>').appendTo(el);
       const valueWrap = $('<span class="fcdb-param-value"></span>').appendTo(el);
-      const source = $('<select class="fcdb-select" title="Where the value comes from"></select>').appendTo(sourceWrap);
+      const source = $('<select class="fcdb-select"></select>')
+        .attr("title", tr("editor.param.sourceTitle"))
+        .appendTo(sourceWrap);
       SOURCES.forEach(function (s) {
-        source.append($("<option/>", { value: s.id }).text(s.label));
+        source.append($("<option/>", { value: s.id }).text(sourceLabel(s)));
       });
       if (!sourceOf(p.type)) source.append($("<option/>", { value: p.type }).text(p.type));
       source.val(p.type || "msg");
@@ -977,10 +1052,11 @@
         paramsChanged(entry, false);
       });
       const typeWrap = $('<span class="fcdb-param-type"></span>').appendTo(el);
-      const as = $(
-        '<select class="fcdb-select fcdb-param-as" title="SQL type the value is bound as"></select>',
-      ).appendTo(typeWrap);
-      const args = $('<input type="text" class="fcdb-param-args" title="length, precision or inner type">')
+      const as = $('<select class="fcdb-select fcdb-param-as"></select>')
+        .attr("title", tr("editor.param.typeTitle"))
+        .appendTo(typeWrap);
+      const args = $('<input type="text" class="fcdb-param-args">')
+        .attr("title", tr("editor.param.argsTitle"))
         .val(p.asArgs || "")
         .on("input", function () {
           p.asArgs = this.value.trim();
@@ -996,8 +1072,9 @@
       });
       $('<span class="fcdb-param-result"></span>').appendTo(el);
       $(
-        '<button type="button" class="red-ui-button red-ui-button-small fcdb-param-remove" title="Remove"><i class="fa fa-times"></i></button>',
+        '<button type="button" class="red-ui-button red-ui-button-small fcdb-param-remove"><i class="fa fa-times"></i></button>',
       )
+        .attr("title", tr("editor.param.remove"))
         .on("click", function () {
           entry.params.splice(row.index, 1);
           paramsChanged(entry, true);
@@ -1007,8 +1084,9 @@
       el.appendTo(table);
     });
     $(
-      '<button type="button" class="red-ui-button red-ui-button-small fcdb-param-add"><i class="fa fa-plus"></i> parameter</button>',
+      '<button type="button" class="red-ui-button red-ui-button-small fcdb-param-add"><i class="fa fa-plus"></i> </button>',
     )
+      .append(document.createTextNode(tr("editor.param.add")))
       .on("click", function () {
         addParam(entry, { name: uniqueName(entry, "param"), type: "msg", value: "payload", as: "auto", asArgs: "" });
       })
@@ -1045,7 +1123,7 @@
       const cell = el.find(".fcdb-param-result").empty().removeClass("ok error warn runtime");
       el.toggleClass("fcdb-param--unused", !!row.name && !row.used && !!entry.preview && !entry.preview.error);
       if (row.name && !row.used && entry.preview && !entry.preview.error) {
-        cell.addClass("warn").text("not in the SQL");
+        cell.addClass("warn").text(tr("editor.param.unused"));
         return;
       }
       if (row.status === "ok") {
@@ -1082,7 +1160,7 @@
     return (
       (text.length > 60 ? text.slice(0, 60) + "…" : text) +
       (v.as ? "  · " + v.as : "") +
-      (v.inout ? "  ⇄ read back into msg.output" : "")
+      (v.inout ? "  ⇄ " + tr("editor.param.readBack") : "")
     );
   }
 
@@ -1092,10 +1170,15 @@
     if (!treeEl) return;
     treeEl.empty();
     const labels = productLabels();
-    const groups = M.groupQueries(queries, { groupBy: settings.groupBy, filter: filterText, productLabels: labels });
+    const groups = M.groupQueries(queries, {
+      groupBy: settings.groupBy,
+      filter: filterText,
+      productLabels: labels,
+      texts: modelTexts(),
+    });
     if (!groups.length) {
       $('<div class="fcdb-empty"></div>')
-        .text(queries.length ? "No query matches the filter." : "No db query nodes yet — drop one on the canvas.")
+        .text(tr(queries.length ? "editor.tree.noMatch" : "editor.tree.empty"))
         .appendTo(treeEl);
       return;
     }
@@ -1111,7 +1194,7 @@
           .attr("title", g.label)
           .appendTo(head);
         if (cut) $('<span class="fcdb-group-id"></span>').text(cut[0]).appendTo(name);
-        if (g.disabled) head.addClass("fcdb-off").attr("title", "This flow is disabled");
+        if (g.disabled) head.addClass("fcdb-off").attr("title", tr("editor.tree.flowDisabled"));
       }
       g.items.forEach(function (q) {
         const row = $('<div class="fcdb-row fcdb-row--query"></div>')
@@ -1119,7 +1202,11 @@
           .attr("data-id", q.id)
           .attr(
             "title",
-            [q.flowLabel, q.connectionLabel || "no connection", q.product ? labels[q.product] || q.product : ""]
+            [
+              q.flowLabel,
+              q.connectionLabel || tr("editor.tree.noConnectionDetail"),
+              q.product ? labels[q.product] || q.product : "",
+            ]
               .filter(Boolean)
               .join(" · "),
           )
@@ -1128,22 +1215,20 @@
         $('<i class="fa fa-database fcdb-icon"></i>').appendTo(row);
         $('<span class="fcdb-name"></span>').text(q.label).appendTo(row);
         $('<span class="fcdb-conn"></span>')
-          .text(M.detailFor(q, settings.groupBy, labels))
+          .text(M.detailFor(q, settings.groupBy, labels, modelTexts()))
           .appendTo(row);
         const node = RED.nodes.node(q.id);
         const entry = entries[q.id];
         if ((entry && isDirty(entry)) || (node && node.changed)) {
-          $('<span class="fcdb-mark fcdb-mark--dirty" title="Changed, not deployed">●</span>').appendTo(row);
+          $('<span class="fcdb-mark fcdb-mark--dirty">●</span>').attr("title", tr("editor.tree.dirty")).appendTo(row);
         }
         if (entry && entry.preview && previewHasProblem(entry.preview)) {
-          $('<span class="fcdb-mark fcdb-mark--error" title="A parameter or the SQL has a problem">●</span>').appendTo(
-            row,
-          );
+          $('<span class="fcdb-mark fcdb-mark--error">●</span>').attr("title", tr("editor.tree.problem")).appendTo(row);
         }
         if (q.disabled) {
           row
             .addClass("fcdb-off")
-            .attr("title", q.disabled === "node" ? "This node is disabled" : "Its flow is disabled");
+            .attr("title", tr(q.disabled === "node" ? "editor.tree.nodeDisabled" : "editor.tree.itsFlowDisabled"));
         }
         row.on("click", function () {
           openQuery(q.id);
@@ -1180,10 +1265,11 @@
         .appendTo(tabsEl);
       $('<i class="fa fa-database"></i>').appendTo(tab);
       $("<span>")
-        .text(node ? node.name || "db query" : "(deleted)")
+        .text(node ? node.name || "db query" : tr("editor.tab.deleted"))
         .appendTo(tab);
       if (entry && isDirty(entry)) $('<span class="fcdb-mark fcdb-mark--dirty">●</span>').appendTo(tab);
-      $('<span class="fcdb-tab-close" title="Close tab">×</span>')
+      $('<span class="fcdb-tab-close">×</span>')
+        .attr("title", tr("editor.tab.close"))
         .on("click", function (ev) {
           ev.stopPropagation();
           closeTab(id);
@@ -1198,7 +1284,7 @@
   function renderConnection() {
     const entry = entries[activeId];
     connSelect.empty();
-    $("<option/>", { value: "" }).text("— pick a connection —").appendTo(connSelect);
+    $("<option/>", { value: "" }).text(tr("editor.connection.pick")).appendTo(connSelect);
     connections().forEach(function (c) {
       $("<option/>", { value: c.id }).text(label(c)).appendTo(connSelect);
     });
@@ -1209,7 +1295,8 @@
     const entry = entries[activeId];
     sampleStatus.removeClass("error").text("");
     if (!entry) return;
-    if (entry.sampleError) sampleStatus.addClass("error").text("Not JSON: " + entry.sampleError);
+    if (entry.sampleError)
+      sampleStatus.addClass("error").text(tr("editor.sample.notJson", { error: entry.sampleError }));
   }
 
   function renderFields() {
@@ -1218,7 +1305,7 @@
     if (!entry) return;
     const fields = M.messageFields(entry.sampleMsg);
     if (!fields.length) {
-      $('<div class="fcdb-empty"></div>').text("Type a message on the left, or capture one.").appendTo(fieldsEl);
+      $('<div class="fcdb-empty"></div>').text(tr("editor.fields.empty")).appendTo(fieldsEl);
       return;
     }
     fields.forEach(function (f) {
@@ -1226,9 +1313,7 @@
         .css("padding-left", 6 + f.depth * 12 + "px")
         .attr(
           "title",
-          f.kind === "object"
-            ? "msg." + f.path
-            : "Click: write :" + M.nameFor(f) + " at the cursor, bound to msg." + f.path,
+          f.kind === "object" ? "msg." + f.path : tr("editor.fields.clickTitle", { name: M.nameFor(f), path: f.path }),
         )
         .appendTo(fieldsEl);
       $('<span class="fcdb-field-key"></span>').text(f.key).appendTo(row);
@@ -1257,10 +1342,10 @@
     }
     // A statement this database cannot honour: the node refuses it at deploy.
     if (p.statement) $('<div class="fcdb-problem"></div>').text(p.statement.message).appendTo(receivesEl);
-    $('<div class="fcdb-cap"></div>').text("Statement — the same text whatever the values are").appendTo(receivesEl);
+    $('<div class="fcdb-cap"></div>').text(tr("editor.receives.statement")).appendTo(receivesEl);
     $('<pre class="fcdb-sql"></pre>').text(c.text).appendTo(receivesEl);
     $('<div class="fcdb-cap"></div>')
-      .text("Values — sent apart from it, " + (c.binding === "named" ? "by name" : "in order"))
+      .text(tr(c.binding === "named" ? "editor.receives.valuesNamed" : "editor.receives.valuesOrdered"))
       .appendTo(receivesEl);
     const list = $('<div class="fcdb-values"></div>').appendTo(receivesEl);
     const vals = c.values || {};
@@ -1269,8 +1354,7 @@
           return i;
         })
       : Object.keys(vals);
-    if (!keys.length)
-      $('<div class="fcdb-empty"></div>').text("No values: the statement has no placeholders.").appendTo(list);
+    if (!keys.length) $('<div class="fcdb-empty"></div>').text(tr("editor.receives.noValues")).appendTo(list);
     keys.forEach(function (k) {
       const row = $('<div class="fcdb-value"></div>').appendTo(list);
       $('<span class="fcdb-value-key"></span>')
@@ -1287,7 +1371,7 @@
    */
   function renderResultSets(rs) {
     if (!rs) return;
-    $('<div class="fcdb-cap"></div>').text("Result sets — set in the node's dialog").appendTo(receivesEl);
+    $('<div class="fcdb-cap"></div>').text(tr("editor.sets.title")).appendTo(receivesEl);
     if (!rs.supported) {
       $('<div class="fcdb-problem"></div>').text(rs.reason).appendTo(receivesEl);
       return;
@@ -1297,9 +1381,7 @@
     });
     const list = $('<div class="fcdb-values"></div>').appendTo(receivesEl);
     if (!rs.names.length) {
-      $('<div class="fcdb-empty"></div>')
-        .text("No names: msg.payload[0], [1], … — one array of rows per set, as many as the statement returns.")
-        .appendTo(list);
+      $('<div class="fcdb-empty"></div>').text(tr("editor.sets.noNames")).appendTo(list);
       return;
     }
     rs.names.forEach(function (name, i) {
@@ -1308,17 +1390,11 @@
         .text("#" + (i + 1))
         .appendTo(row);
       $('<span class="fcdb-value-text"></span>')
-        .text(name === "" ? "(empty name)" : "msg.payload." + name)
+        .text(name === "" ? tr("editor.sets.emptyName") : "msg.payload." + name)
         .appendTo(row);
     });
     $('<div class="fcdb-empty"></div>')
-      .text(
-        "The statement must return exactly " +
-          rs.names.length +
-          " set" +
-          (rs.names.length === 1 ? "" : "s") +
-          " — checked when it runs, not here.",
-      )
+      .text(tr(rs.names.length === 1 ? "editor.sets.exactlyOne" : "editor.sets.exactly", { total: rs.names.length }))
       .appendTo(list);
   }
 
@@ -1341,7 +1417,10 @@
     // Deploy is Node-RED's, not this editor's: say there is something to deploy.
     const pending = RED.nodes.dirty();
     statusEl.toggleClass("fcdb-status--pending", pending);
-    if (pending) $('<span class="fcdb-status-note"></span>').text(" · not deployed").appendTo(statusEl);
+    if (pending)
+      $('<span class="fcdb-status-note"></span>')
+        .text(" · " + tr("editor.status.pending"))
+        .appendTo(statusEl);
   }
 
   function renderPanelTab() {
@@ -1435,7 +1514,7 @@
 
   function open(id) {
     if (trayOpen()) {
-      RED.notify("Close the node edit dialog first", "warning");
+      RED.notify(tr("editor.notify.closeDialog"), "warning");
       return;
     }
     buildOverlay();
@@ -1479,7 +1558,7 @@
     const tick = function () {
       if (!trayOpen()) return open(id);
       waited += 100;
-      if (waited > 3000) return RED.notify("Close the node edit dialog first", "warning");
+      if (waited > 3000) return RED.notify(tr("editor.notify.closeDialog"), "warning");
       setTimeout(tick, 100);
     };
     setTimeout(tick, 100);
@@ -1573,25 +1652,28 @@
     const id = entry.id;
     $.ajax({ url: "fromcubes-db/sql/capture/" + encodeURIComponent(id), method: "POST" })
       .done(function () {
-        captureBtn.addClass("fcdb-waiting").html('<i class="fa fa-circle-o-notch fa-spin"></i> waiting for a message…');
-        sampleStatus.removeClass("error").text("Send a message into this node — the next one is copied here.");
+        captureBtn
+          .addClass("fcdb-waiting")
+          .html('<i class="fa fa-circle-o-notch fa-spin"></i> ')
+          .append(document.createTextNode(tr("editor.capture.waiting")));
+        sampleStatus.removeClass("error").text(tr("editor.capture.prompt"));
         const poll = function () {
           $.getJSON("fromcubes-db/sql/capture/" + encodeURIComponent(id)).done(function (got) {
             if (activeId !== id) return;
             if (got.msg) {
               stopCapture(true);
               setSample(entries[id], JSON.stringify(got.msg, null, 2) + "\n");
-              sampleStatus.text("Captured " + new Date(got.at).toLocaleTimeString());
+              sampleStatus.text(tr("editor.capture.done", { time: new Date(got.at).toLocaleTimeString() }));
               return;
             }
             if (got.error) {
               stopCapture(true);
-              sampleStatus.addClass("error").text("The message " + got.error);
+              sampleStatus.addClass("error").text(tr("editor.capture.error", { error: got.error }));
               return;
             }
             if (!got.waiting) {
               stopCapture(true);
-              sampleStatus.text("No message arrived in five minutes.");
+              sampleStatus.text(tr("editor.capture.timeout"));
               return;
             }
             captureTimer = setTimeout(poll, CAPTURE_POLL_MS);
@@ -1601,9 +1683,7 @@
       })
       .fail(function (xhr) {
         RED.notify(
-          xhr.status === 404
-            ? "Deploy this node first — only a running node can capture."
-            : "Capture failed (" + xhr.status + ")",
+          xhr.status === 404 ? tr("editor.capture.notDeployed") : tr("editor.capture.failed", { status: xhr.status }),
           "warning",
         );
       });
@@ -1613,7 +1693,12 @@
     if (captureTimer === null && !(captureBtn && captureBtn.hasClass("fcdb-waiting"))) return;
     clearTimeout(captureTimer);
     captureTimer = null;
-    if (captureBtn) captureBtn.removeClass("fcdb-waiting").html('<i class="fa fa-download"></i> Capture next message');
+    if (captureBtn) {
+      captureBtn
+        .removeClass("fcdb-waiting")
+        .html('<i class="fa fa-download"></i> ')
+        .append(document.createTextNode(tr("editor.capture.button")));
+    }
     if (!arrived) {
       openIds.forEach(function (id) {
         $.ajax({ url: "fromcubes-db/sql/capture/" + encodeURIComponent(id), method: "DELETE" });
@@ -1640,8 +1725,9 @@
     // Cancel and Done, as in a node's edit dialog: Done keeps the edits on the
     // nodes, Cancel puts the nodes back as they were when the editor opened.
     // Neither deploys — that stays Node-RED's own button.
-    $('<button type="button" class="red-ui-button red-ui-button-small fcdb-cancel">Cancel</button>')
-      .attr("title", "Undo every edit made since the editor opened, and close")
+    $('<button type="button" class="red-ui-button red-ui-button-small fcdb-cancel"></button>')
+      .text(tr("editor.button.cancel"))
+      .attr("title", tr("editor.button.cancelTitle"))
       .on("click", function (ev) {
         ev.preventDefault();
         cancel();
@@ -1649,9 +1735,12 @@
       .appendTo(header);
     $(
       '<button type="button" class="red-ui-button red-ui-button-small primary fcdb-done">' +
-        '<i class="fa fa-check"></i> Done <span class="fcdb-kbd">Esc</span></button>',
+        '<i class="fa fa-check"></i> <span class="fcdb-done-label"></span> <span class="fcdb-kbd">Esc</span></button>',
     )
-      .attr("title", "Save the edits onto the nodes and close — deploy from Node-RED when you are ready")
+      .find(".fcdb-done-label")
+      .text(tr("editor.button.done"))
+      .end()
+      .attr("title", tr("editor.button.doneTitle"))
       .on("click", function (ev) {
         ev.preventDefault();
         close();
@@ -1663,16 +1752,16 @@
       .css("width", settings.treeWidth + "px")
       .appendTo(body);
     const filterRow = $('<div class="fcdb-filter-row"></div>').appendTo(treePane);
-    filterEl = $('<input type="text" class="fcdb-filter" placeholder="Filter queries…">')
-      .attr("title", "Matches the name, flow, connection and database")
+    filterEl = $('<input type="text" class="fcdb-filter">')
+      .attr("placeholder", tr("editor.filter.placeholder"))
+      .attr("title", tr("editor.filter.title"))
       .on("input", function () {
         filterText = this.value;
         renderTree();
       })
       .appendTo(filterRow);
-    gearEl = $(
-      '<button type="button" class="fcdb-gear" title="Settings" aria-label="Settings" aria-haspopup="true"><i class="fa fa-cog"></i></button>',
-    )
+    gearEl = $('<button type="button" class="fcdb-gear" aria-haspopup="true"><i class="fa fa-cog"></i></button>')
+      .attr({ title: tr("editor.settings.title"), "aria-label": tr("editor.settings.title") })
       .on("click", function (ev) {
         ev.stopPropagation();
         toggleSettingsPanel();
@@ -1701,11 +1790,7 @@
 
     const main = $('<div class="fcdb-main"></div>').appendTo(body);
     tabsEl = $('<div class="fcdb-tabs"></div>').appendTo(main);
-    placeholderEl = $('<div class="fcdb-placeholder"></div>')
-      .html(
-        "Pick a query on the left.<br /><kbd>Esc</kbd> done (keeps edits) · <kbd>Ctrl/Cmd+S</kbd> saves to the node · <kbd>:</kbd> offers parameters",
-      )
-      .appendTo(main);
+    placeholderEl = $('<div class="fcdb-placeholder"></div>').html(tr("editor.placeholder")).appendTo(main);
     monacoHost = $('<div class="fcdb-monaco"></div>').hide().appendTo(main);
     fallbackEl = $('<textarea class="fcdb-fallback" spellcheck="false"></textarea>')
       .hide()
@@ -1737,8 +1822,8 @@
 
     const panelTabs = $('<div class="fcdb-panel-tabs"></div>').appendTo(panelEl);
     [
-      ["input", "fa-sign-in", "Input"],
-      ["receives", "fa-database", "What the database receives"],
+      ["input", "fa-sign-in", tr("editor.panel.input")],
+      ["receives", "fa-database", tr("editor.panel.receives")],
     ].forEach(function (t) {
       $('<div class="fcdb-panel-tab"></div>')
         .attr("data-tab", t[0])
@@ -1755,11 +1840,12 @@
     const input = $('<div class="fcdb-panel-input"></div>').appendTo(panelEl);
     const msgCol = $('<div class="fcdb-col fcdb-col--msg"></div>').appendTo(input);
     const msgHead = $('<div class="fcdb-col-head"></div>').appendTo(msgCol);
-    $("<span>").text("Sample message").appendTo(msgHead);
+    $("<span>").text(tr("editor.panel.sample")).appendTo(msgHead);
     captureBtn = $(
-      '<button type="button" class="red-ui-button red-ui-button-small"><i class="fa fa-download"></i> Capture next message</button>',
+      '<button type="button" class="red-ui-button red-ui-button-small"><i class="fa fa-download"></i> </button>',
     )
-      .attr("title", "Copy the next message this deployed node receives")
+      .append(document.createTextNode(tr("editor.capture.button")))
+      .attr("title", tr("editor.capture.title"))
       .on("click", function () {
         if (captureBtn.hasClass("fcdb-waiting")) stopCapture();
         else startCapture();
@@ -1776,12 +1862,14 @@
     sampleStatus = $('<div class="fcdb-sample-status"></div>').appendTo(msgCol);
 
     const fieldCol = $('<div class="fcdb-col fcdb-col--fields"></div>').appendTo(input);
-    $('<div class="fcdb-col-head"></div>').append($("<span>").text("Fields — click to bind")).appendTo(fieldCol);
+    $('<div class="fcdb-col-head"></div>')
+      .append($("<span>").text(tr("editor.panel.fields")))
+      .appendTo(fieldCol);
     fieldsEl = $('<div class="fcdb-fields"></div>').appendTo(fieldCol);
 
     const paramCol = $('<div class="fcdb-col fcdb-col--params"></div>').appendTo(input);
     const paramHead = $('<div class="fcdb-col-head"></div>').appendTo(paramCol);
-    $("<span>").text("Connection").appendTo(paramHead);
+    $("<span>").text(tr("editor.panel.connection")).appendTo(paramHead);
     connSelect = $('<select class="fcdb-conn-select"></select>')
       .on("change", function () {
         const entry = entries[activeId];
@@ -1803,9 +1891,9 @@
   /** The menu under the gear: how the tree groups, and what a paste does. */
   function buildSettingsPanel() {
     const panel = $('<div class="fcdb-settings" role="menu"></div>').hide();
-    $('<div class="fcdb-settings-title"></div>').text("Group by").appendTo(panel);
+    $('<div class="fcdb-settings-title"></div>').text(tr("editor.settings.groupBy")).appendTo(panel);
     GROUP_OPTIONS.forEach(function (opt) {
-      const row = $('<label class="fcdb-settings-row"></label>').attr("title", opt[2]);
+      const row = $('<label class="fcdb-settings-row"></label>').attr("title", tr(opt[2]));
       $('<input type="radio" name="fcdb-groupby">')
         .val(opt[0])
         .prop("checked", settings.groupBy === opt[0])
@@ -1815,15 +1903,11 @@
           renderTree();
         })
         .appendTo(row);
-      $("<span>").text(opt[1]).appendTo(row);
+      $("<span>").text(tr(opt[1])).appendTo(row);
       row.appendTo(panel);
     });
-    $('<div class="fcdb-settings-title"></div>').text("Paste").appendTo(panel);
-    const row = $('<label class="fcdb-settings-row"></label>').attr(
-      "title",
-      "Pasted @name, $1, ? (and Oracle :1) become :name placeholders with a parameter row each — " +
-        "not inside strings, comments or quoted names. Ctrl+Z restores the pasted text. Also in the node's dialog.",
-    );
+    $('<div class="fcdb-settings-title"></div>').text(tr("editor.settings.paste")).appendTo(panel);
+    const row = $('<label class="fcdb-settings-row"></label>').attr("title", tr("editor.settings.convertTitle"));
     $('<input type="checkbox" class="fcdb-setting-paste">')
       .prop("checked", settings.convertPaste)
       .on("change", function () {
@@ -1831,7 +1915,7 @@
         saveSettings();
       })
       .appendTo(row);
-    $("<span>").text("Convert pasted placeholders to :name").appendTo(row);
+    $("<span>").text(tr("editor.settings.convert")).appendTo(row);
     row.appendTo(panel);
     return panel;
   }
@@ -1915,7 +1999,7 @@
         // Nothing unflushed here: the node is newer, take it.
         takeNode(id, nodeState);
       } else {
-        RED.notify((node.name || "db query") + " changed outside the SQL Editor — keeping your version.", {
+        RED.notify(tr("editor.notify.externalChange", { name: node.name || "db query" }), {
           type: "warning",
           timeout: 6000,
         });
@@ -1929,7 +2013,7 @@
   function registerStatusBar() {
     if (!RED.statusBar || !RED.statusBar.add) return;
     const el = $('<button type="button" class="red-ui-footer-button fcdb-statusbar-btn"></button>')
-      .attr("title", "fromcubes-db — open the " + EDITOR_NAME)
+      .attr("title", tr("editor.statusBar.title"))
       .on("click", function (ev) {
         ev.preventDefault();
         open();

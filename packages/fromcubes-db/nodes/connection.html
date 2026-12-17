@@ -259,9 +259,9 @@
           function showTarget() {
             const name = (input.val() || "").trim();
             let text = "";
-            if (name === ":memory:") text = "In memory — gone on every redeploy and restart.";
+            if (name === ":memory:") text = node._("target.memory");
             else if (name && dir) text = dir + "/" + (k.kept.test(name) ? name : name + k.added);
-            else if (dir) text = "Databases live in " + dir;
+            else if (dir) text = node._("target.directory", { dir: dir });
             $("#fromcubes-db-" + k.kind + "-target").text(text);
           }
           $.getJSON("fromcubes-db/" + k.kind + "/databases")
@@ -319,8 +319,8 @@
             engine === "oracle"
               ? $("#node-config-input-oraIdentifier").val() === "sid"
                 ? "SID"
-                : "Service name"
-              : "Database",
+                : node._("label.serviceName")
+              : node._("label.database"),
           );
 
           $("#fromcubes-db-pg-ca").toggle($("#node-config-input-pgSsl").val() !== "disable");
@@ -354,54 +354,54 @@
 
 <script type="text/html" data-template-name="fromcubes-db-connection">
   <div class="form-row">
-    <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
-    <input type="text" id="node-config-input-name" placeholder="optional" />
+    <label for="node-config-input-name"><i class="fa fa-tag"></i> <span data-i18n="label.name"></span></label>
+    <input type="text" id="node-config-input-name" data-i18n="[placeholder]placeholder.optional" />
   </div>
   <div class="form-row">
-    <label for="node-config-input-dialect"><i class="fa fa-database"></i> Database</label>
+    <label for="node-config-input-dialect"
+      ><i class="fa fa-database"></i> <span data-i18n="label.database"></span
+    ></label>
     <!-- Filled from GET fromcubes-db/products; see the script above. -->
     <select id="node-config-input-dialect"></select>
   </div>
   <div class="form-row">
     <label for="node-config-input-showDialect">&nbsp;</label>
     <input type="checkbox" id="node-config-input-showDialect" style="width: auto; vertical-align: top" />
-    <span>Write the database name above query nodes using this connection</span>
+    <span data-i18n="label.showDialect"></span>
   </div>
 
   <div id="fromcubes-db-host-fields">
     <div class="form-row">
-      <label for="node-config-input-host"><i class="fa fa-server"></i> Host</label>
+      <label for="node-config-input-host"><i class="fa fa-server"></i> <span data-i18n="label.host"></span></label>
       <input type="text" id="node-config-input-host" placeholder="localhost" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-port"><i class="fa fa-plug"></i> Port</label>
+      <label for="node-config-input-port"><i class="fa fa-plug"></i> <span data-i18n="label.port"></span></label>
       <input type="text" id="node-config-input-port" style="width: 100px" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-database" id="fromcubes-db-database-label">Database</label>
+      <label for="node-config-input-database" id="fromcubes-db-database-label"></label>
       <input type="text" id="node-config-input-database" />
     </div>
   </div>
 
   <div id="fromcubes-db-descriptor-fields" style="display: none">
     <div class="form-row">
-      <label for="node-config-input-oraConnectString">Connect string</label>
+      <label for="node-config-input-oraConnectString" data-i18n="label.connectString"></label>
       <input type="text" id="node-config-input-oraConnectString" placeholder="host:1521/FREEPDB1" />
     </div>
     <div class="form-row">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        Easy Connect, a full TNS descriptor, or an alias from <code>tnsnames.ora</code>.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="[html]tip.connectString"></span>
     </div>
   </div>
 
   <div id="fromcubes-db-credentials">
     <div class="form-row">
-      <label for="node-config-input-userSource"><i class="fa fa-user"></i> User</label>
+      <label for="node-config-input-userSource"><i class="fa fa-user"></i> <span data-i18n="label.user"></span></label>
       <select id="node-config-input-userSource" style="width: 200px">
-        <option value="cred">value</option>
-        <option value="env">environment variable</option>
+        <option value="cred" data-i18n="source.value"></option>
+        <option value="env" data-i18n="source.env"></option>
       </select>
     </div>
     <div class="form-row" id="fromcubes-db-user-value">
@@ -414,10 +414,12 @@
     </div>
 
     <div class="form-row">
-      <label for="node-config-input-passwordSource"><i class="fa fa-lock"></i> Password</label>
+      <label for="node-config-input-passwordSource"
+        ><i class="fa fa-lock"></i> <span data-i18n="label.password"></span
+      ></label>
       <select id="node-config-input-passwordSource" style="width: 200px">
-        <option value="cred">value</option>
-        <option value="env">environment variable</option>
+        <option value="cred" data-i18n="source.value"></option>
+        <option value="env" data-i18n="source.env"></option>
       </select>
     </div>
     <div class="form-row" id="fromcubes-db-password-value">
@@ -430,10 +432,7 @@
     </div>
     <div class="form-row" id="fromcubes-db-env-tip" style="display: none">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        The name of a variable, not its value — read when the node starts, so the flow can ship before the password
-        exists. Unset at start means the connection does not open.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="tip.env"></span>
     </div>
   </div>
 
@@ -443,18 +442,18 @@
     <div class="form-row">
       <label for="node-config-input-pgSsl">SSL</label>
       <select id="node-config-input-pgSsl">
-        <option value="disable">off</option>
-        <option value="require">require (no certificate check)</option>
-        <option value="verify-ca">verify CA</option>
-        <option value="verify-full">verify CA and hostname</option>
+        <option value="disable" data-i18n="ssl.off"></option>
+        <option value="require" data-i18n="ssl.require"></option>
+        <option value="verify-ca" data-i18n="ssl.verifyCa"></option>
+        <option value="verify-full" data-i18n="ssl.verifyFull"></option>
       </select>
     </div>
     <div class="form-row" id="fromcubes-db-pg-ca" style="display: none">
-      <label for="node-config-input-pgCa">CA certificate</label>
-      <input type="text" id="node-config-input-pgCa" placeholder="PEM contents, optional" />
+      <label for="node-config-input-pgCa" data-i18n="label.caCertificate"></label>
+      <input type="text" id="node-config-input-pgCa" data-i18n="[placeholder]placeholder.pem" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-pgSchema">Schema</label>
+      <label for="node-config-input-pgSchema" data-i18n="label.schema"></label>
       <input type="text" id="node-config-input-pgSchema" placeholder="public" />
     </div>
   </div>
@@ -465,24 +464,24 @@
     <div class="form-row">
       <label for="node-config-input-mySsl">&nbsp;</label>
       <input type="checkbox" id="node-config-input-mySsl" style="width: auto; vertical-align: top" />
-      <span>Use SSL</span>
+      <span data-i18n="label.useSsl"></span>
     </div>
     <div class="form-row" id="fromcubes-db-my-verify" style="display: none">
       <label for="node-config-input-mySslVerify">&nbsp;</label>
       <input type="checkbox" id="node-config-input-mySslVerify" style="width: auto; vertical-align: top" />
-      <span>Verify the server certificate</span>
+      <span data-i18n="label.verifyCertificate"></span>
     </div>
     <div class="form-row">
       <label for="node-config-input-myPublicKey">&nbsp;</label>
       <input type="checkbox" id="node-config-input-myPublicKey" style="width: auto; vertical-align: top" />
-      <span>Allow public key retrieval</span>
+      <span data-i18n="label.publicKey"></span>
     </div>
     <div class="form-row">
-      <label for="node-config-input-myCharset">Charset</label>
+      <label for="node-config-input-myCharset" data-i18n="label.charset"></label>
       <input type="text" id="node-config-input-myCharset" placeholder="utf8mb4" style="width: 160px" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-myTimezone">Timezone</label>
+      <label for="node-config-input-myTimezone" data-i18n="label.timezone"></label>
       <input type="text" id="node-config-input-myTimezone" placeholder="Z (UTC)" style="width: 160px" />
     </div>
   </div>
@@ -493,20 +492,25 @@
     <div class="form-row">
       <label for="node-config-input-msEncrypt">&nbsp;</label>
       <input type="checkbox" id="node-config-input-msEncrypt" style="width: auto; vertical-align: top" />
-      <span>Encrypt the connection</span>
+      <span data-i18n="label.encrypt"></span>
     </div>
     <div class="form-row">
       <label for="node-config-input-msTrustCert">&nbsp;</label>
       <input type="checkbox" id="node-config-input-msTrustCert" style="width: auto; vertical-align: top" />
-      <span>Trust the server certificate (needed for self-signed ones)</span>
+      <span data-i18n="label.trustCertificate"></span>
     </div>
     <div class="form-row">
-      <label for="node-config-input-msInstance">Instance</label>
+      <label for="node-config-input-msInstance" data-i18n="label.instance"></label>
       <input type="text" id="node-config-input-msInstance" placeholder="SQLEXPRESS" style="width: 200px" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-msDomain">Domain</label>
-      <input type="text" id="node-config-input-msDomain" placeholder="NTLM domain, optional" style="width: 200px" />
+      <label for="node-config-input-msDomain" data-i18n="label.domain"></label>
+      <input
+        type="text"
+        id="node-config-input-msDomain"
+        style="width: 200px"
+        data-i18n="[placeholder]placeholder.ntlm"
+      />
     </div>
   </div>
 
@@ -514,24 +518,22 @@
   <div data-dialect="oracle" style="display: none">
     <hr />
     <div class="form-row">
-      <label for="node-config-input-oraMode">Connect using</label>
+      <label for="node-config-input-oraMode" data-i18n="label.connectUsing"></label>
       <select id="node-config-input-oraMode">
-        <option value="easy">host, port and service name</option>
-        <option value="descriptor">full connect string / TNS alias</option>
+        <option value="easy" data-i18n="oracle.easy"></option>
+        <option value="descriptor" data-i18n="oracle.descriptor"></option>
       </select>
     </div>
     <div class="form-row">
-      <label for="node-config-input-oraIdentifier">Identifier is</label>
+      <label for="node-config-input-oraIdentifier" data-i18n="label.identifier"></label>
       <select id="node-config-input-oraIdentifier">
-        <option value="service">service name</option>
+        <option value="service" data-i18n="oracle.service"></option>
         <option value="sid">SID</option>
       </select>
     </div>
     <div class="form-row">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        Thin mode — no Oracle Instant Client needed.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="tip.thin"></span>
     </div>
   </div>
 
@@ -539,15 +541,12 @@
   <div data-dialect="firebird" style="display: none">
     <hr />
     <div class="form-row">
-      <label for="node-config-input-fbRole">Role</label>
-      <input type="text" id="node-config-input-fbRole" placeholder="none" />
+      <label for="node-config-input-fbRole" data-i18n="label.role"></label>
+      <input type="text" id="node-config-input-fbRole" data-i18n="[placeholder]placeholder.none" />
     </div>
     <div class="form-row">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        Database is the path or alias on the server, e.g. <code>/var/lib/firebird/data/sensors.fdb</code> or an alias
-        from <code>databases.conf</code>. Firebird 4.0 or later.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="[html]tip.firebird"></span>
     </div>
   </div>
 
@@ -564,10 +563,7 @@
     </div>
     <div class="form-row">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        HTTP interface (8123, or 8443 with HTTPS). No transactions, no UNIQUE or FOREIGN KEY constraints; UPDATE and
-        DELETE report no row count.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="tip.clickhouse"></span>
     </div>
   </div>
 
@@ -575,13 +571,15 @@
   <div data-dialect="sqlite" style="display: none">
     <hr />
     <div class="form-row">
-      <label for="node-config-input-sqliteFile"><i class="fa fa-database"></i> Database</label>
+      <label for="node-config-input-sqliteFile"
+        ><i class="fa fa-database"></i> <span data-i18n="label.database"></span
+      ></label>
       <input
         type="text"
         id="node-config-input-sqliteFile"
         list="fromcubes-db-sqlite-list"
-        placeholder="sensors or :memory:"
         autocomplete="off"
+        data-i18n="[placeholder]placeholder.sqliteFile"
       />
       <datalist id="fromcubes-db-sqlite-list"></datalist>
     </div>
@@ -592,27 +590,25 @@
     <div class="form-row">
       <label for="node-config-input-sqliteReadOnly">&nbsp;</label>
       <input type="checkbox" id="node-config-input-sqliteReadOnly" style="width: auto; vertical-align: top" />
-      <span>Read only</span>
+      <span data-i18n="label.readOnly"></span>
     </div>
     <div class="form-row">
       <label for="node-config-input-sqliteWal">&nbsp;</label>
       <input type="checkbox" id="node-config-input-sqliteWal" style="width: auto; vertical-align: top" />
-      <span>WAL journal (readers work while a writer holds the file)</span>
+      <span data-i18n="label.wal"></span>
     </div>
     <div class="form-row">
       <label for="node-config-input-sqliteForeignKeys">&nbsp;</label>
       <input type="checkbox" id="node-config-input-sqliteForeignKeys" style="width: auto; vertical-align: top" />
-      <span>Enforce foreign keys</span>
+      <span data-i18n="label.foreignKeys"></span>
     </div>
     <div class="form-row">
-      <label for="node-config-input-sqliteBusyTimeoutMs">Busy timeout</label>
+      <label for="node-config-input-sqliteBusyTimeoutMs" data-i18n="label.busyTimeout"></label>
       <input type="text" id="node-config-input-sqliteBusyTimeoutMs" style="width: 100px" /> ms
     </div>
     <div class="form-row">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        Queries run synchronously, so a slow one blocks the whole Node-RED event loop.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="tip.sqlite"></span>
     </div>
   </div>
 
@@ -620,39 +616,39 @@
   <div data-dialect="spanner" style="display: none">
     <hr />
     <div class="form-row">
-      <label for="node-config-input-spannerProject"><i class="fa fa-cloud"></i> Project</label>
+      <label for="node-config-input-spannerProject"
+        ><i class="fa fa-cloud"></i> <span data-i18n="label.project"></span
+      ></label>
       <input type="text" id="node-config-input-spannerProject" placeholder="my-project" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-spannerInstance">Instance</label>
+      <label for="node-config-input-spannerInstance" data-i18n="label.instance"></label>
       <input type="text" id="node-config-input-spannerInstance" placeholder="my-instance" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-spannerDatabase"><i class="fa fa-database"></i> Database</label>
+      <label for="node-config-input-spannerDatabase"
+        ><i class="fa fa-database"></i> <span data-i18n="label.database"></span
+      ></label>
       <input type="text" id="node-config-input-spannerDatabase" placeholder="my-database" />
     </div>
     <div class="form-row">
-      <label for="node-config-input-serviceAccount"><i class="fa fa-key"></i> Service key</label>
+      <label for="node-config-input-serviceAccount"
+        ><i class="fa fa-key"></i> <span data-i18n="label.serviceKey"></span
+      ></label>
       <input
         type="password"
         id="node-config-input-serviceAccount"
-        placeholder="paste the key's JSON — empty: Application Default Credentials"
         autocomplete="off"
+        data-i18n="[placeholder]placeholder.serviceKey"
       />
     </div>
     <div class="form-row">
-      <label for="node-config-input-spannerEmulatorHost">Emulator host</label>
-      <input
-        type="text"
-        id="node-config-input-spannerEmulatorHost"
-        placeholder="localhost:9010 — empty for Google Cloud"
-      />
+      <label for="node-config-input-spannerEmulatorHost" data-i18n="label.emulatorHost"></label>
+      <input type="text" id="node-config-input-spannerEmulatorHost" data-i18n="[placeholder]placeholder.emulator" />
     </div>
     <div class="form-row">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        With an emulator host there is no login, and a missing instance or database is created there.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="tip.emulator"></span>
     </div>
   </div>
 
@@ -660,13 +656,15 @@
   <div data-dialect="duckdb" style="display: none">
     <hr />
     <div class="form-row">
-      <label for="node-config-input-duckdbFile"><i class="fa fa-database"></i> Database</label>
+      <label for="node-config-input-duckdbFile"
+        ><i class="fa fa-database"></i> <span data-i18n="label.database"></span
+      ></label>
       <input
         type="text"
         id="node-config-input-duckdbFile"
         list="fromcubes-db-duckdb-list"
-        placeholder="analytics or :memory:"
         autocomplete="off"
+        data-i18n="[placeholder]placeholder.duckdbFile"
       />
       <datalist id="fromcubes-db-duckdb-list"></datalist>
     </div>
@@ -677,53 +675,51 @@
     <div class="form-row">
       <label for="node-config-input-duckdbReadOnly">&nbsp;</label>
       <input type="checkbox" id="node-config-input-duckdbReadOnly" style="width: auto; vertical-align: top" />
-      <span>Read only</span>
+      <span data-i18n="label.readOnly"></span>
     </div>
     <div class="form-row">
       <label>&nbsp;</label>
-      <span class="form-tips" style="display: inline-block; max-width: 70%">
-        Runs inside Node-RED. One process holds a database file for writing: stop other programs using it first.
-      </span>
+      <span class="form-tips" style="display: inline-block; max-width: 70%" data-i18n="tip.duckdb"></span>
     </div>
   </div>
 
   <!-- shared -->
   <div data-dialect="postgres">
     <div class="form-row">
-      <label for="node-config-input-appName">Application name</label>
+      <label for="node-config-input-appName" data-i18n="label.appName"></label>
       <input type="text" id="node-config-input-appName" placeholder="fromcubes-db" />
     </div>
   </div>
 
   <hr />
   <div class="form-row">
-    <label for="node-config-input-poolMin">Pool min / max</label>
+    <label for="node-config-input-poolMin" data-i18n="label.pool"></label>
     <input type="text" id="node-config-input-poolMin" style="width: 60px" />
     <input type="text" id="node-config-input-poolMax" style="width: 60px" />
   </div>
   <div class="form-row">
-    <label for="node-config-input-connectTimeoutMs">Connect timeout</label>
+    <label for="node-config-input-connectTimeoutMs" data-i18n="label.connectTimeout"></label>
     <input type="text" id="node-config-input-connectTimeoutMs" style="width: 100px" /> ms
   </div>
   <div class="form-row">
-    <label for="node-config-input-queryTimeoutMs">Query timeout</label>
+    <label for="node-config-input-queryTimeoutMs" data-i18n="label.queryTimeout"></label>
     <input type="text" id="node-config-input-queryTimeoutMs" style="width: 100px" /> ms
   </div>
   <div class="form-row">
-    <label for="node-config-input-idleTimeoutMs">Idle timeout</label>
+    <label for="node-config-input-idleTimeoutMs" data-i18n="label.idleTimeout"></label>
     <input type="text" id="node-config-input-idleTimeoutMs" style="width: 100px" /> ms
   </div>
   <div class="form-row">
-    <label for="node-config-input-queueMax">Queue limit</label>
+    <label for="node-config-input-queueMax" data-i18n="label.queueMax"></label>
     <input type="text" id="node-config-input-queueMax" style="width: 100px" />
   </div>
   <div class="form-row">
     <label for="node-config-input-undefinedAsNull">&nbsp;</label>
     <input type="checkbox" id="node-config-input-undefinedAsNull" style="width: auto; vertical-align: top" />
-    <span>Bind missing parameters as NULL instead of raising an error</span>
+    <span data-i18n="label.undefinedAsNull"></span>
   </div>
   <div class="form-row">
-    <label for="node-config-input-options">Advanced</label>
+    <label for="node-config-input-options" data-i18n="label.advanced"></label>
     <input type="text" id="node-config-input-options" placeholder='{"keepAlive":true}' />
   </div>
 </script>

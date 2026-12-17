@@ -1,0 +1,81 @@
+{
+  "label": {
+    "name": "Name",
+    "database": "Database",
+    "showDialect": "Write the database name above query nodes using this connection",
+    "host": "Host",
+    "port": "Port",
+    "connectString": "Connect string",
+    "user": "User",
+    "password": "Password",
+    "caCertificate": "CA certificate",
+    "schema": "Schema",
+    "useSsl": "Use SSL",
+    "verifyCertificate": "Verify the server certificate",
+    "publicKey": "Allow public key retrieval",
+    "charset": "Charset",
+    "timezone": "Timezone",
+    "encrypt": "Encrypt the connection",
+    "trustCertificate": "Trust the server certificate (needed for self-signed ones)",
+    "instance": "Instance",
+    "domain": "Domain",
+    "connectUsing": "Connect using",
+    "identifier": "Identifier is",
+    "role": "Role",
+    "readOnly": "Read only",
+    "wal": "WAL journal (readers work while a writer holds the file)",
+    "foreignKeys": "Enforce foreign keys",
+    "busyTimeout": "Busy timeout",
+    "project": "Project",
+    "serviceKey": "Service key",
+    "emulatorHost": "Emulator host",
+    "appName": "Application name",
+    "pool": "Pool min / max",
+    "connectTimeout": "Connect timeout",
+    "queryTimeout": "Query timeout",
+    "idleTimeout": "Idle timeout",
+    "queueMax": "Queue limit",
+    "undefinedAsNull": "Bind missing parameters as NULL instead of raising an error",
+    "advanced": "Advanced",
+    "serviceName": "Service name"
+  },
+  "placeholder": {
+    "optional": "optional",
+    "pem": "PEM contents, optional",
+    "ntlm": "NTLM domain, optional",
+    "none": "none",
+    "sqliteFile": "sensors or :memory:",
+    "serviceKey": "paste the key's JSON — empty: Application Default Credentials",
+    "emulator": "localhost:9010 — empty for Google Cloud",
+    "duckdbFile": "analytics or :memory:"
+  },
+  "tip": {
+    "connectString": "Easy Connect, a full TNS descriptor, or an alias from <code>tnsnames.ora</code>.",
+    "env": "The name of a variable, not its value — read when the node starts, so the flow can ship before the password exists. Unset at start means the connection does not open.",
+    "thin": "Thin mode — no Oracle Instant Client needed.",
+    "firebird": "Database is the path or alias on the server, e.g. <code>/var/lib/firebird/data/sensors.fdb</code> or an alias from <code>databases.conf</code>. Firebird 4.0 or later.",
+    "clickhouse": "HTTP interface (8123, or 8443 with HTTPS). No transactions, no UNIQUE or FOREIGN KEY constraints; UPDATE and DELETE report no row count.",
+    "sqlite": "Queries run synchronously, so a slow one blocks the whole Node-RED event loop.",
+    "emulator": "With an emulator host there is no login, and a missing instance or database is created there.",
+    "duckdb": "Runs inside Node-RED. One process holds a database file for writing: stop other programs using it first."
+  },
+  "source": {
+    "value": "value",
+    "env": "environment variable"
+  },
+  "ssl": {
+    "off": "off",
+    "require": "require (no certificate check)",
+    "verifyCa": "verify CA",
+    "verifyFull": "verify CA and hostname"
+  },
+  "oracle": {
+    "easy": "host, port and service name",
+    "descriptor": "full connect string / TNS alias",
+    "service": "service name"
+  },
+  "target": {
+    "memory": "In memory — gone on every redeploy and restart.",
+    "directory": "Databases live in __dir__"
+  }
+}

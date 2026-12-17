@@ -79,6 +79,17 @@
       return productsPromise;
     }
 
+    // Texts come from locales/<lang>/query.json; not every caller has a node.
+    function tr(key, values) {
+      return RED._("@aaqu/fromcubes-db/fromcubes-db-query:" + key, values);
+    }
+
+    /** A column type's category from lib/sql/types.js, in the editor's language. */
+    const CATEGORIES = ["binary", "date", "integer", "literal", "number", "other", "string", "vector"];
+    function categoryLabel(category) {
+      return CATEGORIES.indexOf(category) === -1 ? category : tr("category." + category);
+    }
+
     // Kept equal to SET_NAME / RESERVED in lib/result-sets.js (a test compares
     // them). The node checks again at start; this is for the dialog's hint.
     const SET_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
@@ -105,10 +116,10 @@
       const problems = [];
       const seen = [];
       splitSetNames(text).forEach(function (name) {
-        if (name.length > 64) problems.push('"' + name.slice(0, 20) + '…" is too long');
-        else if (!SET_NAME.test(name)) problems.push('"' + name + '" is not a valid name');
-        else if (RESERVED_SET_NAMES.indexOf(name) !== -1) problems.push('"' + name + '" is reserved');
-        if (seen.indexOf(name) !== -1) problems.push('"' + name + '" is named twice');
+        if (name.length > 64) problems.push(tr("setName.tooLong", { name: name.slice(0, 20) + "…" }));
+        else if (!SET_NAME.test(name)) problems.push(tr("setName.invalid", { name: name }));
+        else if (RESERVED_SET_NAMES.indexOf(name) !== -1) problems.push(tr("setName.reserved", { name: name }));
+        if (seen.indexOf(name) !== -1) problems.push(tr("setName.twice", { name: name }));
         seen.push(name);
       });
       return problems;
@@ -275,11 +286,11 @@
             if (tab.id === "fromcubes-db-query-tab-sql") RED.tray.resize();
           },
         });
-        tabs.addTab({ id: "fromcubes-db-query-tab-sql", iconClass: "fa fa-file-code-o", label: "Query" });
+        tabs.addTab({ id: "fromcubes-db-query-tab-sql", iconClass: "fa fa-file-code-o", label: tr("tab.query") });
         tabs.addTab({
           id: "fromcubes-db-query-tab-connection",
           iconClass: "fa fa-database",
-          label: "Connection",
+          label: tr("label.connection"),
         });
         tabs.activateTab("fromcubes-db-query-tab-sql");
 
@@ -288,7 +299,7 @@
         $("#fcdb-btn-sql-editor").on("click", function (ev) {
           ev.preventDefault();
           if (window.__fcdbSqlEditor) window.__fcdbSqlEditor.openNode(node.id);
-          else RED.notify("The SQL Editor did not load — reload the editor page.", "warning");
+          else RED.notify(tr("notify.editorMissing"), "warning");
         });
 
         node.editor = RED.editor.createEditor({
@@ -365,7 +376,7 @@
           as.data("fill", fill);
           as.data("want", selected);
           as.empty();
-          const generic = $("<optgroup/>", { label: "generic" }).appendTo(as);
+          const generic = $("<optgroup/>", { label: tr("category.generic") }).appendTo(as);
           PARAM_TYPES.forEach(function (t) {
             generic.append($("<option/>", { value: t }).text(t));
           });
@@ -377,10 +388,10 @@
             const groups = {};
             types.forEach(function (t) {
               if (!groups[t.category]) {
-                groups[t.category] = $("<optgroup/>", { label: t.category }).appendTo(as);
+                groups[t.category] = $("<optgroup/>", { label: categoryLabel(t.category) }).appendTo(as);
               }
               let suffix = t.args === "none" ? "" : t.args === "precision" ? "(p,s)" : "(n)";
-              if (t.formats && t.formats.length) suffix = "(n, format)";
+              if (t.formats && t.formats.length) suffix = "(n, " + tr("param.format") + ")";
               if (t.since) suffix += " — " + t.since + "+";
               groups[t.category].append($("<option/>", { value: t.name }).text(t.name + suffix));
             });
@@ -390,7 +401,9 @@
             // connection was just switched to another database. Keeping it
             // selected beats turning it into 'auto' behind the user's back.
             if (as.val() === null) {
-              $("<optgroup/>", { label: "not in " + (product || "this database") })
+              $("<optgroup/>", {
+                label: product ? tr("category.notIn", { product: product }) : tr("category.notInThis"),
+              })
                 .append($("<option/>", { value: selected }).text(selected))
                 .appendTo(as);
               as.val(selected);
@@ -418,7 +431,7 @@
           const hint = $("#fcdb-sets-hint");
           if (!isSets) return;
           if (!setsSupported) {
-            hint.text("This database does not return several result sets — the node will refuse to start.");
+            hint.text(tr("sets.unsupported"));
             hint.css("color", "#a94442");
             return;
           }
@@ -427,18 +440,15 @@
           if (problems.length) {
             hint.text(problems.join("; ")).css("color", "#a94442");
           } else if (splitSetNames(text).length === 0) {
-            hint.text("No names: msg.payload is an array with one array of rows per result set.").css("color", "#888");
+            hint.text(tr("sets.noNames")).css("color", "#888");
           } else {
             const names = splitSetNames(text);
             hint
               .text(
-                "msg.payload = { " +
-                  names.join(", ") +
-                  " } — exactly " +
-                  names.length +
-                  " result set" +
-                  (names.length === 1 ? "" : "s") +
-                  ", or the message fails.",
+                tr(names.length === 1 ? "sets.exactlyOne" : "sets.exactly", {
+                  names: names.join(", "),
+                  total: names.length,
+                }),
               )
               .css("color", "#888");
           }
@@ -509,7 +519,7 @@
             const name = $("<input/>", {
               class: "node-input-param-name",
               type: "text",
-              placeholder: "name",
+              placeholder: tr("param.name"),
               style: "width:120px;",
             })
               .appendTo(row)
@@ -533,7 +543,7 @@
                   "jsonata",
                   // Read from nowhere: the statement writes it, the node puts
                   // it in msg.output. Needs a declared type.
-                  { value: "out", label: "output", icon: "fa fa-sign-out", hasValue: false },
+                  { value: "out", label: tr("param.output"), icon: "fa fa-sign-out", hasValue: false },
                 ],
               });
             value.typedInput("type", data.type || "msg");
@@ -545,7 +555,7 @@
             // questions. Saved only when ticked, so older rows stay as they were.
             const inoutLabel = $("<label/>", {
               class: "node-input-param-inout-label",
-              title: "INOUT: also return the value the statement leaves here, in msg.output",
+              title: tr("param.inoutTitle"),
               style: "flex:none; margin:0; white-space:nowrap; width:auto;",
             }).appendTo(row);
             const inout = $("<input/>", {
@@ -555,7 +565,7 @@
             })
               .prop("checked", data.inout === true)
               .appendTo(inoutLabel);
-            $("<span/>").text("out").appendTo(inoutLabel);
+            $("<span/>").text(tr("param.out")).appendTo(inoutLabel);
             function showInout() {
               inoutLabel.toggle(value.typedInput("type") !== "out");
             }
@@ -567,7 +577,7 @@
             // checked before the value reaches the driver.
             const as = $("<select/>", {
               class: "node-input-param-as",
-              title: "expected type",
+              title: tr("param.typeTitle"),
               style: "width:130px; flex:none;",
             }).appendTo(row);
 
@@ -578,7 +588,7 @@
               class: "node-input-param-as-args",
               type: "text",
               placeholder: "n",
-              title: "length or precision",
+              title: tr("param.argsTitle"),
               style: "width:60px; flex:none;",
             })
               .appendTo(row)
@@ -643,10 +653,10 @@
               .get();
 
             const parts = [];
-            if (missing.length) parts.push("no value for :" + missing.join(", :"));
+            if (missing.length) parts.push(tr("hint.missing", { names: ":" + missing.join(", :") }));
             if (outs.length && outputsProblem) parts.push(outputsProblem);
-            if (untyped.length) parts.push("an output needs a type: :" + untyped.join(", :"));
-            if (unused.length) parts.push("never used: :" + unused.join(", :"));
+            if (untyped.length) parts.push(tr("hint.untyped", { names: ":" + untyped.join(", :") }));
+            if (unused.length) parts.push(tr("hint.unused", { names: ":" + unused.join(", :") }));
             const bad = missing.length || (outs.length && outputsProblem) || untyped.length;
 
             $("#node-input-params-hint")
@@ -722,8 +732,8 @@
 
 <script type="text/html" data-template-name="fromcubes-db-query">
   <div class="form-row">
-    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
-    <input type="text" id="node-input-name" placeholder="optional" />
+    <label for="node-input-name"><i class="fa fa-tag"></i> <span data-i18n="label.name"></span></label>
+    <input type="text" id="node-input-name" data-i18n="[placeholder]placeholder.optional" />
   </div>
 
   <!-- The statement and its parameters are what this node is about; where it
@@ -742,7 +752,7 @@
           id="fcdb-btn-sql-editor"
           class="red-ui-button red-ui-button-small"
           style="float: right"
-          title="Edit the SQL and its parameters against a sample message"
+          data-i18n="[title]title.sqlEditor"
         >
           <i class="fa fa-expand"></i> SQL Editor
         </button>
@@ -750,14 +760,11 @@
       <div class="form-row node-text-editor-row">
         <div style="height: 200px; min-height: 120px" class="node-text-editor" id="node-input-sql-editor"></div>
       </div>
-      <div class="form-tips" style="margin-bottom: 10px">
-        Write values as <code>:name</code>, lists as <code>:...name</code>. They are always bound as parameters — never
-        pasted into the statement.
-      </div>
+      <div class="form-tips" style="margin-bottom: 10px" data-i18n="[html]tip.placeholders"></div>
       <div id="fcdb-caps-hint" class="form-tips" style="display: none; margin-bottom: 10px; color: #8a6d3b"></div>
 
       <div class="form-row">
-        <label><i class="fa fa-list"></i> Parameters</label>
+        <label><i class="fa fa-list"></i> <span data-i18n="label.parameters"></span></label>
         <ol id="node-input-params-container"></ol>
         <div id="node-input-params-hint" style="font-size: 0.85em; color: #888; margin-top: 4px"></div>
       </div>
@@ -765,22 +772,24 @@
 
     <div id="fromcubes-db-query-tab-connection" style="display: none">
       <div class="form-row">
-        <label for="node-input-connection"><i class="fa fa-database"></i> Connection</label>
+        <label for="node-input-connection"
+          ><i class="fa fa-database"></i> <span data-i18n="label.connection"></span
+        ></label>
         <input type="text" id="node-input-connection" />
       </div>
 
       <div class="form-row">
-        <label for="node-input-output"><i class="fa fa-sign-out"></i> Result</label>
+        <label for="node-input-output"><i class="fa fa-sign-out"></i> <span data-i18n="label.result"></span></label>
         <select id="node-input-output">
-          <option value="rows">all rows (array)</option>
-          <option value="single">first row only</option>
-          <option value="count">affected row count</option>
-          <option value="msgPerRow">one message per row</option>
-          <option value="resultSets">result sets (stored procedure)</option>
+          <option value="rows" data-i18n="output.rows"></option>
+          <option value="single" data-i18n="output.single"></option>
+          <option value="count" data-i18n="output.count"></option>
+          <option value="msgPerRow" data-i18n="output.msgPerRow"></option>
+          <option value="resultSets" data-i18n="output.resultSets"></option>
         </select>
       </div>
       <div class="form-row" id="fcdb-sets-row" style="display: none">
-        <label for="node-input-setNames">Set names</label>
+        <label for="node-input-setNames" data-i18n="label.setNames"></label>
         <textarea
           id="node-input-setNames"
           rows="4"
@@ -791,7 +800,7 @@
         <div id="fcdb-sets-hint" style="font-size: 0.85em; color: #888; margin: 4px 0 0 104px"></div>
       </div>
       <div class="form-row">
-        <label for="node-input-target">to</label>
+        <label for="node-input-target" data-i18n="label.to"></label>
         <!-- The result always lands on the message, so the dialog says so
              instead of leaving the user to guess what "payload" is relative to. -->
         <span style="color: var(--red-ui-form-text-color, #666); margin-right: 2px">msg.</span>
@@ -799,14 +808,16 @@
       </div>
 
       <div class="form-row">
-        <label for="node-input-timeoutMs">Timeout</label>
-        <input type="text" id="node-input-timeoutMs" placeholder="connection default" style="width: 120px" />
+        <label for="node-input-timeoutMs" data-i18n="label.timeout"></label>
+        <input
+          type="text"
+          id="node-input-timeoutMs"
+          style="width: 120px"
+          data-i18n="[placeholder]placeholder.timeout"
+        />
         ms
       </div>
-      <div class="form-tips">
-        Covers the whole wait, queueing included. Setting it above the connection's own Query timeout changes nothing on
-        PostgreSQL, Oracle and SQL Server — their drivers cancel at the connection's value.
-      </div>
+      <div class="form-tips" data-i18n="tip.timeout"></div>
     </div>
   </div>
 </script>

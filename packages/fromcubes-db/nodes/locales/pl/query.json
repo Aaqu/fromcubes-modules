@@ -1,0 +1,230 @@
+{
+  "label": {
+    "name": "Nazwa",
+    "parameters": "Parametry",
+    "connection": "Połączenie",
+    "result": "Wynik",
+    "setNames": "Nazwy zbiorów",
+    "to": "do",
+    "timeout": "Limit czasu"
+  },
+  "placeholder": {
+    "optional": "opcjonalnie",
+    "timeout": "jak w połączeniu"
+  },
+  "title": {
+    "sqlEditor": "Edytuj SQL i jego parametry na przykładowej wiadomości"
+  },
+  "tip": {
+    "placeholders": "Wartości zapisuj jako <code>:nazwa</code>, listy jako <code>:...nazwa</code>. Zawsze są wiązane jako parametry — nigdy nie są wklejane do zapytania.",
+    "timeout": "Obejmuje cały czas oczekiwania, razem z kolejką. Wartość większa niż limit czasu zapytania w połączeniu nic nie zmienia na PostgreSQL, Oracle i SQL Server — ich sterowniki przerywają przy wartości z połączenia."
+  },
+  "output": {
+    "rows": "wszystkie wiersze (tablica)",
+    "single": "tylko pierwszy wiersz",
+    "count": "liczba zmienionych wierszy",
+    "msgPerRow": "jedna wiadomość na wiersz",
+    "resultSets": "zbiory wyników (procedura składowana)"
+  },
+  "category": {
+    "binary": "binarne",
+    "date": "data i czas",
+    "integer": "całkowite",
+    "literal": "literał",
+    "number": "liczbowe",
+    "other": "inne",
+    "string": "tekstowe",
+    "vector": "wektorowe",
+    "generic": "ogólne",
+    "notIn": "brak w __product__",
+    "notInThis": "brak w tej bazie danych"
+  },
+  "setName": {
+    "tooLong": "„__name__” — nazwa jest za długa",
+    "invalid": "„__name__” — nieprawidłowa nazwa",
+    "reserved": "„__name__” — nazwa zastrzeżona",
+    "twice": "„__name__” — nazwa podana dwa razy"
+  },
+  "tab": {
+    "query": "Zapytanie"
+  },
+  "notify": {
+    "editorMissing": "SQL Editor się nie wczytał — odśwież stronę edytora."
+  },
+  "param": {
+    "format": "format",
+    "name": "nazwa",
+    "output": "wyjście",
+    "inoutTitle": "INOUT: zwróć też w msg.output wartość, którą zapytanie tu zostawi",
+    "out": "wyj.",
+    "typeTitle": "oczekiwany typ",
+    "argsTitle": "długość lub precyzja"
+  },
+  "sets": {
+    "unsupported": "Ta baza danych nie zwraca wielu zbiorów wyników — węzeł się nie uruchomi.",
+    "noNames": "Bez nazw: msg.payload to tablica, w której każdy zbiór wyników jest tablicą wierszy.",
+    "exactlyOne": "msg.payload = { __names__ } — musi być dokładnie 1 zbiór wyników, inaczej wiadomość zakończy się błędem.",
+    "exactly": "msg.payload = { __names__ } — liczba zbiorów wyników musi wynosić dokładnie __total__, inaczej wiadomość zakończy się błędem."
+  },
+  "hint": {
+    "missing": "brak wartości dla __names__",
+    "untyped": "parametr wyjściowy wymaga typu: __names__",
+    "unused": "nieużywane: __names__"
+  },
+  "editor": {
+    "tree": {
+      "noFlow": "(bez przepływu)",
+      "noDatabase": "Bez bazy danych",
+      "noConnection": "Bez połączenia",
+      "noConnectionDetail": "bez połączenia",
+      "noMatch": "Żadne zapytanie nie pasuje do filtra.",
+      "empty": "Nie ma jeszcze węzłów db query — upuść jeden w obszarze roboczym.",
+      "flowDisabled": "Ten przepływ jest wyłączony",
+      "dirty": "Zmienione, niewdrożone",
+      "problem": "Problem z parametrem lub z SQL",
+      "nodeDisabled": "Ten węzeł jest wyłączony",
+      "itsFlowDisabled": "Przepływ tego węzła jest wyłączony"
+    },
+    "group": {
+      "flow": "Przepływ",
+      "flowTitle": "Jedna grupa na przepływ, jak w obszarze roboczym",
+      "product": "Baza danych",
+      "productTitle": "Jedna grupa na rodzaj bazy danych (PostgreSQL, SQL Server, …)",
+      "connection": "Połączenie",
+      "connectionTitle": "Jedna grupa na węzeł połączenia",
+      "none": "Brak — jedna lista",
+      "noneTitle": "Wszystkie zapytania na jednej liście, według nazwy"
+    },
+    "hint": {
+      "contextKey": "klucz kontekstu",
+      "envName": "NAZWA",
+      "text": "tekst"
+    },
+    "source": {
+      "str": "tekst",
+      "num": "liczba",
+      "bool": "wartość logiczna",
+      "bin": "bufor",
+      "date": "znacznik czasu",
+      "out": "wyjście"
+    },
+    "date": {
+      "ms": "teraz — milisekundy",
+      "iso": "teraz — tekst ISO 8601",
+      "object": "teraz — obiekt Date"
+    },
+    "paste": {
+      "convertedOne": "Zamieniono 1 parametr: __list__. Ctrl+Z przywraca wklejony tekst.",
+      "converted": "Zamienione parametry (__total__): __list__. Ctrl+Z przywraca wklejony tekst."
+    },
+    "sample": {
+      "notObject": "wiadomość to obiekt: { \"payload\": … }",
+      "notJson": "To nie jest JSON: __error__"
+    },
+    "preview": {
+      "pickConnection": "Wybierz połączenie",
+      "unavailable": "Podgląd niedostępny (__status__)"
+    },
+    "action": {
+      "save": "Zapisz w węźle",
+      "filter": "Filtruj zapytania"
+    },
+    "complete": {
+      "bind": "powiąż msg.__path__ = __preview__"
+    },
+    "marker": {
+      "unbound": "Brak wartości dla :__name__ — dodaj ją w zakładce Wejście"
+    },
+    "param": {
+      "outTitle": "Zapisywane przez zapytanie; wymaga zadeklarowanego typu",
+      "inoutOn": "INOUT: wartość jest wysyłana i odczytywana z powrotem do msg.output.__name__ — kliknij, aby była tylko wejściem",
+      "inoutOff": "Tylko wejście — kliknij, aby zwracać też w msg.output (INOUT); wymaga zadeklarowanego typu",
+      "noValue": "jest w SQL, brak wartości",
+      "bind": "powiąż",
+      "bindTitle": "Powiąż :__name__ z msg.__path__",
+      "sourceTitle": "Skąd pochodzi wartość",
+      "typeTitle": "Typ SQL, z jakim wiązana jest wartość",
+      "argsTitle": "długość, precyzja lub typ wewnętrzny",
+      "remove": "Usuń",
+      "add": "parametr",
+      "unused": "nie ma w SQL",
+      "readBack": "odczyt z powrotem do msg.output"
+    },
+    "column": {
+      "placeholder": "Parametr",
+      "source": "Źródło",
+      "value": "Wartość",
+      "type": "Typ SQL"
+    },
+    "tab": {
+      "deleted": "(usunięty)",
+      "close": "Zamknij kartę"
+    },
+    "connection": {
+      "pick": "— wybierz połączenie —"
+    },
+    "fields": {
+      "empty": "Wpisz wiadomość po lewej albo ją przechwyć.",
+      "clickTitle": "Kliknij: wstaw :__name__ w miejscu kursora, powiązane z msg.__path__"
+    },
+    "receives": {
+      "statement": "Zapytanie — ten sam tekst niezależnie od wartości",
+      "valuesNamed": "Wartości — wysyłane osobno, według nazw",
+      "valuesOrdered": "Wartości — wysyłane osobno, po kolei",
+      "noValues": "Brak wartości: w zapytaniu nie ma parametrów."
+    },
+    "sets": {
+      "title": "Zbiory wyników — ustawiane w oknie węzła",
+      "noNames": "Bez nazw: msg.payload[0], [1], … — każdy zbiór to tablica wierszy, tyle zbiorów, ile zwróci zapytanie.",
+      "emptyName": "(pusta nazwa)",
+      "exactlyOne": "Zapytanie musi zwrócić dokładnie 1 zbiór — sprawdzane przy uruchomieniu, nie tutaj.",
+      "exactly": "Liczba zbiorów zwróconych przez zapytanie musi wynosić dokładnie __total__ — sprawdzane przy uruchomieniu, nie tutaj."
+    },
+    "status": {
+      "pending": "niewdrożone"
+    },
+    "notify": {
+      "closeDialog": "Najpierw zamknij okno edycji węzła",
+      "externalChange": "„__name__” zmieniono poza SQL Editorem — zostaje Twoja wersja."
+    },
+    "capture": {
+      "waiting": "czekam na wiadomość…",
+      "prompt": "Wyślij wiadomość do tego węzła — następna zostanie tu skopiowana.",
+      "done": "Przechwycono __time__",
+      "error": "Wiadomość: __error__",
+      "timeout": "W ciągu pięciu minut nie nadeszła żadna wiadomość.",
+      "notDeployed": "Najpierw wdróż ten węzeł — przechwytywać może tylko działający węzeł.",
+      "failed": "Przechwytywanie nie powiodło się (__status__)",
+      "button": "Przechwyć następną",
+      "title": "Skopiuj następną wiadomość, którą otrzyma ten wdrożony węzeł"
+    },
+    "button": {
+      "cancel": "Anuluj",
+      "cancelTitle": "Cofnij wszystkie zmiany od otwarcia edytora i zamknij",
+      "done": "Gotowe",
+      "doneTitle": "Zapisz zmiany w węzłach i zamknij — wdróż w Node-RED, gdy zechcesz"
+    },
+    "filter": {
+      "placeholder": "Filtruj zapytania…",
+      "title": "Szuka w nazwie, przepływie, połączeniu i bazie danych"
+    },
+    "settings": {
+      "title": "Ustawienia",
+      "groupBy": "Grupuj według",
+      "paste": "Wklejanie",
+      "convertTitle": "Wklejone @name, $1, ? (i :1 z Oracle) stają się parametrami :name, każdy z własnym wierszem — poza tekstami w cudzysłowach, komentarzami i nazwami w cudzysłowach. Ctrl+Z przywraca wklejony tekst. Działa też w oknie węzła.",
+      "convert": "Zamieniaj wklejone parametry na :name"
+    },
+    "placeholder": "Wybierz zapytanie po lewej.<br /><kbd>Esc</kbd> gotowe (zachowuje zmiany) · <kbd>Ctrl/Cmd+S</kbd> zapisuje w węźle · <kbd>:</kbd> podpowiada parametry",
+    "panel": {
+      "input": "Wejście",
+      "receives": "Co otrzymuje baza danych",
+      "sample": "Przykładowa wiadomość",
+      "fields": "Pola — kliknij, aby powiązać",
+      "connection": "Połączenie"
+    },
+    "statusBar": {
+      "title": "fromcubes-db — otwórz SQL Editor"
+    }
+  }
+}
