@@ -1,0 +1,54 @@
+{
+  "tab": {
+    "label": "Portal Assets",
+    "name": "fromcubes portal assets"
+  },
+  "toolbar": {
+    "upload": "Upload",
+    "newFolder": "New folder"
+  },
+  "empty": {
+    "title": "No files uploaded.",
+    "hint": "Drop files here or click Upload."
+  },
+  "menu": {
+    "rename": "Rename",
+    "newSubfolder": "New subfolder",
+    "deleteFolder": "Delete folder",
+    "download": "Download",
+    "delete": "Delete"
+  },
+  "button": {
+    "create": "Create",
+    "save": "Save",
+    "cancel": "Cancel",
+    "copyPath": "Copy public path"
+  },
+  "placeholder": {
+    "folderName": "folder name"
+  },
+  "confirm": {
+    "overwriteFiles": "These files already exist: __names__\nOverwrite?",
+    "overwriteInFolder": "'__name__' already exists in this folder. Overwrite?",
+    "extensionChanged": "Extension changed from '__from__' to '__to__'. Continue?",
+    "extensionRemoved": "Extension '__from__' removed. Continue?",
+    "deleteFolder": "Delete folder '__name__' and all contents?"
+  },
+  "notify": {
+    "copied": "Copied: __url__",
+    "uploadFailed": "Upload failed: __name__",
+    "moveFailed": "Move failed: __error__",
+    "renameFailed": "Rename failed: __error__",
+    "deleteFailed": "Delete failed: __name__",
+    "createFolderFailed": "Failed to create folder",
+    "folderExists": "Folder '__name__' already exists",
+    "nameExists": "'__name__' already exists",
+    "nameEmpty": "Name cannot be empty"
+  },
+  "error": {
+    "invalidPath": "invalid path",
+    "nameEmpty": "name cannot be empty",
+    "internal": "internal error",
+    "unknown": "unknown error"
+  }
+}

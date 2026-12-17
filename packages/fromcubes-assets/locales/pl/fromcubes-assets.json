@@ -1,0 +1,54 @@
+{
+  "tab": {
+    "label": "Zasoby portali",
+    "name": "zasoby portali fromcubes"
+  },
+  "toolbar": {
+    "upload": "Prześlij",
+    "newFolder": "Nowy folder"
+  },
+  "empty": {
+    "title": "Brak plików.",
+    "hint": "Upuść pliki tutaj lub kliknij Prześlij."
+  },
+  "menu": {
+    "rename": "Zmień nazwę",
+    "newSubfolder": "Nowy podfolder",
+    "deleteFolder": "Usuń folder",
+    "download": "Pobierz",
+    "delete": "Usuń"
+  },
+  "button": {
+    "create": "Utwórz",
+    "save": "Zapisz",
+    "cancel": "Anuluj",
+    "copyPath": "Kopiuj ścieżkę publiczną"
+  },
+  "placeholder": {
+    "folderName": "nazwa folderu"
+  },
+  "confirm": {
+    "overwriteFiles": "Te pliki już istnieją: __names__\nNadpisać?",
+    "overwriteInFolder": "„__name__” już istnieje w tym folderze. Nadpisać?",
+    "extensionChanged": "Rozszerzenie zmieni się z „__from__” na „__to__”. Kontynuować?",
+    "extensionRemoved": "Rozszerzenie „__from__” zostanie usunięte. Kontynuować?",
+    "deleteFolder": "Usunąć folder „__name__” wraz z całą zawartością?"
+  },
+  "notify": {
+    "copied": "Skopiowano: __url__",
+    "uploadFailed": "Nie udało się przesłać pliku: __name__",
+    "moveFailed": "Nie udało się przenieść: __error__",
+    "renameFailed": "Nie udało się zmienić nazwy: __error__",
+    "deleteFailed": "Nie udało się usunąć: __name__",
+    "createFolderFailed": "Nie udało się utworzyć folderu",
+    "folderExists": "Folder „__name__” już istnieje",
+    "nameExists": "„__name__” już istnieje",
+    "nameEmpty": "Nazwa nie może być pusta"
+  },
+  "error": {
+    "invalidPath": "nieprawidłowa ścieżka",
+    "nameEmpty": "nazwa nie może być pusta",
+    "internal": "błąd wewnętrzny",
+    "unknown": "nieznany błąd"
+  }
+}

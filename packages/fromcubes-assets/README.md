@@ -14,6 +14,9 @@ portals — 3D models, textures, fonts, images — a Node-RED plugin.
 - Files live in `<userDir>/fromcubes/public/` and are served publicly at
   `<httpNodeRoot>/fromcubes/public/<path>`, so a portal loads them with e.g.
   `useGLTF("/fromcubes/public/models/robot.glb")`.
+- The tab speaks English and Polish, following the editor's language. If your
+  Node-RED does not list Polish in its settings, leave the language at "Browser":
+  a browser set to Polish turns it on.
 
 ## Install
 
