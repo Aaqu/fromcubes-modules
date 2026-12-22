@@ -3,10 +3,29 @@
 This package is licensed under Apache-2.0 (see `LICENSE`). It bundles the
 material listed below under the licences reproduced here.
 
-The database drivers (`pg`, `mysql2`, `mssql`, `oracledb`) are ordinary npm
-dependencies — they are installed alongside this package rather than copied into
-it, and each carries its own licence in `node_modules`. SQLite support uses
-`node:sqlite`, part of Node.js itself, so nothing is bundled for it.
+The database drivers and the Monaco editor are ordinary npm dependencies — they
+are installed alongside this package rather than copied into it, and each
+carries its own licence in `node_modules`:
+
+| Package                 | Licence               |
+| ----------------------- | --------------------- |
+| `pg`                    | MIT                   |
+| `mysql2`                | MIT                   |
+| `mssql`                 | MIT                   |
+| `oracledb`              | Apache-2.0 OR UPL-1.0 |
+| `node-firebird`         | MPL-2.0               |
+| `@clickhouse/client`    | Apache-2.0            |
+| `@duckdb/node-api`      | MIT                   |
+| `@google-cloud/spanner` | Apache-2.0            |
+| `monaco-editor`         | MIT                   |
+
+`node-firebird` is the only one under a copyleft licence. The MPL-2.0 applies to
+that package's own files, which are not shipped or modified here: the Firebird
+adapter (`lib/adapters/firebird.js`) wraps some of its methods in memory at run
+time. Its source is at <https://github.com/hgourvest/node-firebird>.
+
+SQLite support uses `node:sqlite`, part of Node.js itself, so nothing is bundled
+for it.
 
 ---
 
