@@ -22,3 +22,8 @@ are reproduced in full in THIRD-PARTY-NOTICES.md:
   - nodes/icons/fromcubes-db.svg — the "database" icon from Lucide
     (https://lucide.dev), ISC License. The cube in the same file is the project's
     own mark and is covered by the Apache licence above.
+
+  - nodes/editor/ark-pixel.woff2 — Ark Pixel 10px proportional by TakWolf
+    (https://github.com/TakWolf/ark-pixel-font), SIL Open Font License 1.1,
+    shipped unmodified. The licence text is also in
+    nodes/editor/ark-pixel.LICENSE.txt.
