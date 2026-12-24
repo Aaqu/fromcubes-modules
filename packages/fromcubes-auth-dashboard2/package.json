@@ -1,0 +1,54 @@
+{
+  "name": "@aaqu/fromcubes-auth-dashboard2",
+  "version": "0.1.0",
+  "description": "FlowFuse Dashboard 2 for Node-RED: the logged-in user and groups from x-portal-user-* headers set by a reverse proxy, and messages to one person or group",
+  "type": "commonjs",
+  "keywords": [
+    "node-red",
+    "node-red-dashboard-2",
+    "flowfuse",
+    "dashboard",
+    "fromcubes",
+    "auth",
+    "identity",
+    "proxy"
+  ],
+  "node-red": {
+    "version": ">=4.0.0",
+    "plugins": {
+      "fromcubes-auth-dashboard2": "auth-dashboard2.js"
+    }
+  },
+  "files": [
+    "auth-dashboard2.js",
+    "auth-dashboard2.html",
+    "headers.js",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Aaqu/fromcubes-modules.git",
+    "directory": "packages/fromcubes-auth-dashboard2"
+  },
+  "bugs": {
+    "url": "https://github.com/Aaqu/fromcubes-modules/issues"
+  },
+  "homepage": "https://github.com/Aaqu/fromcubes-modules/tree/main/packages/fromcubes-auth-dashboard2",
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/Aaqu"
+  },
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Aaqu",
+    "url": "https://github.com/Aaqu"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

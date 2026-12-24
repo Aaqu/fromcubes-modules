@@ -7,8 +7,8 @@
  * never another add-on. The core never requires an add-on: it finds them
  * through RED.plugins. And each package must publish every file it loads.
  *
- * A standalone package (@aaqu/fromcubes-db, @aaqu/fromcubes-mbus-tcp) ships
- * Node-RED nodes of its own and has nothing to do with the core: it must not require it, peer-depend on it,
+ * A standalone package (@aaqu/fromcubes-db, @aaqu/fromcubes-mbus-tcp,
+ * @aaqu/fromcubes-auth-dashboard2) ships Node-RED nodes or a plugin of its own and has nothing to do with the core: it must not require it, peer-depend on it,
  * or be required by it.
  */
 
@@ -25,7 +25,7 @@ const CORE_API = CORE + "/api";
 
 const readPkg = (dir) => JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
 
-const STANDALONE = ["fromcubes-db", "fromcubes-mbus-tcp"];
+const STANDALONE = ["fromcubes-auth-dashboard2", "fromcubes-db", "fromcubes-mbus-tcp"];
 
 const addonDirs = fs
   .readdirSync(PACKAGES, { withFileTypes: true })
@@ -161,8 +161,8 @@ describe.each(standaloneDirs.map((d) => [path.basename(d), d]))("standalone pack
     }
   });
 
-  test("its Node-RED node entries exist", () => {
-    const entries = Object.values(pkg["node-red"].nodes || {});
+  test("its Node-RED node or plugin entries exist", () => {
+    const entries = Object.values({ ...pkg["node-red"].nodes, ...pkg["node-red"].plugins });
     expect(entries.length).toBeGreaterThan(0);
     for (const entry of entries) expect(fs.existsSync(path.join(dir, entry)), entry).toBe(true);
   });

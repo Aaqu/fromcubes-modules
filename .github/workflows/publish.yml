@@ -68,7 +68,7 @@ jobs:
         run: npm ci
 
       # Each package is released on its own, when its version differs from
-      # its latest tag. fromcubes-db and fromcubes-mbus-tcp stand alone (no tie to the core). Add-ons go first: they peer-depend on the core only
+      # its latest tag. fromcubes-db, fromcubes-mbus-tcp and fromcubes-auth-dashboard2 stand alone (no tie to the core). Add-ons go first: they peer-depend on the core only
       # loosely (>=0.1.0 <1.0.0), so the order rarely matters, but a core
       # release that relies on a new add-on version must find it published.
       - name: Publish changed packages
@@ -77,7 +77,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           : > released.txt
-          for DIR in fromcubes-db fromcubes-mbus-tcp fromcubes-auth-headers fromcubes-tailwind fromcubes-assets fromcubes-react; do
+          for DIR in fromcubes-db fromcubes-mbus-tcp fromcubes-auth-dashboard2 fromcubes-auth-headers fromcubes-tailwind fromcubes-assets fromcubes-react; do
             PKG="packages/$DIR/package.json"
             NAME=$(jq -r .name "$PKG")
             VERSION=$(jq -r .version "$PKG")
