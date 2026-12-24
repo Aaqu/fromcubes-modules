@@ -5,7 +5,7 @@ const require = createRequire(import.meta.url);
 const { coerceParam, bindParam } = require("../../../lib/params.js");
 const { typesFor, resolveType } = require("../../../lib/sql/types.js");
 const { compile } = require("../../../lib/sql/compile.js");
-const { toFirebird, wireValueFor, WIRE } = require("../../../lib/adapters/firebird.js");
+const { toFirebird, wireValueFor, WIRE, patchDriver } = require("../../../lib/adapters/firebird.js");
 
 /**
  * Firebird 4.0+ (docs/column-types.md). The contract suite
@@ -157,5 +157,31 @@ describe("firebird wire encoding of dates and times", () => {
     expect(wireValueFor(TIMESTAMP, "2026-02-30")).toBeNull();
     expect(wireValueFor(DATE, "10:20")).toBeNull();
     expect(wireValueFor(TIMESTAMP, 42)).toBeNull();
+  });
+});
+
+// The driver has a parameter class per wire shape. One the patch misses encodes
+// the carrier itself, a Date at 0, and the server stores 1970 without an error.
+describe("firebird driver patch", () => {
+  const TIME_TZ = 32756;
+  const TIMESTAMP_TZ = 32754;
+
+  it.each([
+    ["SQLParamDate", 570, "2026-11-28", ["days"], 12],
+    ["SQLParamDate", 510, "2026-11-28 10:20:30.1234", ["days", "ticks"], 35],
+    ["SQLParamTimeTz", TIME_TZ, "10:20:30+02:00", ["ticks", "zone"], 28],
+    ["SQLParamTimeStampTz", TIMESTAMP_TZ, "2026-11-28 10:20:30.1234+02:00", ["days", "ticks", "zone"], 29],
+  ])("%s of type %i sends the exact value", (name, type, value, parts, blrCode) => {
+    patchDriver();
+    const Param = require("node-firebird/lib/wire/xsqlvar")[name];
+    const carrier = wireValueFor(type, value);
+    const sent = [];
+    const write = (n) => sent.push(n);
+    const param = new Param(carrier);
+    param.encode({ addInt: write, addUInt: write });
+    expect(sent).toEqual(parts.map((part) => carrier[WIRE][part]));
+    const blr = [];
+    param.calcBlr({ addByte: (n) => blr.push(n), addShort: () => {}, addWord: () => {} });
+    expect(blr).toEqual([blrCode]);
   });
 });

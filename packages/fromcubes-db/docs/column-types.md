@@ -63,7 +63,7 @@ LTS line.
 | Firebird | `firebirdsql/firebird:5.0.3` | 5.0 (4.0 still maintained) |
 | ClickHouse | `clickhouse/clickhouse-server:26.11` | 26.11 (26.8, 26.3 and 25.8 are LTS) |
 | SQLite | `node:sqlite` in Node 24 | — |
-| DuckDB | `@duckdb/node-api` 2.0.1-r.1, in process | 2.0 |
+| DuckDB | `@duckdb/node-api` 2.0.1-r.2, in process | 2.0 |
 | Spanner | `gcr.io/cloud-spanner-emulator/emulator:1.5.59` | the emulator, GoogleSQL dialect |
 
 Older lines still supported and widely run are a job each in
@@ -443,7 +443,7 @@ Sources: [Data Types overview](https://duckdb.org/docs/stable/sql/data_types/ove
 [Numeric Types](https://duckdb.org/docs/stable/sql/data_types/numeric),
 [Timestamp Types](https://duckdb.org/docs/stable/sql/data_types/timestamp),
 [Interval Type](https://duckdb.org/docs/stable/sql/data_types/interval),
-and `duckdb_types()` for the aliases. Version 2.0 (`@duckdb/node-api` 2.0.1-r.1).
+and `duckdb_types()` for the aliases. Version 2.0 (`@duckdb/node-api` 2.0.1-r.2).
 
 | Type | Limit |
 | --- | --- |

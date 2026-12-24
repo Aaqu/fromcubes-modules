@@ -161,7 +161,9 @@ moves every date/time parameter through a local-time JS Date with
 milliseconds, sent as a plain TIMESTAMP, and decodes DATE/TIMESTAMP/TIME in
 the local zone. `patchDriver()` in `lib/adapters/firebird.js` wraps
 `Connection.prototype.executeStatement` (the statement is prepared there, so
-each parameter's real type is known), `SQLParamDate` encode/calcBlr and the
+each parameter's real type is known), encode/calcBlr of `SQLParamDate`,
+`SQLParamTimeTz` and `SQLParamTimeStampTz` (a class missed here is stored as
+1970 without an error: 2.22+ split the zoned ones off), and the
 date/time decoders — each wrapper acts only when the connection's options
 carry `fromcubesUtc`, so another node-firebird user in the process keeps the
 driver's behaviour. Encoding is exact: UTC, 1/10000 s, the zone as a
