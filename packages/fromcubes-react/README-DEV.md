@@ -31,7 +31,7 @@ GitHub. ASCII fallbacks are kept where they read better in a plain terminal.
 - [Plugin hooks](#plugin-hooks--extending-the-runtime)
 - [Disk cache](#disk-cache)
 - [Tailwind CSS pipeline](#tailwind-css-pipeline)
-- [Portal Assets API](#portal-assets-api)
+- [Fromcubes Assets API](#fromcubes-assets-api)
 - [Security model](#security-model)
 - [Repository layout](#repository-layout)
 - [Versioning and releases](#versioning-and-releases)
@@ -601,7 +601,7 @@ arbitrary `pageState` keys. A CSS-generation failure is non-fatal: the page stil
 loads (unstyled), node status shows a yellow `css-fail` ring, and the flag clears
 on the next successful build.
 
-## Portal Assets API
+## Fromcubes Assets API
 
 `@aaqu/fromcubes-assets` (`assets.js`) mounts a file manager for static assets (3D models, textures,
 fonts…). Admin routes are auth-gated + CSRF + rate-limited; public serving is
@@ -683,7 +683,7 @@ packages/
     tests/  examples/  tools/
   fromcubes-auth-headers/   identity provider "headers" (x-portal-user-*)
   fromcubes-tailwind/       CSS engine "tailwind" + editor class list
-  fromcubes-assets/         Portal Assets: routes + sidebar tab
+  fromcubes-assets/         Fromcubes Assets: routes + sidebar tab
 tests/                      cross-package tests (registry with the real add-ons,
                             header trust model, package boundaries)
 ```

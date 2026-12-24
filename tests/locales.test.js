@@ -80,7 +80,11 @@ describe.each(dirs.map((d) => [path.relative(ROOT, d), d]))("%s", (_name, dir) =
 // What reads each catalogue. `dynamic` names the key prefixes put together at
 // run time (`tr("category." + x)`): those keys count as used.
 const USES = [
-  { catalogue: "fromcubes-assets/locales/fromcubes-assets.json", sources: ["fromcubes-assets/fromcubes-assets.html"] },
+  {
+    catalogue: "fromcubes-assets/locales/fromcubes-assets.json",
+    sources: ["fromcubes-assets/fromcubes-assets.html"],
+    dynamic: ["group."],
+  },
   { catalogue: "fromcubes-db/nodes/locales/connection.json", sources: ["fromcubes-db/nodes/connection.html"] },
   {
     catalogue: "fromcubes-db/nodes/locales/query.json",

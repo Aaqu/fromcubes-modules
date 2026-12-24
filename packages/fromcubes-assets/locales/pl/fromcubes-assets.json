@@ -1,7 +1,7 @@
 {
   "tab": {
-    "label": "Zasoby portali",
-    "name": "zasoby portali fromcubes"
+    "label": "Fromcubes Assets",
+    "name": "Fromcubes Assets"
   },
   "toolbar": {
     "upload": "Prześlij",
@@ -36,19 +36,78 @@
   },
   "notify": {
     "copied": "Skopiowano: __url__",
-    "uploadFailed": "Nie udało się przesłać pliku: __name__",
+    "uploadFailed": "Nie udało się przesłać pliku: __name__ (__error__)",
     "moveFailed": "Nie udało się przenieść: __error__",
     "renameFailed": "Nie udało się zmienić nazwy: __error__",
     "deleteFailed": "Nie udało się usunąć: __name__",
     "createFolderFailed": "Nie udało się utworzyć folderu",
     "folderExists": "Folder „__name__” już istnieje",
     "nameExists": "„__name__” już istnieje",
-    "nameEmpty": "Nazwa nie może być pusta"
+    "nameEmpty": "Nazwa nie może być pusta",
+    "dropFailed": "Nie można odczytać upuszczonych plików"
   },
   "error": {
     "invalidPath": "nieprawidłowa ścieżka",
     "nameEmpty": "nazwa nie może być pusta",
     "internal": "błąd wewnętrzny",
-    "unknown": "nieznany błąd"
+    "storageLimit": "osiągnięto limit miejsca __limit__ MB",
+    "fileCountLimit": "osiągnięto limit plików: __limit__",
+    "rateLimit": "za dużo żądań, spróbuj ponownie za minutę",
+    "tooLarge": "plik za duży: maksymalnie __limit__ MB",
+    "unreadable": "nie można odczytać; folder trzeba utworzyć tutaj i przesłać do niego pliki",
+    "unknown": "nieznany błąd",
+    "proxyLimit": "plik za duży dla serwera proxy przed Node-RED",
+    "typeNotAllowed": "pliki __ext__ nie są dozwolone; administrator może je włączyć w Ustawieniach → Fromcubes Assets",
+    "noExtension": "pliki bez rozszerzenia nie są dozwolone; administrator może je włączyć w Ustawieniach → Fromcubes Assets",
+    "badLimit": "limit poza zakresem albo pojedynczy plik może być większy niż wszystkie razem",
+    "badExtension": "rozszerzenie ma do 16 znaków: litery, cyfry, _, + lub -",
+    "blockedExtension": "programów i skryptów serwerowych nie da się dozwolić",
+    "locked": "te ustawienia są w settings.js",
+    "intoItself": "folderu nie można przenieść do niego samego",
+    "exists": "ta nazwa jest tam już zajęta"
+  },
+  "settings": {
+    "title": "Fromcubes Assets",
+    "limits": "Limity",
+    "maxFile": "Największy pojedynczy plik",
+    "maxTotal": "Wszystkie pliki razem",
+    "maxFiles": "Liczba plików",
+    "upTo": "najwyżej __max__",
+    "usage": "Teraz zajęte: __size__, plików: __files__",
+    "proxyHint": "Serwer proxy przed Node-RED ma własny limit przesyłania (nginx: client_max_body_size, domyślnie 1 MB). Trzeba go zwiększyć także tam.",
+    "locked": "Ustawione w settings.js (portalReact.assets), więc nie można tego zmienić tutaj.",
+    "adminOnly": "Zmienić to może tylko użytkownik z pełnym dostępem (*) lub uprawnieniem portal-react.admin.",
+    "types": "Dozwolone typy plików",
+    "typesHint": "Sprawdzane przy przesyłaniu i zmianie nazwy. Pliki już zapisane pozostają dostępne. Programów i skryptów serwerowych (.exe, .bat, .sh, .php i podobnych) nie da się dozwolić.",
+    "webWarning": "Strony i skrypty są domyślnie wyłączone. Po włączeniu są serwowane do pobrania, nigdy nie otwierają się jako strona.",
+    "noExtension": "bez rozszerzenia (LICENSE)",
+    "custom": "Dodane przez Ciebie",
+    "addPlaceholder": "rozszerzenie, np. vox",
+    "add": "Dodaj",
+    "defaults": "Przywróć domyślne",
+    "saveHint": "Zmiany działają dopiero po zapisaniu.",
+    "saved": "Zapisano ustawienia Fromcubes Assets",
+    "saveFailed": "Nie zapisano ustawień: __error__",
+    "loadFailed": "Nie można wczytać ustawień: __error__"
+  },
+  "group": {
+    "images": "Obrazy",
+    "textures": "Tekstury",
+    "models": "Modele 3D",
+    "animations": "Animacje",
+    "shaders": "Shadery",
+    "fonts": "Czcionki",
+    "audio": "Dźwięk",
+    "video": "Wideo i napisy",
+    "data": "Dane i modele ML",
+    "maps": "Mapy",
+    "text": "Tekst i licencje",
+    "documents": "Dokumenty",
+    "archives": "Archiwa",
+    "other": "Style i manifesty",
+    "web": "Strony i skrypty"
+  },
+  "tip": {
+    "name": "__path__\nDwuklik zmienia nazwę, przeciągnięcie przenosi"
   }
 }
