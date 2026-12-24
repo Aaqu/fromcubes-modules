@@ -221,14 +221,14 @@ function patchDriver() {
   const Connection = require("node-firebird/lib/wire/connection");
   const date = xsqlvar.SQLVarDate && xsqlvar.SQLVarDate.prototype;
   const stamp = xsqlvar.SQLVarTimeStamp && xsqlvar.SQLVarTimeStamp.prototype;
-  const param = xsqlvar.SQLParamDate && xsqlvar.SQLParamDate.prototype;
+  // One class per wire shape: a WITH TIME ZONE parameter has its own.
+  const params = ["SQLParamDate", "SQLParamTimeTz", "SQLParamTimeStampTz"].map((name) => xsqlvar[name]?.prototype);
   const conn = Connection && Connection.prototype;
   if (
-    ![date, stamp, param, conn].every(Boolean) ||
+    ![date, stamp, conn, ...params].every(Boolean) ||
     typeof date.decode !== "function" ||
     typeof stamp.decode !== "function" ||
-    typeof param.encode !== "function" ||
-    typeof param.calcBlr !== "function" ||
+    params.some((param) => typeof param.encode !== "function" || typeof param.calcBlr !== "function") ||
     typeof conn.executeStatement !== "function"
   ) {
     throw new Error("node-firebird changed its internals; fromcubes-db cannot exchange dates as UTC");
@@ -285,20 +285,22 @@ function patchDriver() {
   }
 
   // Only a carrier made by wireValueFor has WIRE; any other Date is the driver's.
-  const ownEncode = param.encode;
-  param.encode = function (data) {
-    const wire = this.value && this.value[WIRE];
-    if (!wire) return ownEncode.call(this, data);
-    if (wire.days !== undefined) data.addInt(wire.days);
-    if (wire.ticks !== undefined) data.addUInt(wire.ticks);
-    if (wire.zone !== undefined) data.addInt(wire.zone);
-  };
-  const ownBlr = param.calcBlr;
-  param.calcBlr = function (blr) {
-    const wire = this.value && this.value[WIRE];
-    if (!wire) return ownBlr.call(this, blr);
-    blr.addByte(BLR[wire.blr]);
-  };
+  for (const param of params) {
+    const ownEncode = param.encode;
+    param.encode = function (data) {
+      const wire = this.value && this.value[WIRE];
+      if (!wire) return ownEncode.call(this, data);
+      if (wire.days !== undefined) data.addInt(wire.days);
+      if (wire.ticks !== undefined) data.addUInt(wire.ticks);
+      if (wire.zone !== undefined) data.addInt(wire.zone);
+    };
+    const ownBlr = param.calcBlr;
+    param.calcBlr = function (blr) {
+      const wire = this.value && this.value[WIRE];
+      if (!wire) return ownBlr.call(this, blr);
+      blr.addByte(BLR[wire.blr]);
+    };
+  }
 
   const ownExecute = conn.executeStatement;
   conn.executeStatement = function (transaction, statement, params, callback, custom) {
@@ -454,4 +456,14 @@ function translateError(err) {
   return new QueryError(err.message, options);
 }
 
-module.exports = { dialect: DIALECT, createPool, execute, closePool, translateError, toFirebird, wireValueFor, WIRE };
+module.exports = {
+  dialect: DIALECT,
+  createPool,
+  execute,
+  closePool,
+  translateError,
+  toFirebird,
+  wireValueFor,
+  WIRE,
+  patchDriver,
+};
