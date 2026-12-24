@@ -6,10 +6,9 @@ const request = require("supertest");
 
 const {
   UNSAFE_EXTS,
+  MIME_TYPES,
   RESERVED_NAMES,
   MAX_PATH_DEPTH,
-  MAX_ASSETS_BYTES,
-  MAX_ASSETS_FILES,
   isSafePathSegment,
   safePath,
   scanDir,
@@ -102,8 +101,6 @@ describe("constants", () => {
 
   it("has correct limits", () => {
     expect(MAX_PATH_DEPTH).toBe(10);
-    expect(MAX_ASSETS_BYTES).toBe(500 * 1024 * 1024);
-    expect(MAX_ASSETS_FILES).toBe(1000);
   });
 });
 
@@ -275,6 +272,47 @@ describe("HTTP endpoints", () => {
       expect(fs.existsSync(path.join(tmpDir, "old.txt"))).toBe(false);
     });
 
+    const move = (from, to) => request(app).post("/fromcubes-react/assets/move").send({ from, to });
+
+    it("moves a folder with everything in it", async () => {
+      fs.mkdirSync(path.join(tmpDir, "a", "sub"), { recursive: true });
+      fs.mkdirSync(path.join(tmpDir, "b"));
+      fs.writeFileSync(path.join(tmpDir, "a", "sub", "f.txt"), "x");
+      expect((await move("a", "b/a")).status).toBe(200);
+      expect(fs.readFileSync(path.join(tmpDir, "b", "a", "sub", "f.txt"), "utf8")).toBe("x");
+      expect(fs.existsSync(path.join(tmpDir, "a"))).toBe(false);
+    });
+
+    it("refuses a folder into itself, leaving nothing behind", async () => {
+      fs.mkdirSync(path.join(tmpDir, "a"));
+      const res = await move("a", "a/b/a");
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("into-itself");
+      expect(fs.readdirSync(path.join(tmpDir, "a"))).toEqual([]);
+    });
+
+    it("never replaces a folder, nor a file with a folder", async () => {
+      fs.mkdirSync(path.join(tmpDir, "a"));
+      fs.mkdirSync(path.join(tmpDir, "b"));
+      fs.writeFileSync(path.join(tmpDir, "f"), "x");
+      for (const [from, to] of [
+        ["a", "b"],
+        ["a", "f"],
+        ["f", "a"],
+      ]) {
+        const res = await move(from, to);
+        expect(res.status, `${from} → ${to}`).toBe(409);
+        expect(res.body.code).toBe("exists");
+      }
+      expect(fs.readdirSync(tmpDir).sort()).toEqual(["a", "b", "f"]);
+    });
+
+    it("renames a folder by letter case only", async () => {
+      fs.mkdirSync(path.join(tmpDir, "Models"));
+      expect((await move("Models", "models")).status).toBe(200);
+      expect(fs.readdirSync(tmpDir)).toEqual(["models"]);
+    });
+
     it("returns 400 for invalid from path", async () => {
       const res = await request(app).post("/fromcubes-react/assets/move").send({ from: "../bad", to: "ok.txt" });
       expect(res.status).toBe(400);
@@ -298,6 +336,24 @@ describe("HTTP endpoints", () => {
         .set("Content-Type", "application/octet-stream")
         .send(Buffer.from("bad"));
       expect(res.status).toBe(400);
+    });
+
+    it("uploads an empty file", async () => {
+      const res = await request(app)
+        .post("/fromcubes-react/assets/upload/empty.txt")
+        .set("Content-Type", "application/octet-stream")
+        .send(Buffer.alloc(0));
+      expect(res.status).toBe(200);
+      expect(fs.readFileSync(path.join(tmpDir, "empty.txt")).length).toBe(0);
+    });
+
+    it("refuses a body already parsed upstream instead of storing an empty file", async () => {
+      const parsed = express();
+      parsed.use(express.json());
+      parsed.use(app);
+      const res = await request(parsed).post("/fromcubes-react/assets/upload/data.json").send({ a: 1 });
+      expect(res.status).toBe(415);
+      expect(fs.existsSync(path.join(tmpDir, "data.json"))).toBe(false);
     });
 
     it("uploads into nested directory", async () => {
@@ -362,6 +418,27 @@ describe("HTTP endpoints", () => {
       const res = await request(app).get("/fromcubes/public/page.html");
       expect(res.status).toBe(200);
       expect(res.headers["content-disposition"]).toBe("attachment");
+    });
+
+    it("serves every listed extension with its own type, whatever the case", async () => {
+      for (const [ext, type] of Object.entries(MIME_TYPES)) {
+        fs.writeFileSync(path.join(tmpDir, "f" + ext.toUpperCase()), "x");
+        const res = await request(app)
+          .get("/fromcubes/public/f" + ext.toUpperCase())
+          .buffer(true)
+          .parse((r, cb) => r.on("data", () => {}).on("end", () => cb(null, null)));
+        expect(res.status).toBe(200);
+        expect(res.headers["content-type"]).toBe(type);
+      }
+    });
+
+    it("leaves other extensions to express", async () => {
+      fs.writeFileSync(path.join(tmpDir, "m.glb"), "x");
+      fs.writeFileSync(path.join(tmpDir, "m.whatever"), "x");
+      expect((await request(app).get("/fromcubes/public/m.glb")).headers["content-type"]).toBe("model/gltf-binary");
+      expect((await request(app).get("/fromcubes/public/m.whatever")).headers["content-type"]).toBe(
+        "application/octet-stream",
+      );
     });
 
     it("forces attachment for .svg", async () => {

@@ -214,7 +214,7 @@ function App() {
 - **Component completion** — registry components + any PascalCase word
 - **Utility-symbol completion** — top-level identifiers from any `fc-portal-utility` node, suggested in JS context
 - **Components / Utilities dialogs** — buttons in the JSX tab; Components inserts `<Tag></Tag>`, Utilities expands to the symbols declared in each node and inserts the bare identifier on click
-- **Portal Assets sidebar** — file manager for static assets (GLB, textures, fonts…)
+- **Fromcubes Assets sidebar** — file manager for static assets (GLB, textures, fonts…)
 - **English and Polish** — the dialogs, help, Settings → Fromcubes and the React Editor follow the editor's language. If your Node-RED does not list Polish in its settings, leave the language at "Browser": a browser set to Polish turns it on. Node statuses, logs and the served pages stay in English
 
 ## Multi-user / Multi-tenancy
@@ -368,7 +368,7 @@ config (`pathPrefix`, empty = `fromcubes`), so:
 
 The stylesheet is served under the portal's own prefix
 (`/<prefix>/css/<hash>.css`), so a proxy forwarding only `/<prefix>/*` is
-enough. Portal Assets stay at `/fromcubes/public/`. Refused prefixes: anything
+enough. Fromcubes Assets stay at `/fromcubes/public/`. Refused prefixes: anything
 starting with `fromcubes/`, the `_ws` segment, `fromcubes-react` and Node-RED's
 own editor routes (`red`, `settings`, `flows`, `nodes`, `auth`, `vendor`, …).
 To pin the list, set it in `settings.js` (the editor shows it locked):
@@ -406,11 +406,11 @@ portalReact: { pathPrefixes: ["panel", "apps/hall-1"] }
   adds routes. Declare `@aaqu/fromcubes-react` as a peer dependency. The
   three add-ons above are complete examples.
 
-## Portal Assets
+## Fromcubes Assets
 
 Static files (3D models, textures, fonts, etc.) can be uploaded and served from a public endpoint.
 
-- Open the **Portal Assets** tab in the Node-RED sidebar
+- Open the **Fromcubes Assets** tab in the Node-RED sidebar
 - Upload files via button or drag & drop
 - Organize in folders (create, rename, move between folders)
 - Copy public path with one click — use in JSX: `/fromcubes/public/models/scene.glb`
@@ -418,7 +418,7 @@ Static files (3D models, textures, fonts, etc.) can be uploaded and served from 
 
 All uploads require Node-RED admin authentication. Files are served publicly at `/fromcubes/public/`.
 
-Limits: 100 MB per file, 500 MB total, 1000 files max.
+Default limits: 100 MB per file, 500 MB total, 1000 files; change them and the allowed file types in Settings → Fromcubes Assets.
 
 ## Examples
 
@@ -486,8 +486,8 @@ behind a reverse proxy. Highlights:
 - Token-bucket rate-limit (default 60 burst / 1 req/s steady) on every
   write endpoint, tunable via `RED.settings.portalReact.rateLimit`.
 - JSON bodies capped by Node-RED's own `apiMaxLength` (settings.js, default
-  5 MB), 100 MB asset-upload cap, 500 MB / 1000 files total
-  assets quota, 1 MB WebSocket frame cap.
+  5 MB), assets limited to 100 MB per upload and 500 MB / 1000
+  files in total by default (Settings → Fromcubes Assets), 1 MB WebSocket frame cap.
 - `x-portal-user-*` identity headers are trusted unconditionally — production
   deployments **must** terminate auth at a reverse proxy that strips all six
   inbound identity headers before injecting verified ones, and Node-RED must

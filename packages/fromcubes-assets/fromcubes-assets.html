@@ -1,4 +1,13 @@
-<!-- Add-on: Portal Assets sidebar tab (server side: fromcubes-assets.js) ──────────────────────────────────────── -->
+<!-- Add-on: Fromcubes Assets sidebar tab (server side: fromcubes-assets.js) ──────────────────────────────────────── -->
+<style>
+  /* The Settings tray cuts a tab's title off at its width: let this one wrap. */
+  a.red-ui-tab-label[href$="settings-tab-fromcubes-assets"],
+  a.red-ui-tab-label[href$="settings-tab-fromcubes-assets"] span {
+    box-sizing: border-box;
+    white-space: normal;
+    overflow: visible;
+  }
+</style>
 <script type="text/javascript">
   (function () {
     // Resolve httpNodeRoot for public URL prefix
@@ -11,15 +20,35 @@
       return RED._("@aaqu/fromcubes-assets/fromcubes-assets:" + key, values);
     }
 
-    // The reasons the move endpoint gives (assets.js), as catalogue keys.
+    // The reasons the endpoints give (assets.js, the core's rate limit), as catalogue keys.
     const SERVER_ERRORS = {
       "invalid path": "error.invalidPath",
       "name cannot be empty": "error.nameEmpty",
       "internal error": "error.internal",
+      "rate limit exceeded": "error.rateLimit",
     };
+    // Refusals that name the limit or type they come from, by `code`.
+    const SERVER_CODES = {
+      "file-too-large": "error.tooLarge",
+      "storage-limit": "error.storageLimit",
+      "file-count-limit": "error.fileCountLimit",
+      "into-itself": "error.intoItself",
+      exists: "error.exists",
+      "bad-limit": "error.badLimit",
+      "bad-extension": "error.badExtension",
+      "blocked-extension": "error.blockedExtension",
+      locked: "error.locked",
+    };
+    function typeError(ext) {
+      return ext ? t("error.typeNotAllowed", { ext: ext }) : t("error.noExtension");
+    }
     function serverError(xhr) {
-      const msg = xhr.responseJSON && xhr.responseJSON.error;
-      if (!msg) return t("error.unknown");
+      const body = xhr.responseJSON || {};
+      if (body.code === "type-not-allowed") return typeError(body.ext);
+      if (SERVER_CODES[body.code]) return t(SERVER_CODES[body.code], { limit: body.limit });
+      const msg = body.error;
+      // Our own 413 has a code; one without comes from a proxy in front.
+      if (!msg) return t(xhr.status === 413 ? "error.proxyLimit" : "error.unknown");
       return SERVER_ERRORS[msg] ? t(SERVER_ERRORS[msg]) : msg;
     }
 
@@ -34,6 +63,7 @@
       return (bytes / (1024 * 1024)).toFixed(1) + " MB";
     }
 
+    const SETTINGS_URL = "fromcubes-react/assets-settings";
     let allEntries = [];
     const collapsed = {};
 
@@ -73,12 +103,32 @@
       return false;
     }
 
+    function isFolder(p) {
+      return allEntries.some(function (e) {
+        return e.name === p && e.type === "dir";
+      });
+    }
+
+    function setCollapsed(p, value) {
+      if (!!collapsed[p] === value) return;
+      collapsed[p] = value;
+      renderTree();
+    }
+
+    // A moved or renamed folder stays open or closed as it was, inside too.
+    function carryCollapsed(from, to) {
+      Object.keys(collapsed).forEach(function (p) {
+        if (p !== from && !p.startsWith(from + "/")) return;
+        collapsed[to + p.slice(from.length)] = collapsed[p];
+        delete collapsed[p];
+      });
+    }
+
     /**
-     * POST one or more files to the upload endpoint. Prompts before
-     * overwriting existing paths. Each request is sent independently so
-     * an upstream failure of one file does not block the rest; the sidebar
-     * is refreshed once all responses have arrived.
-     * @param {FileList|Array<File>} files
+     * Upload one or more files of any type. Prompts before overwriting
+     * existing paths, then hands the files to `uploadQueue`.
+     * @param {FileList|Array<File>|Array<{file: File, path: string}>} files
+     *        `path` is relative to `targetDir` (files of a dropped folder).
      * @param {string} targetDir   Relative directory inside the assets root
      *                             (empty string for root).
      * @returns {void}
@@ -87,18 +137,15 @@
       if (!files || files.length === 0) return;
       let toUpload = [];
       const duplicates = [];
-      for (let i = 0; i < files.length; i++) {
-        const uploadPath = targetDir ? targetDir + "/" + files[i].name : files[i].name;
-        if (pathExists(uploadPath)) {
-          duplicates.push({ file: files[i], path: uploadPath });
-        } else {
-          toUpload.push({ file: files[i], path: uploadPath });
-        }
-      }
+      Array.from(files).forEach(function (f) {
+        const item = f.file ? f : { file: f, path: f.name };
+        const uploadPath = targetDir ? targetDir + "/" + item.path : item.path;
+        (pathExists(uploadPath) ? duplicates : toUpload).push({ file: item.file, path: uploadPath });
+      });
       if (duplicates.length > 0) {
         const names = duplicates
           .map(function (d) {
-            return d.file.name;
+            return d.path;
           })
           .join(", ");
         if (confirm(t("confirm.overwriteFiles", { names: names }))) {
@@ -106,27 +153,78 @@
         }
       }
       if (toUpload.length === 0) return;
-      let pending = toUpload.length;
-      toUpload.forEach(function (item) {
-        const reader = new FileReader();
-        reader.onload = function () {
+      // The size limit is checked here first, so a file that cannot be stored is
+      // not sent at all. Without the settings the server alone decides.
+      $.getJSON(SETTINGS_URL)
+        .done(function (info) {
+          uploadQueue(toUpload, info.maxFileMB);
+        })
+        .fail(function () {
+          uploadQueue(toUpload, Infinity);
+        });
+    }
+
+    // The server allows a burst of 60 writes, then about one a second. A
+    // refused file waits and goes again, so a big batch slows down instead of
+    // losing its tail.
+    const RATE_RETRY_MS = 2000;
+    const RATE_RETRY_MAX = 60;
+
+    /**
+     * Upload files one after another; a failed one is reported with its
+     * reason and the rest still go.
+     * @param {Array<{file: File, path: string}>} queue
+     * @param {number} maxFileMB
+     * @returns {void}
+     */
+    function uploadQueue(queue, maxFileMB) {
+      let index = 0;
+      function next() {
+        if (index >= queue.length) {
+          refreshList();
+          return;
+        }
+        const item = queue[index++];
+        function fail(reason) {
+          RED.notify(t("notify.uploadFailed", { name: item.file.name, error: reason }), "error");
+          next();
+        }
+        function send(body, retries) {
           $.ajax({
             type: "POST",
             url: "fromcubes-react/assets/upload/" + item.path.split("/").map(encodeURIComponent).join("/"),
-            data: new Uint8Array(reader.result),
+            data: body,
             contentType: "application/octet-stream",
             processData: false,
-            success: function () {
-              if (--pending === 0) refreshList();
-            },
-            error: function () {
-              RED.notify(t("notify.uploadFailed", { name: item.file.name }), "error");
-              if (--pending === 0) refreshList();
+            success: next,
+            error: function (xhr) {
+              if (xhr.status === 429 && retries < RATE_RETRY_MAX) {
+                setTimeout(function () {
+                  send(body, retries + 1);
+                }, RATE_RETRY_MS);
+                return;
+              }
+              fail(serverError(xhr));
             },
           });
+        }
+        if (item.file.size > maxFileMB * 1024 * 1024) {
+          fail(t("error.tooLarge", { limit: maxFileMB }));
+          return;
+        }
+        // One byte tells whether it can be read; the browser then streams the
+        // file itself, so a large one never sits in memory.
+        const reader = new FileReader();
+        reader.onload = function () {
+          send(item.file, 0);
         };
-        reader.readAsArrayBuffer(item.file);
-      });
+        // A dropped folder arrives as a File that cannot be read.
+        reader.onerror = function () {
+          fail(t("error.unreadable"));
+        };
+        reader.readAsArrayBuffer(item.file.slice(0, 1));
+      }
+      next();
     }
 
     fileInput.on("change", function () {
@@ -134,27 +232,163 @@
       fileInput.val("");
     });
 
-    // External file drag & drop on content area (root upload)
-    content.on("dragover", function (e) {
-      if (e.originalEvent.dataTransfer.types.indexOf("Files") >= 0) {
-        e.preventDefault();
-        e.stopPropagation();
-        content.css("background", "rgba(34,211,238,0.05)");
+    /**
+     * Everything in a drop, folders walked to the last file. Hidden files
+     * inside them (.DS_Store and the like) are left out: the server refuses
+     * them and nobody meant to send them.
+     * @param {DataTransfer} dt
+     * @returns {Promise<Array<{file: File, path: string}>>}
+     */
+    function droppedFiles(dt) {
+      // The items are gone once the drop handler returns: take them all now.
+      const entries = Array.from(dt.items || [])
+        .map(function (item) {
+          return item.kind === "file" && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+        })
+        .filter(Boolean);
+      if (!entries.length) {
+        return Promise.resolve(
+          Array.from(dt.files).map(function (f) {
+            return { file: f, path: f.name };
+          }),
+        );
       }
+      async function walk(entry, prefix) {
+        const path = prefix + entry.name;
+        if (entry.isFile) {
+          const file = await new Promise(function (resolve, reject) {
+            entry.file(resolve, reject);
+          });
+          return [{ file: file, path: path }];
+        }
+        const reader = entry.createReader();
+        const out = [];
+        for (;;) {
+          // At most 100 entries per call; an empty answer ends the folder.
+          const batch = await new Promise(function (resolve, reject) {
+            reader.readEntries(resolve, reject);
+          });
+          if (!batch.length) return out;
+          for (const child of batch) {
+            if (!child.name.startsWith(".")) out.push(...(await walk(child, path + "/")));
+          }
+        }
+      }
+      return Promise.all(
+        entries.map(function (e) {
+          return walk(e, "");
+        }),
+      ).then(function (lists) {
+        return lists.flat();
+      });
+    }
+
+    // ── Drag & drop ──
+    // One set of handlers for the whole panel, so there is no dead spot: a
+    // folder row means that folder, a file row the folder it lies in, anything
+    // else the root. Every row carries its folder as data("dropDir").
+    const EXPAND_MS = 700;
+    let dragPath = null; // the asset being dragged, null for files from outside
+    let dropDir = null; // the folder highlighted now
+    let expandTimer = null;
+
+    function parentOf(p) {
+      return p.indexOf("/") >= 0 ? p.slice(0, p.lastIndexOf("/")) : "";
+    }
+
+    function isInside(p, dir) {
+      return p === dir || p.startsWith(dir + "/");
+    }
+
+    /** The folder a drop here goes to, or null when nothing would happen. */
+    function dropTarget(ev) {
+      // Opening a folder redraws the rows, and a drag whose row is gone never
+      // reports its end: files from outside mean the old one is over.
+      const types = Array.from(ev.originalEvent.dataTransfer.types);
+      if (types.indexOf("Files") >= 0) dragPath = null;
+      const row = $(ev.target).closest("[data-path]");
+      const dir = row.length ? row.data("dropDir") : "";
+      if (dragPath !== null) {
+        return isInside(dir, dragPath) || dir === parentOf(dragPath) ? null : dir;
+      }
+      return types.indexOf("Files") >= 0 ? dir : null;
+    }
+
+    // The folder row and all that is in it light up together.
+    function highlight(dir) {
+      if (dir === dropDir) return;
+      dropDir = dir;
+      clearTimeout(expandTimer);
+      content.css("box-shadow", dir === "" ? "inset 0 0 0 2px #fbbf24" : "");
+      fileList.find("[data-path]").each(function () {
+        const on = dir !== null && (dir === "" || isInside($(this).attr("data-path"), dir));
+        $(this).css("background", on ? "rgba(251,191,36,0.15)" : "");
+      });
+      // Resting on a closed folder opens it, to reach the ones inside.
+      if (dir && collapsed[dir]) {
+        expandTimer = setTimeout(function () {
+          setCollapsed(dir, false);
+          dropDir = null;
+          highlight(dir);
+        }, EXPAND_MS);
+      }
+    }
+
+    function endDrag() {
+      dragPath = null;
+      highlight(null);
+      fileList.find("[data-path]").css("opacity", "");
+    }
+
+    // dragenter too: entering another row, the browser asks with that alone, and
+    // a quick release right then would be refused.
+    content.on("dragenter dragover", function (e) {
+      const dir = dropTarget(e);
+      highlight(dir);
+      const dt = e.originalEvent.dataTransfer;
+      // Files from outside are always taken: left alone, the browser opens them.
+      if (dir === null && dragPath !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dt.dropEffect = dir === null ? "none" : dragPath !== null ? "move" : "copy";
     });
     content.on("dragleave", function (e) {
-      e.preventDefault();
-      content.css("background", "");
+      const to = e.originalEvent.relatedTarget;
+      if (!to || !content[0].contains(to)) highlight(null);
     });
     content.on("drop", function (e) {
       e.preventDefault();
       e.stopPropagation();
-      content.css("background", "");
-      const dt = e.originalEvent.dataTransfer;
-      if (dt.files && dt.files.length > 0) {
-        uploadFiles(dt.files, "");
+      const dir = dropTarget(e);
+      const from = dragPath;
+      endDrag();
+      if (dir === null) return;
+      if (from !== null) {
+        moveItem(from, dir);
+        return;
       }
+      droppedFiles(e.originalEvent.dataTransfer)
+        .then(function (files) {
+          uploadFiles(files, dir);
+        })
+        .catch(function () {
+          RED.notify(t("notify.dropFailed"), "error");
+        });
     });
+
+    function makeDraggable(row, fullPath) {
+      row.attr("draggable", "true").css("cursor", "grab");
+      row.on("dragstart", function (ev) {
+        dragPath = fullPath;
+        const dt = ev.originalEvent.dataTransfer;
+        dt.setData("text/x-asset-path", fullPath); // Firefox starts no drag without data
+        dt.effectAllowed = "move";
+        fileList.find("[data-path]").each(function () {
+          if (isInside($(this).attr("data-path"), fullPath)) $(this).css("opacity", "0.4");
+        });
+      });
+      row.on("dragend", endDrag);
+    }
 
     /**
      * Move or rename an asset. Computes the new path from `fromPath`'s basename
@@ -170,6 +404,11 @@
       const newPath = toDir ? toDir + "/" + filename : filename;
       if (fromPath === newPath) return;
       if (pathExists(newPath)) {
+        // Only a file may replace a file; folders are never merged or replaced.
+        if (isFolder(fromPath) || isFolder(newPath)) {
+          RED.notify(t("notify.nameExists", { name: filename }), "warning");
+          return;
+        }
         if (!confirm(t("confirm.overwriteInFolder", { name: filename }))) return;
       }
       $.ajax({
@@ -178,6 +417,8 @@
         contentType: "application/json",
         data: JSON.stringify({ from: fromPath, to: newPath }),
         success: function () {
+          carryCollapsed(fromPath, newPath);
+          if (toDir) setCollapsed(toDir, false);
           refreshList();
         },
         error: function (xhr) {
@@ -314,13 +555,10 @@
     const adminRoot = (RED.settings.httpAdminRoot || "/").replace(/\/$/, "");
 
     function showRenameInput(rowEl, fullPath, currentName) {
-      const nameSpan = rowEl
-        .find("span")
-        .filter(function () {
-          return $(this).text() === currentName;
-        })
-        .first();
+      const nameSpan = rowEl.find(".fc-asset-name");
       if (!nameSpan.length) return;
+      // While dragging is on, the mouse cannot select text in the input.
+      rowEl.attr("draggable", "false");
       const origText = nameSpan.text();
       const inp = $(
         '<input type="text" class="red-ui-searchBox-input" style="flex:1;padding:3px 6px;font-size:12px;">',
@@ -347,9 +585,7 @@
       }
 
       function restore() {
-        okBtn.remove();
-        cancelBtn.remove();
-        inp.replaceWith($('<span style="flex:1;font-size:12px;word-break:break-all;"></span>').text(origText));
+        renderTree();
       }
       function submit() {
         const newName = inp.val().trim();
@@ -384,6 +620,7 @@
           contentType: "application/json",
           data: JSON.stringify({ from: fullPath, to: newPath }),
           success: function () {
+            carryCollapsed(fullPath, newPath);
             refreshList();
           },
           error: function (xhr) {
@@ -429,6 +666,12 @@
     const ROOT_KEY = "__root__";
 
     function renderTree() {
+      const scroll = content.scrollTop();
+      drawTree();
+      content.scrollTop(scroll);
+    }
+
+    function drawTree() {
       fileList.empty();
       const isOpen = !collapsed[ROOT_KEY];
 
@@ -498,10 +741,11 @@
         const isOpen = !collapsed[fullPath];
 
         const row = $(
-          '<div data-path="' +
-            fullPath +
-            '" style="display:flex;align-items:center;gap:5px;padding:4px 8px;border-bottom:1px solid var(--red-ui-secondary-border-color);"></div>',
-        );
+          '<div style="display:flex;align-items:center;gap:5px;padding:4px 8px;border-bottom:1px solid var(--red-ui-secondary-border-color);"></div>',
+        )
+          .attr("data-path", fullPath)
+          .data("dropDir", isDir ? fullPath : parentPath);
+        makeDraggable(row, fullPath);
         row.css("padding-left", indent + "px");
 
         if (isDir) {
@@ -522,15 +766,23 @@
               (isOpen ? "fa-folder-open" : "fa-folder") +
               '" style="color:#fbbf24;font-size:12px;width:16px;text-align:center;"></i>',
           ).appendTo(row);
+          // One click opens or closes, two rename: the first waits to see
+          // whether a second follows, because redrawing would swallow it.
+          let clickTimer = null;
           $(
-            '<span style="flex:1;font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' +
-              fullPath +
-              '"></span>',
+            '<span class="fc-asset-name" style="flex:1;font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>',
           )
+            .attr("title", t("tip.name", { path: fullPath }))
             .text(name)
             .on("click", function () {
-              collapsed[fullPath] = isOpen;
-              renderTree();
+              clearTimeout(clickTimer);
+              clickTimer = setTimeout(function () {
+                setCollapsed(fullPath, isOpen);
+              }, 250);
+            })
+            .on("dblclick", function () {
+              clearTimeout(clickTimer);
+              showRenameInput(row, fullPath, name);
             })
             .appendTo(row);
 
@@ -587,26 +839,6 @@
           })(fullPath, name);
           dirMenuBtn.appendTo(row);
 
-          // Drop target
-          row.on("dragover", function (ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            row.css("background", "rgba(251,191,36,0.08)");
-          });
-          row.on("dragleave", function () {
-            row.css("background", "");
-          });
-          row.on("drop", function (ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            row.css("background", "");
-            const srcPath = ev.originalEvent.dataTransfer.getData("text/x-asset-path");
-            if (srcPath) {
-              moveItem(srcPath, fullPath);
-            } else if (ev.originalEvent.dataTransfer.files && ev.originalEvent.dataTransfer.files.length > 0) {
-              uploadFiles(ev.originalEvent.dataTransfer.files, fullPath);
-            }
-          });
           fileList.append(row);
 
           // Render children if open
@@ -615,30 +847,22 @@
           }
         } else {
           // File
-          row.attr("draggable", "true").css("cursor", "grab");
           $('<span style="width:10px;"></span>').appendTo(row); // spacer for arrow alignment
           $(
             '<i class="fa fa-file-o" style="color:var(--red-ui-secondary-text-color);font-size:11px;width:16px;text-align:center;"></i>',
           ).appendTo(row);
           $(
-            '<span style="flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' +
-              fullPath +
-              '"></span>',
+            '<span class="fc-asset-name" style="flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>',
           )
+            .attr("title", t("tip.name", { path: fullPath }))
             .text(name)
+            .on("dblclick", function () {
+              showRenameInput(row, fullPath, name);
+            })
             .appendTo(row);
           $('<span style="font-size:10px;color:var(--red-ui-tertiary-text-color);white-space:nowrap;"></span>')
             .text(formatSize(e.size))
             .appendTo(row);
-
-          row.on("dragstart", function (ev) {
-            ev.originalEvent.dataTransfer.setData("text/x-asset-path", fullPath);
-            ev.originalEvent.dataTransfer.effectAllowed = "move";
-            row.css("opacity", "0.4");
-          });
-          row.on("dragend", function () {
-            row.css("opacity", "1");
-          });
 
           const copyBtn = $(
             '<button class="red-ui-button red-ui-button-small" style="padding:1px 5px;"><i class="fa fa-clipboard"></i></button>',
@@ -724,7 +948,7 @@
       id: "fromcubes-public",
       label: t("tab.label"),
       name: t("tab.name"),
-      iconClass: "fa fa-desktop",
+      iconClass: "fa fa-folder-open",
       content: content[0],
       toolbar: toolbar[0],
       pinned: false,
@@ -739,5 +963,203 @@
       refreshList();
     });
     setTimeout(refreshList, 1000);
+
+    // ── Settings → Fromcubes Assets ──
+    // Node-RED finds the pane by the element id and calls get() each time the
+    // Settings tray opens. The server checks everything again.
+    const LIMITS = [
+      { key: "maxFileMB", label: "settings.maxFile", unit: "MB" },
+      { key: "maxTotalMB", label: "settings.maxTotal", unit: "MB" },
+      { key: "maxFiles", label: "settings.maxFiles", unit: "" },
+    ];
+
+    function createSettingsPane() {
+      const pane = $('<div class="red-ui-help fc-ps"></div>').attr("id", "red-ui-settings-tab-fromcubes-assets");
+      const mayEdit = !RED.user || !RED.user.hasPermission || RED.user.hasPermission("portal-react.admin");
+
+      function note(cls, text) {
+        return $("<p></p>").addClass(cls).text(text);
+      }
+
+      function render(info, chosen) {
+        const readOnly = info.locked || !mayEdit;
+        const selected = new Set(chosen.extensions);
+        const inputs = {};
+        pane.empty();
+
+        const limits = $('<div class="fc-ps-section"></div>').appendTo(pane);
+        $("<h3></h3>").text(t("settings.limits")).appendTo(limits);
+        if (info.locked) {
+          note("fc-ps-note", t("settings.locked")).prepend('<i class="fa fa-lock"></i> ').appendTo(limits);
+        } else if (!mayEdit) {
+          note("fc-ps-note", t("settings.adminOnly")).prepend('<i class="fa fa-lock"></i> ').appendTo(limits);
+        }
+        if (info.problem) note("fc-ps-warn", info.problem).appendTo(limits);
+        LIMITS.forEach(function (def) {
+          const bounds = info.bounds[def.key];
+          const id = "fc-as-" + def.key;
+          const row = $('<div class="red-ui-settings-row"></div>').appendTo(limits);
+          $('<label style="display:inline-block;width:220px;"></label>')
+            .attr("for", id)
+            .text(t(def.label))
+            .appendTo(row);
+          inputs[def.key] = $('<input type="number" step="1" style="width:100px;">')
+            .attr({ id: id, min: bounds.min, max: bounds.max })
+            .val(chosen[def.key])
+            .prop("disabled", readOnly)
+            .appendTo(row);
+          $('<span style="margin-left:8px;opacity:0.7;"></span>')
+            .text((def.unit ? def.unit + ", " : "") + t("settings.upTo", { max: bounds.max }))
+            .appendTo(row);
+        });
+        note(
+          "fc-ps-hint",
+          t("settings.usage", { size: formatSize(info.usage.size), files: info.usage.count }),
+        ).appendTo(limits);
+        note("fc-ps-hint", t("settings.proxyHint")).appendTo(limits);
+
+        const types = $('<div class="fc-ps-section"></div>').appendTo(pane);
+        $("<h3></h3>").text(t("settings.types")).appendTo(types);
+        note("fc-ps-hint", t("settings.typesHint")).appendTo(types);
+
+        const known = new Set();
+        info.groups.forEach(function (g) {
+          g.exts.forEach(function (ext) {
+            known.add(ext);
+          });
+        });
+        const custom = chosen.extensions.filter(function (ext) {
+          return !known.has(ext);
+        });
+
+        function renderGroup(title, exts, warning) {
+          const box = $('<div style="margin-bottom:12px;"></div>').appendTo(types);
+          const head = $('<label style="width:auto;font-weight:bold;"></label>').appendTo(box);
+          const all = $('<input type="checkbox" style="width:auto;margin:0 6px 0 0;">')
+            .prop("disabled", readOnly)
+            .appendTo(head);
+          head.append(document.createTextNode(title));
+          if (warning) note("fc-ps-warn", warning).appendTo(box);
+          const list = $('<div style="display:flex;flex-wrap:wrap;gap:2px 14px;padding-left:20px;"></div>').appendTo(
+            box,
+          );
+          const boxes = exts.map(function (ext) {
+            const label = $('<label style="width:auto;margin:0;"></label>').appendTo(list);
+            const input = $('<input type="checkbox" style="width:auto;margin:0 4px 0 0;">')
+              .prop({ checked: selected.has(ext), disabled: readOnly })
+              .on("change", function () {
+                if (this.checked) selected.add(ext);
+                else selected.delete(ext);
+                sync();
+              })
+              .appendTo(label);
+            label.append(document.createTextNode(ext ? "." + ext : t("settings.noExtension")));
+            return input;
+          });
+          function sync() {
+            const on = exts.filter(function (ext) {
+              return selected.has(ext);
+            }).length;
+            all.prop({ checked: on === exts.length, indeterminate: on > 0 && on < exts.length });
+          }
+          all.on("change", function () {
+            const checked = this.checked;
+            exts.forEach(function (ext, i) {
+              if (checked) selected.add(ext);
+              else selected.delete(ext);
+              boxes[i].prop("checked", checked);
+            });
+            sync();
+          });
+          sync();
+        }
+
+        info.groups.forEach(function (g) {
+          renderGroup(t("group." + g.id), g.exts, g.off ? t("settings.webWarning") : "");
+        });
+        if (custom.length) renderGroup(t("settings.custom"), custom, "");
+
+        if (readOnly) return;
+
+        // What is on screen now, saved or not.
+        function draft() {
+          const out = { extensions: Array.from(selected) };
+          LIMITS.forEach(function (def) {
+            out[def.key] = Number(inputs[def.key].val());
+          });
+          return out;
+        }
+
+        const add = $('<div class="red-ui-settings-row"></div>').appendTo(types);
+        const input = $('<input type="text" style="width:160px;">')
+          .attr("placeholder", t("settings.addPlaceholder"))
+          .appendTo(add);
+        function addCustom() {
+          const ext = input.val().trim().toLowerCase().replace(/^\./, "");
+          if (!ext) return;
+          if (!/^[a-z0-9][a-z0-9_+-]{0,15}$/.test(ext)) {
+            RED.notify(t("error.badExtension"), "warning");
+            return;
+          }
+          selected.add(ext);
+          render(info, draft());
+        }
+        $('<button type="button" class="red-ui-button" style="margin-left:6px;"><i class="fa fa-plus"></i> </button>')
+          .append(document.createTextNode(t("settings.add")))
+          .on("click", addCustom)
+          .appendTo(add);
+        input.on("keydown", function (e) {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          addCustom();
+        });
+
+        const actions = $('<div class="red-ui-settings-row"></div>').appendTo(pane);
+        $('<button type="button" class="red-ui-button primary"></button>')
+          .text(t("button.save"))
+          .on("click", function () {
+            save(draft());
+          })
+          .appendTo(actions);
+        $('<button type="button" class="red-ui-button" style="margin-left:6px;"></button>')
+          .text(t("settings.defaults"))
+          .on("click", function () {
+            render(info, info.defaults);
+          })
+          .appendTo(actions);
+        note("fc-ps-hint", t("settings.saveHint")).appendTo(pane);
+      }
+
+      function save(value) {
+        $.ajax({
+          url: SETTINGS_URL,
+          method: "PUT",
+          contentType: "application/json",
+          dataType: "json",
+          data: JSON.stringify(value),
+        })
+          .done(function (data) {
+            RED.notify(t("settings.saved"), "success");
+            render(data, data);
+          })
+          // The pane keeps what was typed, so it can be corrected.
+          .fail(function (xhr) {
+            RED.notify(t("settings.saveFailed", { error: serverError(xhr) }), "error");
+          });
+      }
+
+      $.ajax({ url: SETTINGS_URL, method: "GET", dataType: "json" })
+        .done(function (data) {
+          render(data, data);
+        })
+        .fail(function (xhr) {
+          pane.empty().append(note("fc-ps-warn", t("settings.loadFailed", { error: serverError(xhr) })));
+        });
+      return pane;
+    }
+
+    if (RED.userSettings && typeof RED.userSettings.add === "function") {
+      RED.userSettings.add({ id: "fromcubes-assets", title: t("settings.title"), get: createSettingsPane });
+    }
   })();
 </script>
