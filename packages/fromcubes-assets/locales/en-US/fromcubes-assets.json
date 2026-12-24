@@ -1,7 +1,7 @@
 {
   "tab": {
-    "label": "Portal Assets",
-    "name": "fromcubes portal assets"
+    "label": "Fromcubes Assets",
+    "name": "Fromcubes Assets"
   },
   "toolbar": {
     "upload": "Upload",
@@ -36,19 +36,78 @@
   },
   "notify": {
     "copied": "Copied: __url__",
-    "uploadFailed": "Upload failed: __name__",
+    "uploadFailed": "Upload failed: __name__ (__error__)",
     "moveFailed": "Move failed: __error__",
     "renameFailed": "Rename failed: __error__",
     "deleteFailed": "Delete failed: __name__",
     "createFolderFailed": "Failed to create folder",
     "folderExists": "Folder '__name__' already exists",
     "nameExists": "'__name__' already exists",
-    "nameEmpty": "Name cannot be empty"
+    "nameEmpty": "Name cannot be empty",
+    "dropFailed": "Cannot read the dropped files"
   },
   "error": {
     "invalidPath": "invalid path",
     "nameEmpty": "name cannot be empty",
     "internal": "internal error",
-    "unknown": "unknown error"
+    "storageLimit": "storage limit of __limit__ MB reached",
+    "fileCountLimit": "limit of __limit__ files reached",
+    "rateLimit": "too many requests, try again in a minute",
+    "tooLarge": "file too large: __limit__ MB at most",
+    "unreadable": "cannot be read; a folder has to be created here and its files uploaded into it",
+    "unknown": "unknown error",
+    "proxyLimit": "file too large for the proxy in front of Node-RED",
+    "typeNotAllowed": "__ext__ files are not allowed; an admin can allow them in Settings → Fromcubes Assets",
+    "noExtension": "files without an extension are not allowed; an admin can allow them in Settings → Fromcubes Assets",
+    "badLimit": "a limit is out of range, or a single file is allowed to be larger than all files together",
+    "badExtension": "an extension has up to 16 letters, digits, _, + or -",
+    "blockedExtension": "programs and server scripts can never be allowed",
+    "locked": "these settings are set in settings.js",
+    "intoItself": "a folder cannot be moved into itself",
+    "exists": "that name is already taken there"
+  },
+  "settings": {
+    "title": "Fromcubes Assets",
+    "limits": "Limits",
+    "maxFile": "Largest single file",
+    "maxTotal": "All files together",
+    "maxFiles": "Number of files",
+    "upTo": "at most __max__",
+    "usage": "In use now: __size__, files: __files__",
+    "proxyHint": "A proxy in front of Node-RED has its own upload limit (nginx: client_max_body_size, 1 MB by default). Raise it there too.",
+    "locked": "Set in settings.js (portalReact.assets), so it cannot be changed here.",
+    "adminOnly": "Only a user with full access (*) or the portal-react.admin permission can change this.",
+    "types": "Allowed file types",
+    "typesHint": "Checked on upload and rename. Files already stored stay available. Programs and server scripts (.exe, .bat, .sh, .php and the like) can never be allowed.",
+    "webWarning": "Web pages and scripts are off by default. When allowed, they are served as downloads, never opened as a page.",
+    "noExtension": "no extension (LICENSE)",
+    "custom": "Added by you",
+    "addPlaceholder": "extension, e.g. vox",
+    "add": "Add",
+    "defaults": "Restore defaults",
+    "saveHint": "Nothing changes until you save.",
+    "saved": "Fromcubes Assets settings saved",
+    "saveFailed": "Settings not saved: __error__",
+    "loadFailed": "Cannot load the settings: __error__"
+  },
+  "group": {
+    "images": "Images",
+    "textures": "Textures",
+    "models": "3D models",
+    "animations": "Animations",
+    "shaders": "Shaders",
+    "fonts": "Fonts",
+    "audio": "Audio",
+    "video": "Video and subtitles",
+    "data": "Data and ML models",
+    "maps": "Maps",
+    "text": "Text and licences",
+    "documents": "Documents",
+    "archives": "Archives",
+    "other": "Styles and manifests",
+    "web": "Web pages and scripts"
+  },
+  "tip": {
+    "name": "__path__\nDouble-click to rename, drag to move"
   }
 }

@@ -1,7 +1,7 @@
 /** @module @aaqu/fromcubes-assets/assets */
 
 /**
- * Portal Assets — static file serving with security validation.
+ * Fromcubes Assets — static file serving with security validation.
  *
  * Exports pure validators (for unit-testing without RED) and a
  * `registerAssets` factory that mounts Express routes on `RED.httpAdmin`
@@ -24,14 +24,61 @@
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
+const { MB, BLOCKED_EXTS, extensionOf, createAssetsSettings } = require("./assets-settings");
 
 // ── Constants ─────────────────────────────────────────────────
 
-const UNSAFE_EXTS = new Set([".html", ".htm", ".svg", ".js", ".mjs", ".xml", ".xhtml"]);
+// Served as a download: whatever a browser would open as a document that can
+// carry script — HTML, scripts, and every XML dialect (XHTML inside XML runs).
+const UNSAFE_EXTS = new Set(
+  (
+    ".html .htm .shtml .xhtml .xht .mht .mhtml .js .mjs .svg .svgz .xml .xsl .xslt .xsd .rdf .rss .atom .mathml " +
+    ".kml .gpx .dae .mpd"
+  ).split(" "),
+);
+// Which extensions may be uploaded is up to assets-settings.js; this only fixes
+// the Content-Type of the ones express's own table does not know (it would say application/octet-stream) or
+// gets wrong (.obj → application/x-tgif). With `nosniff` the browser believes
+// the header, so it has to be right. Unlisted extensions keep express's answer.
+const MIME_TYPES = {
+  // images and GPU textures
+  ".avif": "image/avif",
+  ".jxl": "image/jxl",
+  ".heic": "image/heic",
+  ".heif": "image/heif",
+  ".hdr": "image/vnd.radiance",
+  ".exr": "image/aces",
+  ".ktx2": "image/ktx2",
+  ".dds": "image/vnd-ms.dds",
+  // 3D models
+  ".obj": "model/obj",
+  ".mtl": "model/mtl",
+  ".stl": "model/stl",
+  ".3mf": "model/3mf",
+  ".usdz": "model/vnd.usdz+zip",
+  // audio
+  ".opus": "audio/ogg",
+  ".flac": "audio/flac",
+  ".aac": "audio/aac",
+  // shaders
+  ".wgsl": "text/wgsl; charset=UTF-8",
+  ".glsl": "text/plain; charset=UTF-8",
+  ".vert": "text/plain; charset=UTF-8",
+  ".frag": "text/plain; charset=UTF-8",
+  // data, maps, animations
+  ".topojson": "application/json; charset=UTF-8",
+  ".ndjson": "application/x-ndjson; charset=UTF-8",
+  ".parquet": "application/vnd.apache.parquet",
+  ".pbf": "application/x-protobuf",
+  ".mvt": "application/vnd.mapbox-vector-tile",
+  ".pmtiles": "application/vnd.pmtiles",
+  ".lottie": "application/zip+dotlottie",
+};
 const RESERVED_NAMES = /^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)/i;
 const MAX_PATH_DEPTH = 10;
-const MAX_ASSETS_BYTES = 500 * 1024 * 1024; // 500 MB total
-const MAX_ASSETS_FILES = 1000;
+// An upload in progress. The leading dot keeps it off the public route.
+const PARTIAL_RE = /^\.fc-upload-[0-9a-f]{16}\.part$/;
 
 // ── Pure validators ───────────────────────────────────────────
 
@@ -76,8 +123,8 @@ const MAX_REL_PATH_LEN = 1024;
  *  4. Segment count ≤ MAX_PATH_DEPTH.
  *  5. After `path.resolve`, the resulting absolute path must stay inside
  *     `assetsDir + path.sep`.
- *  6. If the path already exists on disk, `fs.realpathSync` must also stay
- *     inside `assetsDir` — blocks symlink-escape attacks.
+ *  6. `fs.realpathSync` of the path, or of its nearest existing parent, must
+ *     also stay inside `assetsDir` — blocks symlink-escape attacks.
  *
  * @param {string} rel
  * @param {string} assetsDir
@@ -92,11 +139,23 @@ function safePath(rel, assetsDir) {
   if (!segments.every(isSafePathSegment)) return null;
   const resolved = path.resolve(assetsDir, ...segments);
   if (!resolved.startsWith(assetsDir + path.sep) && resolved !== assetsDir) return null;
+  // The path may not exist yet (mkdir, upload), so check the nearest part of it
+  // that does: a new file under a symlinked folder would land outside too.
+  let realRoot = assetsDir;
   try {
-    const real = fs.realpathSync(resolved);
-    if (!real.startsWith(assetsDir + path.sep) && real !== assetsDir) return null;
+    realRoot = fs.realpathSync(assetsDir);
   } catch (_e) {
-    /* path doesn't exist yet — OK for mkdir/upload */
+    /* no assets directory yet */
+  }
+  for (let p = resolved; p.length > assetsDir.length; p = path.dirname(p)) {
+    try {
+      const real = fs.realpathSync(p);
+      if (!real.startsWith(realRoot + path.sep)) return null;
+      break;
+    } catch (_e) {
+      // A dangling symlink has no real path, yet writing through it escapes.
+      if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
+    }
   }
   return resolved;
 }
@@ -115,7 +174,7 @@ function safePath(rel, assetsDir) {
 function scanDir(dir, prefix) {
   const results = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isSymbolicLink()) continue;
+    if (entry.isSymbolicLink() || PARTIAL_RE.test(entry.name)) continue;
     const rel = prefix ? prefix + "/" + entry.name : entry.name;
     if (entry.isDirectory()) {
       results.push({ name: rel, type: "dir" });
@@ -130,8 +189,8 @@ function scanDir(dir, prefix) {
 
 /**
  * Compute total file count and aggregate byte size under the assets root.
- * Used to enforce the per-portal `MAX_ASSETS_BYTES` / `MAX_ASSETS_FILES`
- * quotas before accepting an upload. Symbolic links are skipped. Filesystem
+ * Used to enforce the total size and file count limits before accepting an
+ * upload; uploads in progress are not counted here. Symbolic links are skipped. Filesystem
  * errors (e.g. assets dir doesn't exist yet) yield `{size:0, count:0}`.
  *
  * @param {string} assetsDir
@@ -142,7 +201,7 @@ function getAssetsStats(assetsDir) {
     count = 0;
   function walk(dir) {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (e.isSymbolicLink()) continue;
+      if (e.isSymbolicLink() || PARTIAL_RE.test(e.name)) continue;
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
       else if (e.isFile()) {
@@ -159,6 +218,27 @@ function getAssetsStats(assetsDir) {
   return { size, count };
 }
 
+/**
+ * Delete what uploads cut off by a restart left behind.
+ * @param {string} assetsDir
+ */
+function removePartials(assetsDir) {
+  try {
+    for (const name of fs.readdirSync(assetsDir)) {
+      if (PARTIAL_RE.test(name)) fs.rmSync(path.join(assetsDir, name), { force: true });
+    }
+  } catch (_e) {
+    /* a leftover file costs disk space, not a start */
+  }
+}
+
+/** @param {string} name  The answer to a file type that is not allowed. */
+function typeRefusal(name) {
+  const ext = extensionOf(name);
+  if (BLOCKED_EXTS.has(ext)) return { error: "file type never allowed", code: "blocked-extension" };
+  return { error: "file type not allowed", code: "type-not-allowed", ext: ext ? "." + ext : "" };
+}
+
 // ── Route registration ────────────────────────────────────────
 
 // Statuses express.static / send produce for a client's own mistake, with the
@@ -171,6 +251,15 @@ const PUBLIC_ERROR_TEXT = {
   412: "Precondition failed",
   416: "Range not satisfiable",
   500: "Internal error",
+};
+
+// settings.set() error code → HTTP status
+const SETTINGS_STATUS = {
+  "bad-settings": 400,
+  "bad-limit": 400,
+  "bad-extension": 400,
+  "blocked-extension": 400,
+  locked: 409,
 };
 
 /**
@@ -204,6 +293,8 @@ function authMiddleware(RED, scope) {
  *                                     same protections apply to assets POSTs.
  * @param {Function} [opts.csrfGuard]
  * @param {Function} [opts.rateLimit]
+ * @param {Object} [opts.settings]     From `createAssetsSettings`; defaults, in
+ *                                     memory only, when left out.
  * @returns {void}
  *
  * @fires RED.log#info on first-time directory creation
@@ -217,6 +308,12 @@ function registerAssets(RED, express, assetsDir, opts) {
 
   const READ = authMiddleware(RED, "portal-react.read");
   const WRITE = authMiddleware(RED, "portal-react.write");
+  // Raising limits or allowing file types is more than uploading: neither the
+  // `write` nor the `portal-react.write` scope covers this one, only `*` or
+  // `portal-react.admin` itself.
+  const ADMIN = authMiddleware(RED, "portal-react.admin");
+  const settings = (opts && opts.settings) || createAssetsSettings(RED);
+  removePartials(assetsDir);
   const passthrough = (_req, _res, next) => next();
   const csrfGuard = (opts && opts.csrfGuard) || passthrough;
   const rateLimit = (opts && opts.rateLimit) || passthrough;
@@ -243,7 +340,16 @@ function registerAssets(RED, express, assetsDir, opts) {
     // dotfiles: 'deny' → never serve .git/, .htaccess, .env, etc. that may
     // have been written into assetsDir by mistake. fallthrough: false makes
     // express.static return 404 directly instead of leaking to the next mw.
-    express.static(assetsDir, { maxAge: "1d", dotfiles: "deny", fallthrough: false }),
+    express.static(assetsDir, {
+      maxAge: "1d",
+      dotfiles: "deny",
+      fallthrough: false,
+      // Runs before express picks a type; it keeps one that is already set.
+      setHeaders: (res, filePath) => {
+        const type = MIME_TYPES[path.extname(filePath).toLowerCase()];
+        if (type) res.setHeader("Content-Type", type);
+      },
+    }),
     // fallthrough: false hands every miss to the error chain as an err that
     // carries the absolute path (ENOENT … stat '<userDir>/fromcubes/public/…').
     // Express's default handler prints err.stack outside production, so on
@@ -284,6 +390,22 @@ function registerAssets(RED, express, assetsDir, opts) {
     const from = safePath(req.body && req.body.from, assetsDir);
     const to = safePath(req.body && req.body.to, assetsDir);
     if (!from || !to) return res.status(400).json({ error: "invalid path" });
+    // Renaming must not be a way around the allowlist. A file whose extension
+    // stays the same may move even if its type is no longer allowed.
+    const source = fs.statSync(from, { throwIfNoEntry: false });
+    if (source && source.isFile() && extensionOf(to) !== extensionOf(from) && !settings.isAllowed(to)) {
+      return res.status(415).json(typeRefusal(to));
+    }
+    if (to.startsWith(from + path.sep)) {
+      return res.status(400).json({ error: "cannot move a folder into itself", code: "into-itself" });
+    }
+    // A file may replace a file. Anything involving a folder may not — unless
+    // both are the same entry (Models → models on a case-insensitive disk).
+    const dest = fs.statSync(to, { throwIfNoEntry: false });
+    const same = dest && source && dest.ino === source.ino && dest.dev === source.dev;
+    if (dest && !same && !(dest.isFile() && source && source.isFile())) {
+      return res.status(409).json({ error: "destination already exists", code: "exists" });
+    }
     const toName = path.basename(to);
     if (!toName || !toName.trim()) return res.status(400).json({ error: "name cannot be empty" });
     try {
@@ -297,37 +419,107 @@ function registerAssets(RED, express, assetsDir, opts) {
     }
   });
 
-  // Upload — 100mb cap is intentionally higher than json/text endpoints.
-  RED.httpAdmin.post(
-    /^\/fromcubes-react\/assets\/upload\/(.+)$/,
-    WRITE,
-    csrfGuard,
-    rateLimit,
-    express.raw({ type: "*/*", limit: "100mb" }),
-    (req, res) => {
-      const rel = req.params[0];
-      const target = safePath(rel, assetsDir);
-      if (!target) return res.status(400).json({ error: "invalid path" });
-      // Guard: when nothing was uploaded (Content-Length 0 or wrong type),
-      // express.raw yields an empty {} object instead of a Buffer.
-      const bodyLen = Buffer.isBuffer(req.body) ? req.body.length : 0;
-      if (bodyLen === 0) {
-        return res.status(400).json({ error: "empty upload" });
+  // Settings → Fromcubes Assets
+  RED.httpAdmin.get("/fromcubes-react/assets-settings", READ, (_req, res) => {
+    res.json({ ...settings.describe(), usage: getAssetsStats(assetsDir) });
+  });
+
+  RED.httpAdmin.put("/fromcubes-react/assets-settings", ADMIN, csrfGuard, rateLimit, jsonBody, (req, res) => {
+    try {
+      settings.set(req.body);
+    } catch (e) {
+      const status = SETTINGS_STATUS[e.code];
+      if (!status) {
+        RED.log.error("[fromcubes-assets] saving the settings failed: " + e.message);
+        return res.status(500).json({ error: "could not save the settings" });
       }
-      const stats = getAssetsStats(assetsDir);
-      if (stats.size + bodyLen > MAX_ASSETS_BYTES)
-        return res.status(413).json({ error: "storage limit exceeded (500MB)" });
-      if (stats.count >= MAX_ASSETS_FILES) return res.status(413).json({ error: "file count limit exceeded (1000)" });
-      try {
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, req.body);
-        res.json({ ok: true });
-      } catch (e) {
-        RED.log.error("portal-react assets upload: " + e.message);
-        res.status(500).json({ error: "internal error" });
+      return res.status(status).json({ error: e.message, code: e.code });
+    }
+    if (RED.log.info) {
+      const who = (req.user && req.user.username) || "anonymous editor";
+      RED.log.info(`[fromcubes-assets] settings set to ${JSON.stringify(settings.current())} by ${who}`);
+    }
+    res.json({ ...settings.describe(), usage: getAssetsStats(assetsDir) });
+  });
+
+  // Room promised to uploads still being received, so that several at once
+  // cannot together go past the limits each of them passed alone.
+  const reserved = { bytes: 0, files: 0 };
+
+  // Upload — streamed to a partial file and renamed when complete: a large
+  // limit costs no memory, and an upload cut short never replaces a good file.
+  RED.httpAdmin.post(/^\/fromcubes-react\/assets\/upload\/(.+)$/, WRITE, csrfGuard, rateLimit, async (req, res) => {
+    // Answer once the whole body has arrived (and been dropped), as
+    // body-parser does: a client still sending when the answer comes may
+    // report a broken connection instead of the reason.
+    const refuse = (status, body) => {
+      const answer = () => res.status(status).json(body);
+      if (req.complete) answer();
+      else req.once("end", answer).resume();
+    };
+    const target = safePath(req.params[0], assetsDir);
+    if (!target) return refuse(400, { error: "invalid path" });
+    if (!settings.isAllowed(target)) return refuse(415, typeRefusal(target));
+
+    const chunked = req.headers["transfer-encoding"] !== undefined;
+    const declared = Number(req.headers["content-length"]) || 0;
+    const encoding = req.headers["content-encoding"];
+    // A body Node-RED already parsed as JSON / a form has lost its original
+    // bytes: refuse it rather than store an empty file.
+    if ((req._body && (chunked || declared > 0)) || (encoding && encoding !== "identity")) {
+      return refuse(415, { error: "send the file as application/octet-stream" });
+    }
+
+    const limits = settings.current();
+    const existing = fs.statSync(target, { throwIfNoEntry: false });
+    if (existing && !existing.isFile()) return refuse(400, { error: "invalid path" });
+    const stats = getAssetsStats(assetsDir);
+    const fileLimit = limits.maxFileMB * MB;
+    const room = limits.maxTotalMB * MB - stats.size - reserved.bytes + (existing ? existing.size : 0);
+    const tooLarge = { error: "file too large", code: "file-too-large", limit: limits.maxFileMB };
+    const storageFull = { error: "storage limit exceeded", code: "storage-limit", limit: limits.maxTotalMB };
+    if (declared > fileLimit) return refuse(413, tooLarge);
+    if (declared > room || (chunked && room <= 0)) return refuse(413, storageFull);
+    if (!existing && stats.count + reserved.files >= limits.maxFiles) {
+      return refuse(413, { error: "file count limit exceeded", code: "file-count-limit", limit: limits.maxFiles });
+    }
+
+    // Without a declared length, promise the most this upload may take.
+    const allowed = chunked ? Math.min(fileLimit, room) : declared;
+    const reservedFiles = existing ? 0 : 1;
+    reserved.bytes += allowed;
+    reserved.files += reservedFiles;
+    const partial = path.join(assetsDir, `.fc-upload-${crypto.randomBytes(8).toString("hex")}.part`);
+    let handle;
+    try {
+      handle = await fs.promises.open(partial, "wx");
+      let received = 0;
+      if (chunked || declared > 0) {
+        for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+          received += chunk.length;
+          if (received > allowed) break;
+          await handle.appendFile(chunk);
+        }
       }
-    },
-  );
+      if (received > allowed) return refuse(413, allowed === fileLimit ? tooLarge : storageFull);
+      await handle.close();
+      handle = null;
+      // Checked again: folders may have changed while the bytes came in.
+      if (safePath(req.params[0], assetsDir) !== target) return refuse(400, { error: "invalid path" });
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.renameSync(partial, target);
+      res.json({ ok: true });
+    } catch (e) {
+      if (req.destroyed && !req.complete) return; // the client went away
+      RED.log.error("portal-react assets upload: " + e.message);
+      refuse(500, { error: "internal error" });
+    } finally {
+      reserved.bytes -= allowed;
+      reserved.files -= reservedFiles;
+      if (handle) await handle.close().catch(() => {});
+      await fs.promises.rm(partial, { force: true }).catch(() => {});
+    }
+  });
 
   // Delete
   RED.httpAdmin.delete(/^\/fromcubes-react\/assets\/(.+)$/, WRITE, csrfGuard, rateLimit, (req, res) => {
@@ -365,11 +557,10 @@ function registerAssets(RED, express, assetsDir, opts) {
 
 module.exports = {
   UNSAFE_EXTS,
+  MIME_TYPES,
   RESERVED_NAMES,
   MAX_PATH_DEPTH,
   MAX_REL_PATH_LEN,
-  MAX_ASSETS_BYTES,
-  MAX_ASSETS_FILES,
   isSafePathSegment,
   safePath,
   scanDir,
