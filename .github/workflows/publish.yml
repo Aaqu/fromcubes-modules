@@ -68,7 +68,7 @@ jobs:
         run: npm ci
 
       # Each package is released on its own, when its version differs from
-      # its latest tag. fromcubes-db and fromcubes-mbus-tcp stand alone (no tie to the core). Add-ons go first: they peer-depend on the core only
+      # its latest tag. fromcubes-db, fromcubes-mbus-tcp and fromcubes-auth-dashboard2 stand alone (no tie to the core). Add-ons go first: they peer-depend on the core only
       # loosely (>=0.1.0 <1.0.0), so the order rarely matters, but a core
       # release that relies on a new add-on version must find it published.
       - name: Publish changed packages
@@ -77,7 +77,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           : > released.txt
-          for DIR in fromcubes-db fromcubes-mbus-tcp fromcubes-auth-headers fromcubes-tailwind fromcubes-assets fromcubes-react; do
+          for DIR in fromcubes-db fromcubes-mbus-tcp fromcubes-auth-dashboard2 fromcubes-auth-headers fromcubes-tailwind fromcubes-assets fromcubes-react; do
             PKG="packages/$DIR/package.json"
             NAME=$(jq -r .name "$PKG")
             VERSION=$(jq -r .version "$PKG")
@@ -137,13 +137,17 @@ jobs:
       # flows.nodered.org (the Node-RED catalogue, and the Palette Manager's
       # source) notices new versions on its own only eventually; its "add a
       # node" form makes it fetch the package now. It reads from npm, so wait
-      # until the version is visible there first. Best effort: the catalogue
-      # being down or changing its form must never fail a release.
+      # until the version is visible there first. The form needs no token: the
+      # site refuses only browsers coming from another site (lib/csrf.js in
+      # node-red/flow-library), so send no Origin or Sec-Fetch-Site header.
+      # The catalogue being down or changing its form must never fail a
+      # release (continue-on-error), but the step itself fails, so it shows.
       - name: Refresh flows.nodered.org
         if: steps.publish.outputs.count != '0'
         continue-on-error: true
         run: |
           DEADLINE=$((SECONDS + 600))
+          FAILED=0
           while read -r DIR TAG PREV; do
             NAME=$(jq -r .name "packages/$DIR/package.json")
             VERSION=${TAG##*@}
@@ -154,22 +158,18 @@ jobs:
               fi
               sleep 20
             done
-            JAR=$(mktemp)
-            CSRF=$(curl -fsS -c "$JAR" -b "$JAR" https://flows.nodered.org/add/node </dev/null \
-              | sed -n 's/.*id="add-node-csrf"[^>]*value="\([^"]*\)".*/\1/p')
-            if [ -z "$CSRF" ]; then
-              echo "::warning::$NAME: no CSRF token on flows.nodered.org/add/node, skipped"
-              continue
-            fi
-            if RESP=$(curl -sS -w ' (HTTP %{http_code})' -c "$JAR" -b "$JAR" \
-                -H 'Referer: https://flows.nodered.org/add/node' \
-                --data-urlencode "module=$NAME" --data-urlencode "_csrf=$CSRF" \
-                https://flows.nodered.org/add/node </dev/null 2>&1) && [[ "$RESP" == *"(HTTP 2"* ]]; then
+            RESP=$(curl -sS --max-time 90 -w ' (HTTP %{http_code})' \
+              --data-urlencode "module=$NAME" \
+              https://flows.nodered.org/add/node </dev/null 2>&1) || true
+            # "Already at latest version" is a 400, and means it is done.
+            if [[ "$RESP" == *"(HTTP 2"* || "$RESP" == *"already at latest version"* ]]; then
               echo "$NAME@$VERSION: $RESP"
             else
-              echo "::warning::$NAME: flows.nodered.org refresh failed: $RESP"
+              echo "::error::$NAME@$VERSION: flows.nodered.org refresh failed, add it by hand at https://flows.nodered.org/add/node: ${RESP:0:300}"
+              FAILED=1
             fi
           done < released.txt
+          exit "$FAILED"
 
       - name: Collect release notes
         if: steps.publish.outputs.count != '0'

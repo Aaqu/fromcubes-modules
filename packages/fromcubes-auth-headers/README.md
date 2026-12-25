@@ -32,6 +32,8 @@ value is skipped; in `groups` only that element.
 > headers are trusted as they arrive — one let through is enough to
 > impersonate any user.
 
+**Guide with an OAuth example:** <https://aaqu.github.io/fromcubes-modules/auth/>
+
 ## Install
 
 ```bash

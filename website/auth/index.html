@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign-in for Node-RED portals and Dashboard 2 — fromcubes</title>
+    <meta
+      name="description"
+      content="OAuth 2 / OpenID Connect sign-in in front of Node-RED: know who is signed in, and send messages to the right people in React portals and FlowFuse Dashboard 2."
+    />
+    <link rel="canonical" href="https://aaqu.github.io/fromcubes-modules/auth/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Sign-in for Node-RED portals and Dashboard 2 — fromcubes" />
+    <meta
+      property="og:description"
+      content="OAuth 2 / OpenID Connect sign-in in front of Node-RED: know who is signed in, and send messages to the right people in React portals and FlowFuse Dashboard 2."
+    />
+    <meta property="og:url" content="https://aaqu.github.io/fromcubes-modules/auth/" />
+    <meta property="og:image" content="https://aaqu.github.io/fromcubes-modules/img/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg: #0b0b0d;
+        --bg-soft: #131316;
+        --bg-card: #17171b;
+        --border: #26262c;
+        --text: #e7e7ea;
+        --text-dim: #9a9aa3;
+        --accent: #f59e0b;
+        --accent-2: #3b82f6;
+        --green: #34d399;
+        --code-bg: #101014;
+        --radius: 12px;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.65 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: var(--accent-2);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      header.site {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: rgba(11, 11, 13, 0.85);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--border);
+      }
+      header.site .inner {
+        max-width: 1020px;
+        margin: 0 auto;
+        padding: 12px 24px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .logo {
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        text-decoration: none;
+      }
+      .logo span {
+        color: var(--accent);
+      }
+      nav {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        font-size: 14px;
+        margin-left: auto;
+      }
+      nav a {
+        color: var(--text-dim);
+      }
+      nav a:hover {
+        color: var(--text);
+        text-decoration: none;
+      }
+      nav a.discord-pill {
+        color: #fff;
+        background: #5865f2;
+        padding: 5px 12px;
+        border-radius: 999px;
+        font-weight: 600;
+      }
+
+      .wrap {
+        max-width: 1020px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+
+      .hero {
+        padding: 72px 0 48px;
+      }
+      .hero h1 {
+        font-size: clamp(30px, 5vw, 46px);
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+        font-weight: 800;
+      }
+      .hero h1 em {
+        color: var(--accent);
+        font-style: normal;
+      }
+      .hero p.lead {
+        margin-top: 16px;
+        max-width: 640px;
+        color: var(--text-dim);
+        font-size: 18px;
+      }
+      .hero .cta {
+        margin-top: 28px;
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .badges {
+        margin-top: 20px;
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .badges a {
+        display: block;
+      }
+      .badges img {
+        height: 20px;
+        display: block;
+      }
+      .btn {
+        display: inline-block;
+        padding: 10px 18px;
+        border-radius: 10px;
+        font-weight: 600;
+        font-size: 15px;
+        border: 1px solid var(--border);
+        color: var(--text);
+        background: var(--bg-card);
+      }
+      .btn:hover {
+        text-decoration: none;
+        border-color: #3a3a42;
+      }
+      .btn.primary {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #1a1205;
+      }
+      .btn.primary:hover {
+        filter: brightness(1.08);
+      }
+      .btn.sponsor {
+        background: #ea4aaa;
+        border-color: #ea4aaa;
+        color: #fff;
+      }
+      .btn.sponsor:hover {
+        filter: brightness(1.08);
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        padding: 8px 0 40px;
+      }
+      @media (max-width: 900px) {
+        .features {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (max-width: 560px) {
+        .features {
+          grid-template-columns: 1fr;
+        }
+      }
+      .feature {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 18px;
+      }
+      .feature h3 {
+        font-size: 15px;
+        margin-bottom: 6px;
+      }
+      .feature p {
+        font-size: 14px;
+        color: var(--text-dim);
+      }
+
+      section.step {
+        padding: 44px 0;
+        border-top: 1px solid var(--border);
+      }
+      .step-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--accent);
+      }
+      .step-tag .n {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #1a1205;
+        font-size: 14px;
+      }
+      section.step h2 {
+        margin-top: 12px;
+        font-size: 26px;
+        letter-spacing: -0.02em;
+      }
+      section.step > .wrap > p {
+        margin-top: 10px;
+        color: var(--text-dim);
+        max-width: 720px;
+      }
+      section.step p code,
+      section.step li code,
+      td code {
+        font-family: var(--mono);
+        font-size: 0.88em;
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        padding: 1px 6px;
+        color: #eab308;
+      }
+
+      figure {
+        margin: 24px 0 0;
+      }
+      figure a {
+        display: block;
+      }
+      figure img {
+        width: 100%;
+        height: auto;
+        display: block;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+      }
+      figcaption {
+        margin-top: 10px;
+        font-size: 13px;
+        color: var(--text-dim);
+        text-align: center;
+      }
+
+      pre {
+        margin: 20px 0 0;
+        padding: 18px 20px;
+        overflow-x: auto;
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        font-family: var(--mono);
+        font-size: 13.5px;
+        line-height: 1.6;
+        color: #d6d6dd;
+      }
+      pre .c {
+        color: #6b7280;
+      }
+      pre .k {
+        color: #c084fc;
+      }
+      pre .s {
+        color: #86efac;
+      }
+      pre .t {
+        color: #7dd3fc;
+      }
+      pre .f {
+        color: #fbbf24;
+      }
+      .file-label {
+        margin-top: 20px;
+        display: inline-block;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--text-dim);
+        background: var(--bg-soft);
+        border: 1px solid var(--border);
+        border-bottom: none;
+        border-radius: 8px 8px 0 0;
+        padding: 5px 12px;
+      }
+      .file-label + pre {
+        margin-top: 0;
+        border-top-left-radius: 0;
+      }
+
+      .callout {
+        margin-top: 20px;
+        padding: 14px 18px;
+        border-radius: 10px;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+        background: rgba(245, 158, 11, 0.07);
+        font-size: 14.5px;
+        color: var(--text);
+      }
+      .callout.blue {
+        border-color: rgba(59, 130, 246, 0.35);
+        background: rgba(59, 130, 246, 0.08);
+      }
+      .callout strong {
+        color: var(--accent);
+      }
+      .callout.blue strong {
+        color: var(--accent-2);
+      }
+
+      table {
+        margin-top: 20px;
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14.5px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 14px;
+        border: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th {
+        background: var(--bg-soft);
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--text-dim);
+      }
+      .table-scroll {
+        overflow-x: auto;
+      }
+
+      ul.plain {
+        margin: 14px 0 0 20px;
+        color: var(--text-dim);
+      }
+      ul.plain li {
+        margin-top: 6px;
+      }
+      ul.plain li strong {
+        color: var(--text);
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        margin-top: 40px;
+        padding: 36px 0 48px;
+        font-size: 14px;
+        color: var(--text-dim);
+      }
+      footer .wrap {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+      }
+
+      section.step p code {
+        overflow-wrap: anywhere;
+      }
+      section.step h3 {
+        margin-top: 28px;
+        font-size: 18px;
+      }
+      section.step h3 + p,
+      section.step pre + p,
+      section.step figure + p {
+        margin-top: 10px;
+        color: var(--text-dim);
+        max-width: 720px;
+      }
+      figure svg {
+        width: 100%;
+        min-width: 720px;
+        height: auto;
+        display: block;
+      }
+      figure.diagram {
+        overflow-x: auto;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="site">
+      <div class="inner">
+        <a class="logo" href="../" title="All fromcubes modules">fromcubes-<span>auth</span></a>
+        <nav>
+          <a href="#how">How it works</a>
+          <a href="#headers">Headers</a>
+          <a href="#setup">Setup</a>
+          <a href="#portal">Portals</a>
+          <a href="#dashboard">Dashboard 2</a>
+          <a href="../">All modules</a>
+          <a href="../react/">fromcubes-react</a>
+          <a href="https://github.com/Aaqu/fromcubes-modules">GitHub</a>
+          <a class="discord-pill" href="https://discord.gg/KYzsfKkYxX">Discord</a>
+        </nav>
+      </div>
+    </header>
+    <div class="wrap">
+      <div class="hero">
+        <h1>Know who is <em>signed in</em>.</h1>
+        <p class="lead">
+          Put sign-in with OAuth 2 / OpenID Connect in front of Node-RED, and your flow knows who is looking and which
+          groups they are in. Then send a message to one person, or in Dashboard 2 to a whole group.
+        </p>
+        <div class="cta">
+          <a class="btn primary" href="#how">How it works</a><a class="btn" href="#setup">Example setup</a>
+        </div>
+      </div>
+    </div>
+    <section class="step" id="how">
+      <div class="wrap">
+        <span class="step-tag"><span class="n">1</span> How it works</span>
+        <h2>The proxy signs people in, Node-RED gets the result</h2>
+        <p>
+          The add-ons do not handle OAuth themselves. A reverse proxy does: it sends people to your identity provider
+          (Keycloak, Microsoft Entra ID, Google, …), and passes every request on to Node-RED with the user written into
+          headers. Node-RED never sees a password.
+        </p>
+        <figure class="diagram">
+          <svg
+            viewBox="0 0 960 300"
+            role="img"
+            aria-label="The browser talks to the reverse proxy; the proxy sends people to the identity provider to sign in, then passes requests to Node-RED with x-portal-user headers"
+            font-family="-apple-system, Segoe UI, Roboto, sans-serif"
+          >
+            <defs>
+              <marker
+                id="m"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
+                <path d="M0 0L10 5L0 10z" fill="#9a9aa3" />
+              </marker>
+            </defs>
+            <rect x="10" y="50" width="170" height="86" rx="10" fill="#101014" stroke="#3b82f6" stroke-width="1.5" />
+            <text x="95.0" y="88" text-anchor="middle" fill="#e7e7ea" font-size="16" font-weight="600">Browser</text>
+            <text x="95.0" y="112" text-anchor="middle" fill="#9a9aa3" font-size="13">the person</text>
+            <rect x="330" y="50" width="200" height="86" rx="10" fill="#101014" stroke="#f59e0b" stroke-width="1.5" />
+            <text x="430.0" y="88" text-anchor="middle" fill="#e7e7ea" font-size="16" font-weight="600">
+              Reverse proxy
+            </text>
+            <text x="430.0" y="112" text-anchor="middle" fill="#9a9aa3" font-size="13">checks who it is</text>
+            <rect x="750" y="50" width="200" height="86" rx="10" fill="#101014" stroke="#34d399" stroke-width="1.5" />
+            <text x="850.0" y="88" text-anchor="middle" fill="#e7e7ea" font-size="16" font-weight="600">Node-RED</text>
+            <text x="850.0" y="112" text-anchor="middle" fill="#9a9aa3" font-size="13">portal or dashboard</text>
+            <rect x="330" y="214" width="200" height="72" rx="10" fill="#101014" stroke="#c084fc" stroke-width="1.5" />
+            <text x="430" y="246" text-anchor="middle" fill="#e7e7ea" font-size="16" font-weight="600">
+              Identity provider
+            </text>
+            <text x="430" y="268" text-anchor="middle" fill="#9a9aa3" font-size="13">OAuth 2 / OpenID Connect</text>
+            <g stroke="#9a9aa3" stroke-width="1.5" fill="none">
+              <path d="M182 93H327" marker-end="url(#m)" />
+              <path d="M532 93H747" marker-end="url(#m)" />
+              <path d="M430 139V211" marker-start="url(#m)" marker-end="url(#m)" />
+            </g>
+            <g fill="#9a9aa3" font-size="13">
+              <text x="254" y="82" text-anchor="middle">opens the page</text>
+              <text x="444" y="180">signs in once</text>
+              <text x="640" y="82" text-anchor="middle" fill="#eab308" font-family="ui-monospace, Menlo, monospace">
+                x-portal-user-*
+              </text>
+              <text x="640" y="116" text-anchor="middle">who it is, which groups</text>
+            </g>
+          </svg>
+        </figure>
+      </div>
+    </section>
+    <section class="step" id="install">
+      <div class="wrap">
+        <span class="step-tag"><span class="n">2</span> Install</span>
+        <h2>Pick the package for your pages</h2>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Your pages</th>
+                <th>Package</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a href="../react/">fromcubes-react</a> portals</td>
+                <td>
+                  <a href="https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers"
+                    ><code>@aaqu/fromcubes-auth-headers</code></a
+                  >
+                </td>
+              </tr>
+              <tr>
+                <td>FlowFuse Dashboard 2</td>
+                <td>
+                  <a href="https://www.npmjs.com/package/@aaqu/fromcubes-auth-dashboard2"
+                    ><code>@aaqu/fromcubes-auth-dashboard2</code></a
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <pre>
+cd ~/.node-red
+npm install @aaqu/fromcubes-auth-headers      # or @aaqu/fromcubes-auth-dashboard2
+# restart Node-RED</pre>
+        <p>
+          For a portal, also tick <strong>Portal Auth</strong> in the portal node. For Dashboard 2 there is nothing to
+          switch on, but read <a href="#dashboard">its rules</a> below. Both packages read the same headers, so one
+          proxy setup serves both.
+        </p>
+      </div>
+    </section>
+    <section class="step" id="headers">
+      <div class="wrap">
+        <span class="step-tag"><span class="n">3</span> Headers</span>
+        <h2>What the proxy sends</h2>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Header</th>
+                <th>Field</th>
+                <th>Example</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>x-portal-user-id</code></td>
+                <td><code>userId</code> — required; without it the person is anonymous</td>
+                <td><code>user:jan</code></td>
+              </tr>
+              <tr>
+                <td><code>x-portal-user-login</code></td>
+                <td><code>login</code></td>
+                <td><code>jan</code></td>
+              </tr>
+              <tr>
+                <td><code>x-portal-user-display-name</code></td>
+                <td><code>displayName</code></td>
+                <td><code>Jan%20Kowalski</code></td>
+              </tr>
+              <tr>
+                <td><code>x-portal-user-email</code></td>
+                <td><code>email</code></td>
+                <td><code>jan%40example.com</code></td>
+              </tr>
+              <tr>
+                <td><code>x-portal-user-role</code></td>
+                <td><code>role</code></td>
+                <td><code>admin</code></td>
+              </tr>
+              <tr>
+                <td><code>x-portal-user-groups</code></td>
+                <td><code>groups</code> — comma-separated, always a list</td>
+                <td><code>operator,zesp%C3%B3%C5%82</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Values are percent-encoded (what <code>encodeURIComponent</code> gives), so names with any letters arrive
+          intact.
+        </p>
+        <div class="callout">
+          <strong>Two rules that keep this safe.</strong> The proxy must remove or overwrite all six headers in every
+          request from the browser. And Node-RED must be reachable only through the proxy. The headers are trusted as
+          they arrive: whoever can send their own can be anyone.
+        </div>
+      </div>
+    </section>
+    <section class="step" id="setup">
+      <div class="wrap">
+        <span class="step-tag"><span class="n">4</span> Example</span>
+        <h2>nginx and oauth2-proxy</h2>
+        <p>
+          <a href="https://oauth2-proxy.github.io/oauth2-proxy/">oauth2-proxy</a> talks to your identity provider and
+          nginx asks it about every request. Any other proxy works too, as long as it follows the two rules above.
+        </p>
+        <h3>oauth2-proxy</h3>
+        <p>
+          Register an application at your identity provider with the redirect address
+          <code>https://portal.example.com/oauth2/callback</code>, then:
+        </p>
+        <pre>
+# the client secret and the cookie secret come from the environment:
+# OAUTH2_PROXY_CLIENT_SECRET, OAUTH2_PROXY_COOKIE_SECRET
+oauth2-proxy \
+  --provider=oidc \
+  --oidc-issuer-url=https://login.example.com/realms/plant \
+  --client-id=node-red \
+  --redirect-url=https://portal.example.com/oauth2/callback \
+  --email-domain="*" \
+  --http-address=127.0.0.1:4180 \
+  --reverse-proxy=true \
+  --set-xauthrequest=true</pre>
+        <p>
+          <code>--set-xauthrequest</code> makes it report the user to nginx. <code>--email-domain="*"</code> lets in
+          everybody the provider lets in; narrow it if the provider is open to outsiders, as Google is.
+        </p>
+        <h3>nginx</h3>
+        <p>
+          A few lines of script encode the values. They need nginx's njs module, which the official Docker image
+          includes.
+        </p>
+        <span class="file-label">/etc/nginx/portal-user.js</span>
+        <pre>
+// Header values travel percent-encoded, so names like "Łukasz" survive.
+const enc = (value) =&gt; encodeURIComponent(value || "");
+
+const id = (r) =&gt; enc(r.variables.auth_user);
+const login = (r) =&gt; enc(r.variables.auth_login);
+const email = (r) =&gt; enc(r.variables.auth_email);
+const groups = (r) =&gt; (r.variables.auth_groups || "").split(",").map(enc).join(",");
+
+export default { id, login, email, groups };</pre>
+        <span class="file-label">/etc/nginx/nginx.conf</span>
+        <pre>
+load_module modules/ngx_http_js_module.so;
+events {}
+
+http {
+  js_import portal from /etc/nginx/portal-user.js;
+  js_set $portal_id     portal.id;
+  js_set $portal_login  portal.login;
+  js_set $portal_email  portal.email;
+  js_set $portal_groups portal.groups;
+
+  map $http_upgrade $connection_upgrade { default upgrade; "" close; }
+
+  server {
+    listen 80;   # in production: 443 with your certificate
+
+    # oauth2-proxy: the sign-in page, the callback, sign-out
+    location /oauth2/ {
+      proxy_pass http://127.0.0.1:4180;
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      proxy_set_header X-Auth-Request-Redirect $request_uri;
+    }
+    location = /oauth2/auth {
+      internal;
+      proxy_pass http://127.0.0.1:4180;
+      proxy_set_header Host $host;
+      proxy_set_header Content-Length "";
+      proxy_pass_request_body off;
+    }
+
+    # Only the portals are published; the Node-RED editor is not.
+    location /fromcubes/ {
+      auth_request /oauth2/auth;
+      error_page 401 = /oauth2/sign_in;
+
+      auth_request_set $auth_user   $upstream_http_x_auth_request_user;
+      auth_request_set $auth_login  $upstream_http_x_auth_request_preferred_username;
+      auth_request_set $auth_email  $upstream_http_x_auth_request_email;
+      auth_request_set $auth_groups $upstream_http_x_auth_request_groups;
+
+      # All six are set here, so nothing the browser sent under these names gets through.
+      proxy_set_header x-portal-user-id           $portal_id;
+      proxy_set_header x-portal-user-login        $portal_login;
+      proxy_set_header x-portal-user-email        $portal_email;
+      proxy_set_header x-portal-user-groups       $portal_groups;
+      proxy_set_header x-portal-user-display-name "";
+      proxy_set_header x-portal-user-role         "";
+
+      # Portals and Dashboard talk to the browser over WebSocket
+      proxy_http_version 1.1;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection $connection_upgrade;
+      proxy_set_header Host $host;
+      proxy_pass http://127.0.0.1:1880;
+    }
+  }
+}</pre>
+        <p>
+          For Dashboard 2 add a second <code>location /dashboard/</code> with the same content. The browser reaches only
+          the paths you list, so the Node-RED editor stays private. If you publish the editor as well, protect it with
+          Node-RED's own <code>adminAuth</code>.
+        </p>
+        <div class="callout blue">
+          <strong>Role and display name</strong> are empty here because oauth2-proxy does not pass them to nginx. Use
+          groups for permissions, or another proxy that can send them.
+        </div>
+      </div>
+    </section>
+    <section class="step" id="portal">
+      <div class="wrap">
+        <span class="step-tag"><span class="n">5</span> Portals</span>
+        <h2>In a React portal</h2>
+        <p>
+          The person is in <code>useNodeRed().user</code>, and in <code>msg._client</code> of every message the page
+          sends to the flow.
+        </p>
+        <pre>
+function App() {
+  const { user } = useNodeRed();
+  return &lt;h1&gt;{user ? user.displayName || user.login : "guest"}&lt;/h1&gt;;
+}</pre>
+        <p>From the flow, choose who gets a message in a function node before the portal node:</p>
+        <pre>
+msg._client = { userId: "user:jan" };      // one person, in all their windows
+msg._client = { authenticated: true };     // everybody who is signed in
+delete msg._client;                        // everybody</pre>
+        <figure>
+          <a href="img/01-portal-user.png"
+            ><img
+              src="img/01-portal-user.png"
+              alt="A portal greeting jan with e-mail, the groups operator and zespół, and a message only this person receives"
+              loading="lazy"
+          /></a>
+          <figcaption>A portal behind the nginx setup above. The yellow line was sent only to this person.</figcaption>
+        </figure>
+        <p>
+          The <strong>Authenticated-only delivery</strong> checkbox in the portal node turns the default around:
+          messages without a target go only to signed-in people.
+        </p>
+      </div>
+    </section>
+    <section class="step" id="dashboard">
+      <div class="wrap">
+        <span class="step-tag"><span class="n">6</span> Dashboard 2</span>
+        <h2>In FlowFuse Dashboard 2</h2>
+        <p>The person is in <code>msg._client.user</code>. To answer, set who should get the message:</p>
+        <pre>
+msg._client = { user: { userId: "user:jan" } };        // one person, in all their windows
+msg._client = { user: { groups: ["operator"] } };      // everybody in the group</pre>
+        <div class="callout">
+          <strong>Tick the node types first.</strong> Dashboard keeps to the receiver only for types ticked in
+          <strong>Dashboard 2.0 sidebar → Client Data</strong>. By default these are only <code>ui-control</code> and
+          <code>ui-notification</code>. For any other type everybody gets the message. Tick the input types you use as
+          well: otherwise the name, e-mail and groups of whoever uses them are sent to the other browsers.
+        </div>
+        <ul class="plain">
+          <li>
+            A message for one person or group is not kept: after a refresh it is gone, so send it again when the page
+            opens.
+          </li>
+          <li>A change of groups takes effect after a refresh.</li>
+        </ul>
+        <p>
+          The rest is in the
+          <a href="https://github.com/Aaqu/fromcubes-modules/tree/main/packages/fromcubes-auth-dashboard2#readme"
+            >package README</a
+          >, with an example flow you can import.
+        </p>
+      </div>
+    </section>
+    <section class="step" id="limits">
+      <div class="wrap">
+        <span class="step-tag"><span class="n">7</span> Good to know</span>
+        <h2>What this does not do</h2>
+        <ul class="plain">
+          <li>
+            <strong>It directs messages, it does not hide pages.</strong> Whoever gets past the proxy can open every
+            page it lets through. To give a page to one group only, let the proxy decide, by path.
+          </li>
+          <li>
+            <strong>Everybody is anonymous?</strong> Check that the proxy sends <code>x-portal-user-id</code>, also on
+            the WebSocket connection, and that <strong>Portal Auth</strong> is on.
+            <strong>Menu → Settings → Fromcubes</strong> should show <code>headers</code> as the identity provider.
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap">
+        <div>© Aaqu — Apache-2.0.</div>
+        <div>
+          <a href="https://github.com/Aaqu/fromcubes-modules">GitHub</a> ·
+          <a href="https://discord.gg/KYzsfKkYxX">Discord</a> ·
+          <a href="https://github.com/sponsors/Aaqu">Sponsor</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
