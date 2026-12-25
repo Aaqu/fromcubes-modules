@@ -8,6 +8,8 @@ const { Gateway, Meter } = require("../helpers/gateway");
 helper.init(require.resolve("node-red"));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Waiting ends as soon as the check passes; the limit only has to outlast a busy machine.
+const until = (check) => vi.waitFor(check, { timeout: 15000 });
 const EXAMPLE = path.join(__dirname, "../../examples/Read Meters.json");
 
 let gateway;
@@ -31,7 +33,9 @@ const flowOf = (read = {}, connection = {}) => [
   {
     ...CONNECTION,
     port: String(gateway.port),
-    responseTimeout: "80",
+    // Long enough for a busy machine: with no retries, one pause of this
+    // length turns a meter that answers into NO_RESPONSE.
+    responseTimeout: "750",
     retries: "0",
     reconnectDelay: "50",
     ...connection,
@@ -74,7 +78,7 @@ describe("mbus read", () => {
     await load(flowOf());
     const out = inbox("out");
     send({ payload: "go", topic: "t", own: 1 });
-    await vi.waitFor(() => expect(out).toHaveLength(1));
+    await until(() => expect(out).toHaveLength(1));
     expect(out[0]).toMatchObject({ topic: "t", own: 1 });
     expect(out[0].payload.map((r) => [r.address, r.error, r.DataRecord[0].Value])).toEqual([
       [1, null, 5],
@@ -87,7 +91,7 @@ describe("mbus read", () => {
     await load(flowOf({ output: "each", addresses: "1 9 2" }));
     const out = inbox("out");
     send({ payload: "go", topic: "t" });
-    await vi.waitFor(() => expect(out).toHaveLength(3));
+    await until(() => expect(out).toHaveLength(3));
     expect(out.map((m) => [m.topic, m.payload.address, m.payload.error?.code, m.parts.index, m.parts.count])).toEqual([
       ["t", 1, undefined, 0, 3],
       ["t", 9, "NO_RESPONSE", 1, 3],
@@ -106,7 +110,7 @@ describe("mbus read", () => {
     helper.getNode("r").context().flow.set("meters", [3, "000000017704160E"]);
     const out = inbox("out");
     send(msg);
-    await vi.waitFor(() => expect(out).toHaveLength(1));
+    await until(() => expect(out).toHaveLength(1));
     expect(out[0].payload.map((r) => r.primaryAddress)).toEqual([3, 1]);
   });
 
@@ -114,7 +118,7 @@ describe("mbus read", () => {
     await load(flowOf({ addressesType: "msg", addresses: "payload" }));
     const [out, caught] = [inbox("out"), inbox("caught")];
     send({ payload: [1, 999] });
-    await vi.waitFor(() => expect(caught).toHaveLength(1));
+    await until(() => expect(caught).toHaveLength(1));
     expect(caught[0].error).toMatchObject({ code: "INVALID_ADDRESS", message: expect.stringContaining("999") });
     expect(caught[0].payload).toEqual([1, 999]);
     expect(out).toHaveLength(0);
@@ -128,7 +132,7 @@ describe("mbus read", () => {
     send({ payload: 1 });
     send({ payload: 2 });
     send({ payload: 3 });
-    await vi.waitFor(() => expect(out).toHaveLength(1));
+    await until(() => expect(out).toHaveLength(1));
     expect(caught.map((m) => [m.payload, m.error.code])).toEqual([
       [2, "BUSY"],
       [3, "BUSY"],
@@ -136,12 +140,12 @@ describe("mbus read", () => {
     await sleep(150);
     expect(out).toHaveLength(1);
     send({ payload: 4 });
-    await vi.waitFor(() => expect(out).toHaveLength(2));
+    await until(() => expect(out).toHaveLength(2));
   });
 
   test("does nothing until a message comes: no scan, no timer", async () => {
     await load(flowOf());
-    await vi.waitFor(() => expect(gateway.connections).toBe(1));
+    await until(() => expect(gateway.connections).toBe(1));
     await sleep(300);
     expect(gateway.requests).toHaveLength(0);
   });
@@ -152,7 +156,7 @@ describe("mbus read", () => {
     await load(flowOf({}, { port: String(port), connectTimeout: "50" }));
     const caught = inbox("caught");
     send({ payload: 1 });
-    await vi.waitFor(() => expect(caught).toHaveLength(1));
+    await until(() => expect(caught).toHaveLength(1));
     expect(caught[0].error.code).toBe("NOT_CONNECTED");
     const { warn } = helper.getNode("c");
     expect(warn.callCount, "one warning per outage, not one per attempt").toBe(1);
@@ -172,7 +176,7 @@ describe("the shared connection", () => {
     const out = inbox("out");
     send({});
     helper.getNode("r2").receive({});
-    await vi.waitFor(() => expect(out).toHaveLength(2));
+    await until(() => expect(out).toHaveLength(2));
     expect(gateway.connections).toBe(1);
   });
 
@@ -185,12 +189,12 @@ describe("the shared connection", () => {
   test("redeploying only the read nodes keeps it open", async () => {
     const flow = flowOf();
     await load(flow);
-    await vi.waitFor(() => expect(gateway.connections).toBe(1));
+    await until(() => expect(gateway.connections).toBe(1));
     const changed = flow.map((n) => (n.id === "r" ? { ...n, addresses: "3" } : n));
     await helper.setFlows(changed, "nodes");
     const out = inbox("out");
     send({});
-    await vi.waitFor(() => expect(out).toHaveLength(1));
+    await until(() => expect(out).toHaveLength(1));
     expect(out[0].payload[0].address).toBe(3);
     expect(gateway.connections).toBe(1);
   });
@@ -198,12 +202,12 @@ describe("the shared connection", () => {
   test("a full deploy closes the old one before it opens the new one", async () => {
     const flow = flowOf();
     await load(flow);
-    await vi.waitFor(() => expect(gateway.sockets.size).toBe(1));
+    await until(() => expect(gateway.sockets.size).toBe(1));
     let most = 0;
     gateway.server.on("connection", () => (most = Math.max(most, gateway.sockets.size)));
     await helper.setFlows(flow, "full");
-    await vi.waitFor(() => expect(gateway.connections).toBe(2));
-    await vi.waitFor(() => expect(gateway.sockets.size).toBe(1));
+    await until(() => expect(gateway.connections).toBe(2));
+    await until(() => expect(gateway.sockets.size).toBe(1));
     expect(most).toBe(1);
   });
 
@@ -212,12 +216,12 @@ describe("the shared connection", () => {
     for (const meter of gateway.meters) meter.delay = 60;
     const [out, caught] = [inbox("out"), inbox("caught")];
     send({});
-    await vi.waitFor(() => expect(gateway.requests.length).toBeGreaterThan(0));
+    await until(() => expect(gateway.requests.length).toBeGreaterThan(0));
     const started = Date.now();
     await helper.unload();
     expect(Date.now() - started).toBeLessThan(1000);
     expect([out, caught]).toEqual([[], []]);
-    await vi.waitFor(() => expect(gateway.sockets.size).toBe(0));
+    await until(() => expect(gateway.sockets.size).toBe(0));
   });
 });
 
