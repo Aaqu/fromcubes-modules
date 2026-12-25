@@ -13,6 +13,8 @@ reverse proxy.
 It works on its own — no `@aaqu/fromcubes-react` needed. (For fromcubes React portals the same job is done by
 [`@aaqu/fromcubes-auth-headers`](https://www.npmjs.com/package/@aaqu/fromcubes-auth-headers).)
 
+**Guide with an OAuth example:** <https://aaqu.github.io/fromcubes-modules/auth/>
+
 ## Install
 
 ```bash
