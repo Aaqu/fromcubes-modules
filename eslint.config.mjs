@@ -1,14 +1,16 @@
 import js from "@eslint/js";
 import globals from "globals";
 
-// Lints @aaqu/fromcubes-db and @aaqu/fromcubes-mbus-tcp (`npm run lint`). The
-// other packages predate the linter.
+// Lints @aaqu/fromcubes-db, @aaqu/fromcubes-mbus-tcp and
+// @aaqu/fromcubes-auth-dashboard2 (`npm run lint`). The other packages predate
+// the linter.
 const DB = "packages/fromcubes-db";
 const MBUS = "packages/fromcubes-mbus-tcp";
+const DASH = "packages/fromcubes-auth-dashboard2";
 
 export default [
   { ignores: ["**/node_modules/**", "**/coverage/**", `${DB}/.playground/**`] },
-  { ...js.configs.recommended, files: [DB, MBUS].flatMap((dir) => [`${dir}/**/*.js`, `${dir}/**/*.mjs`]) },
+  { ...js.configs.recommended, files: [DB, MBUS, DASH].flatMap((dir) => [`${dir}/**/*.js`, `${dir}/**/*.mjs`]) },
   {
     files: [`${DB}/**/*.js`],
     languageOptions: {
@@ -50,12 +52,15 @@ export default [
     rules: { "no-restricted-syntax": "off" },
   },
   {
-    files: [`${MBUS}/**/*.js`],
+    files: [`${MBUS}/**/*.js`, `${DASH}/**/*.js`],
     languageOptions: { ecmaVersion: 2023, sourceType: "commonjs", globals: { ...globals.node } },
-    rules: { eqeqeq: ["error", "always"], "no-unused-vars": ["error", { argsIgnorePattern: "^_" }] },
+    rules: {
+      eqeqeq: ["error", "always"],
+      "no-unused-vars": ["error", { argsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }],
+    },
   },
   {
-    files: [`${MBUS}/tests/**/*.js`],
+    files: [`${MBUS}/tests/**/*.js`, `${DASH}/tests/**/*.js`],
     languageOptions: { globals: { ...globals.vitest } },
   },
   {

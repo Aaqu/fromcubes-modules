@@ -29,6 +29,8 @@ portals — 3D models, textures, fonts, images — a Node-RED plugin.
   Node-RED does not list Polish in its settings, leave the language at "Browser":
   a browser set to Polish turns it on.
 
+**Guide with screenshots:** <https://aaqu.github.io/fromcubes-modules/assets/>
+
 ## Install
 
 ```bash
