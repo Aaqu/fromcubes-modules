@@ -61,7 +61,7 @@
     "@duckdb/node-api": "2.0.1-r.2",
     "@google-cloud/spanner": "^9.1.1",
     "monaco-editor": "^0.58.0",
-    "mssql": "^12.7.0",
+    "mssql": "^12.8.10",
     "mysql2": "^3.26.0",
     "node-firebird": "2.28.0",
     "oracledb": "^26.2.0",
