@@ -453,6 +453,7 @@ Import **Shared Components** first — it provides the UI building blocks (Page,
 | `libs` packages fail to install on deploy | The user-installed npm packages declared in **Libs** install via Node-RED's `dynamicModuleList` mechanism, which needs network access from `userDir` and a writable `node_modules`. Behind a corporate proxy set `npm config set proxy …` for the Node-RED user. |
 | Page loads but `data` stays `null` | Nothing has been pushed since the page connected — payloads are not cached server-side. Push periodically, or request initial state from the component (`send({}, "init")` → flow replies) |
 | `user` is `null` even with Portal Auth on | Upstream proxy is not injecting `x-portal-user-id` (required — the other headers alone count as anonymous), or sends a malformed percent-escape in it |
+| Page reloads by itself after the login expired | Expected: when the WebSocket is refused after it had worked, the page asks for its own address. A redirect, `401` or `403` from the proxy in front of Node-RED reloads the page, so the login shows up. Works with any auth proxy. |
 | Page reloads on every deploy | Expected for code changes; clients soft-reconnect with exponential backoff |
 
 ## Architecture: source AND sink

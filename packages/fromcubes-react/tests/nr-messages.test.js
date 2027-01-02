@@ -16,7 +16,7 @@ function bridgeSource() {
   return m[1];
 }
 
-function makeEnv({ connecting = false } = {}) {
+function makeEnv({ connecting = false, page = { status: 200 } } = {}) {
   const sockets = [];
   class FakeWebSocket {
     constructor(url) {
@@ -34,10 +34,16 @@ function makeEnv({ connecting = false } = {}) {
   const warnings = [];
   const timers = [];
   const window = {};
+  const probes = [];
+  const reloads = [];
   const ctx = {
     window,
     WebSocket: FakeWebSocket,
-    location: { protocol: "http:", host: "x", reload() {} },
+    location: { protocol: "http:", host: "x", href: "http://x/fromcubes/t?a=1", reload: () => reloads.push(1) },
+    fetch: async (url, opts) => {
+      probes.push({ url, ...opts });
+      return page;
+    },
     document: {
       getElementById: () => null,
       createElement: () => ({ style: {} }),
@@ -60,8 +66,62 @@ function makeEnv({ connecting = false } = {}) {
     s.readyState = 3;
     s.onclose();
   };
-  return { ctx, NR: window.__NR || ctx.window.__NR, frame, errors, warnings, timers, sockets, open, drop };
+  return {
+    ctx,
+    NR: window.__NR || ctx.window.__NR,
+    frame,
+    errors,
+    warnings,
+    timers,
+    sockets,
+    open,
+    drop,
+    probes,
+    reloads,
+  };
 }
+
+describe("a login that ends while the page is open", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  // connected, dropped, and the next connection refused before it opened
+  async function refused(page, { connectedBefore = true } = {}) {
+    const env = makeEnv({ connecting: true, page });
+    env.NR._loadT = 0; // past the 2 s reload guard
+    if (connectedBefore) {
+      env.open(env.sockets[0]);
+      env.drop(env.sockets[0]);
+      expect(env.probes).toEqual([]); // a plain drop asks nothing
+      env.timers.pop()();
+    }
+    env.drop(env.sockets.at(-1));
+    await settle();
+    return env;
+  }
+
+  it.each([
+    ["a redirect to a login page", { type: "opaqueredirect", status: 0 }],
+    ["401", { status: 401 }],
+    ["403", { status: 403 }],
+  ])("reloads on %s", async (_name, page) => {
+    const { probes, reloads } = await refused(page);
+    expect(probes).toEqual([
+      { url: "http://x/fromcubes/t?a=1", method: "HEAD", cache: "no-store", redirect: "manual" },
+    ]);
+    expect(reloads.length).toBe(1);
+  });
+
+  it.each([200, 404, 500, 502, 503])("keeps reconnecting on %i", async (status) => {
+    const { reloads, timers } = await refused({ status });
+    expect(reloads.length).toBe(0);
+    expect(timers.length).toBeGreaterThan(0);
+  });
+
+  it("never reloads when no connection worked before (no reload loop)", async () => {
+    const { probes, reloads } = await refused({ status: 403 }, { connectedBefore: false });
+    expect(probes).toEqual([]);
+    expect(reloads.length).toBe(0);
+  });
+});
 
 describe("window.__NR.send", () => {
   const sent = (s) => s.sent.map((f) => JSON.parse(f));
