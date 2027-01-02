@@ -240,6 +240,19 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
             if (wait > 0) setTimeout(() => location.reload(), wait);
             else location.reload();
           },
+          // A login in front of Node-RED (any proxy) may end while the page is
+          // open. The socket then only gets refused, which looks like a
+          // network fault, so ask for the page itself: a redirect (the page's
+          // own address does not redirect) or 401/403 means a reload gets the
+          // login or the refusal. Only after a connection that worked, so a
+          // server that always refuses cannot cause a reload loop.
+          _checkAccess() {
+            fetch(location.href, { method: 'HEAD', cache: 'no-store', redirect: 'manual' })
+              .then((r) => {
+                if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 403) this._reload();
+              })
+              .catch(() => {});
+          },
           _user: ${user ? escScript(JSON.stringify(user)) : "null"},
 
           connect() {
@@ -247,8 +260,10 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
             const ws = new WebSocket(p + '//' + location.host + '${wsPath}');
             this._ws = ws;
             const s = document.getElementById('__cs');
+            let opened = false;
 
             ws.onopen = () => {
+              opened = true;
               if (s) { s.textContent = 'fromcubes • connected'; s.className = 'ok'; }
               this._retries = 0;
               this._wasConnected = true;
@@ -345,6 +360,7 @@ function buildPage(title, transpiledJs, wsPath, customHead, cssHash, user, showW
             ws.onclose = () => {
               if (s) { s.textContent = 'fromcubes • disconnected'; s.className = 'err'; }
               this._ws = null;
+              if (!opened && this._wasConnected) this._checkAccess();
               const es = document.getElementById('__err_status');
               if (es) { es.textContent = 'Disconnected \\u2014 reconnecting\\u2026'; es.className = '__status __off'; }
               const delay = Math.min(500 * Math.pow(2, this._retries), 8000);
