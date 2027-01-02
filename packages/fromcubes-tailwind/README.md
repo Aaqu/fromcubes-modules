@@ -29,7 +29,8 @@ npm install @aaqu/fromcubes-tailwind
 # restart Node-RED
 ```
 
-Requires `@aaqu/fromcubes-react` (a peer dependency — npm installs it if it is
+Requires **Node.js 24 or newer** (recommended for Node-RED 5; since 0.2.0 —
+on older Node.js stay on 0.1.x) and `@aaqu/fromcubes-react` (a peer dependency — npm installs it if it is
 missing). Once installed, `tailwind` becomes the CSS engine by itself — there
 is nothing to set (unless you chose another engine before);
 **Menu → Settings → Fromcubes** shows it and lets you switch engines. Without
